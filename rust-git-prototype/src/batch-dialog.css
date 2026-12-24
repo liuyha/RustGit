@@ -1,0 +1,174 @@
+.batch-dialog {
+  max-width: min(730px, 100vw - 24px);
+  max-height: min(90dvh, 790px);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+  --batch-padding: 18px;
+}
+.batch-heading {
+  padding: 14px 44px 14px var(--batch-padding);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.batch-heading h2 {
+  flex-shrink: 0;
+}
+.batch-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 7px var(--batch-padding) 16px;
+}
+.batch-warnings {
+  display: flex;
+  gap: 8px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  padding: 7px 10px;
+  border-radius: 5px;
+  margin-bottom: 12px;
+}
+.batch-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  user-select: none;
+}
+.batch-group {
+  border: 1px solid var(--line);
+  background: var(--color-background);
+  border-radius: 6px;
+  padding-bottom: 4px;
+}
+.batch-group[data-checked='false'] {
+  border-style: dashed;
+}
+.batch-group[data-checked='false'] :is(textarea, .file-name, .batch-changes span) {
+  color: var(--muted);
+}
+.batch-group[data-drop='before'] {
+  box-shadow: 0 -3px var(--blue);
+}
+.batch-group[data-drop='after'] {
+  box-shadow: 0 3px var(--blue);
+}
+.batch-group[data-drop='file'] {
+  border-color: var(--blue);
+  background: var(--color-accent);
+}
+.batch-row,
+.batch-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.batch-row {
+  background: var(--color-muted);
+  border-radius: 5px 5px 0 0;
+  border-bottom: 1px solid var(--line);
+  padding: 6px;
+  margin-bottom: 4px;
+}
+.batch-grip {
+  cursor: grab;
+  color: var(--muted);
+  padding-block: 6px;
+}
+.batch-grip:active {
+  cursor: grabbing;
+}
+.batch-number {
+  font-size: 12px;
+  color: var(--muted);
+}
+.batch-row textarea {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  font: inherit;
+  line-height: 1.4;
+  padding: 5px 8px;
+  user-select: text;
+  background: var(--color-background);
+  resize: none;
+  field-sizing: content;
+  min-height: calc(1lh + 12px);
+  max-height: calc(5lh + 12px);
+  overflow-wrap: anywhere;
+}
+.batch-row textarea:hover {
+  border-color: var(--color-input);
+}
+.batch-row textarea:focus {
+  border-color: var(--blue);
+  outline: 1px solid var(--blue);
+}
+.batch-row textarea[aria-invalid='true'] {
+  border-color: var(--color-destructive);
+}
+.batch-file {
+  min-height: max(var(--row), 1lh + 2px);
+  margin: 0 6px 0 29px;
+  border-radius: 4px;
+  padding-left: 7px;
+}
+.batch-file:hover,
+.batch-file:focus-within {
+  background: var(--hover);
+}
+.batch-file .file-button {
+  min-height: inherit;
+}
+.batch-file .file-name {
+  max-width: 60%;
+}
+.batch-footer {
+  border-top: 1px solid var(--line);
+  padding: 12px var(--batch-padding);
+}
+.batch-footer p {
+  overflow-wrap: anywhere;
+  margin-bottom: 9px;
+}
+.batch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+@media (max-width: 600px) {
+  .batch-dialog {
+    --batch-padding: 10px;
+    max-height: 96dvh;
+  }
+  .batch-row,
+  .batch-file {
+    gap: 5px;
+  }
+  .batch-file {
+    margin-left: 13px;
+  }
+  .batch-footer [data-slot='button'] {
+    padding-inline: 8px;
+  }
+  .batch-actions {
+    width: 100%;
+  }
+}
+@media (max-width: 430px) {
+  .batch-changes {
+    display: none;
+  }
+  .batch-file .file-name {
+    max-width: 90%;
+  }
+}

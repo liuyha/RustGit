@@ -1,0 +1,56 @@
+.proxy-settings {
+  container-type: inline-size;
+}
+.proxy-settings .settings-row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.proxy-settings .settings-choice {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.proxy-fields {
+  display: grid;
+  grid-template-columns: 7.5em minmax(0, 1fr) 6em;
+  gap: 12px;
+}
+.proxy-settings .settings-field {
+  margin-top: 10px;
+}
+.proxy-fields select {
+  color: inherit;
+  background: var(--color-background);
+  cursor: pointer;
+}
+.proxy-summary span {
+  flex: 1 1 12em;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.proxy-settings .proxy-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.proxy-note svg {
+  flex-shrink: 0;
+  margin-top: max(0px, (1lh - 14px) / 2);
+}
+.proxy-note[role='status'] svg {
+  color: var(--blue);
+}
+@container (max-width: 370px) {
+  .proxy-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 0;
+  }
+  .proxy-host {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .proxy-settings .settings-choice button {
+    min-width: 0;
+    flex: auto;
+    padding-inline: 7px;
+  }
+}

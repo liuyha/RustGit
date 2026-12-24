@@ -1,0 +1,25 @@
+.settings-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  min-height: 62px;
+  margin-top: 10px;
+  padding-block: 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--color-foreground);
+  background: var(--color-background);
+  overflow-x: auto;
+}
+.settings-preview .preview-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 26px;
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+.settings-preview .diff-line {
+  align-items: center;
+  min-height: max(1lh, 25px);
+}

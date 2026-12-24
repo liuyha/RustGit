@@ -1,0 +1,255 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronDown, ChevronRight, ChevronUp, Copy, FileDiff, Search, X } from 'lucide-react'
+import hljs from 'highlight.js/lib/core'
+import bash from 'highlight.js/lib/languages/bash'
+import css from 'highlight.js/lib/languages/css'
+import ini from 'highlight.js/lib/languages/ini'
+import json from 'highlight.js/lib/languages/json'
+import markdown from 'highlight.js/lib/languages/markdown'
+import python from 'highlight.js/lib/languages/python'
+import rust from 'highlight.js/lib/languages/rust'
+import typescript from 'highlight.js/lib/languages/typescript'
+import xml from 'highlight.js/lib/languages/xml'
+import yaml from 'highlight.js/lib/languages/yaml'
+import { filename, type Change, type Repo } from './model'
+import { fileText } from './projectFiles'
+import { Tool, copy } from './ui'
+import { useText } from './localeContext'
+import './file-viewer.css'
+
+const grammars = { bash, css, ini, json, markdown, python, rust, typescript, xml, yaml }
+for (const [name, grammar] of Object.entries(grammars)) hljs.registerLanguage(name, grammar)
+hljs.registerAliases(['tsx', 'js', 'jsx'], { languageName: 'typescript' })
+hljs.registerAliases(['less'], { languageName: 'css' })
+hljs.registerAliases(['editorconfig', 'npmrc'], { languageName: 'ini' })
+
+function highlight(path: string, text: string) {
+  const name = filename(path)
+  const language = name.startsWith('.env')
+    ? 'ini'
+    : name === 'pre-commit'
+      ? 'bash'
+      : name.split('.').pop()!
+  if (!hljs.getLanguage(language)) return undefined
+  return { __html: hljs.highlight(text, { language }).value }
+}
+
+// Map literal matches onto the rendered text, even when a match crosses syntax spans.
+function findRanges(code: HTMLElement, query: string) {
+  const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
+  const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT)
+  let node = walker.nextNode() as Text
+  let start = 0
+  function position(index: number): [Text, number] {
+    while (index > start + node.length) {
+      start += node.length
+      node = walker.nextNode() as Text
+    }
+    return [node, index - start]
+  }
+  return Array.from((code.textContent ?? '').matchAll(pattern), (match) => {
+    const range = document.createRange()
+    range.setStart(...position(match.index))
+    range.setEnd(...position(match.index + match[0].length))
+    return range
+  })
+}
+
+type ViewerProps = {
+  repo: Repo
+  path: string
+  fontSize: number
+  lineNumbers: boolean
+  onDiff: (change: Change) => void
+}
+
+export function FileViewer({ repo, path, fontSize, lineNumbers, onDiff }: ViewerProps) {
+  const t = useText()
+  const find = t('在文件中查找', 'Find in file')
+  const source = useMemo(() => fileText(repo, path), [repo, path])
+  const markup = useMemo(() => highlight(path, source), [path, source])
+  const change = repo.changes.find((file) => file.path === path)
+  const code = useRef<HTMLElement>(null)
+  const gutter = useRef<HTMLPreElement>(null)
+  const viewport = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const [finding, setFinding] = useState(false)
+  const [query, setQuery] = useState('')
+  const [matches, setMatches] = useState<Range[]>([])
+  const [index, setIndex] = useState(0)
+
+  function openFind() {
+    const selection = window.getSelection()
+    if (selection?.anchorNode && code.current?.contains(selection.anchorNode)) {
+      const selected = selection.toString()
+      if (selected && !selected.includes('\n')) setQuery(selected)
+    }
+    setFinding(true)
+    input.current?.select()
+  }
+
+  function closeFind() {
+    setFinding(false)
+    viewport.current?.focus()
+  }
+
+  function next(delta: number) {
+    if (matches.length) setIndex((i) => (i + matches.length + delta) % matches.length)
+  }
+
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        !viewport.current?.getClientRects().length ||
+        document.querySelector('[role="dialog"]')
+      )
+        return
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        openFind()
+      } else if (e.key === 'Escape' && finding) {
+        e.preventDefault()
+        closeFind()
+      }
+    }
+    document.addEventListener('keydown', shortcut, true)
+    return () => document.removeEventListener('keydown', shortcut, true)
+  }, [finding])
+
+  useEffect(() => {
+    setIndex(0)
+    setMatches(finding && query && code.current ? findRanges(code.current, query) : [])
+  }, [finding, query, source])
+
+  useEffect(() => {
+    const active = matches[index]
+    const view = viewport.current
+    if (!active || !view) return
+    if (CSS.highlights) {
+      CSS.highlights.set('source-matches', new Highlight(...matches))
+      CSS.highlights.set('source-current', new Highlight(active))
+    }
+    const reveal = () => {
+      const box = view.getBoundingClientRect()
+      const hit = active.getBoundingClientRect()
+      if (hit.top < box.top || hit.bottom > box.top + view.clientHeight)
+        view.scrollTop += hit.top - box.top - view.clientHeight / 2
+      const left = box.left + (gutter.current?.offsetWidth ?? 0)
+      if (hit.left < left + 8 || hit.right > box.left + view.clientWidth)
+        view.scrollLeft += hit.left - left - 28
+    }
+    reveal()
+    // Font and line height can change through inherited CSS while a search is active.
+    const observer = new ResizeObserver(reveal)
+    observer.observe(view)
+    if (code.current) observer.observe(code.current)
+    return () => {
+      observer.disconnect()
+      CSS.highlights?.delete('source-matches')
+      CSS.highlights?.delete('source-current')
+    }
+  }, [index, matches, fontSize, lineNumbers])
+
+  return (
+    <section
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-white"
+      aria-label={t('文件内容：', 'File contents: ') + path}
+    >
+      <div className="flex h-[33px] shrink-0 items-center gap-1 border-b bg-[#f9fafb] px-2 text-xs text-muted-foreground">
+        <div className="source-breadcrumbs" title={repo.name + '/' + path}>
+          {[repo.name, ...path.split('/')].map((part, i) => (
+            <span key={i}>
+              {i > 0 && <ChevronRight size={12} />}
+              <span className="truncate">{part}</span>
+            </span>
+          ))}
+        </div>
+        {change && (
+          <Tool label={t('查看差异', 'Show diff')} icon={FileDiff} onClick={() => onDiff(change)} />
+        )}
+        <Tool
+          label={t('复制文件内容', 'Copy file contents')}
+          icon={Copy}
+          onClick={() => copy(source, t('文件内容', 'File contents'), t)}
+        />
+        <Tool
+          label={find + ' (Ctrl+F)'}
+          icon={Search}
+          aria-pressed={finding}
+          onClick={finding ? closeFind : openFind}
+        />
+      </div>
+      {finding && (
+        <div className="flex shrink-0 items-center gap-1 border-b px-2 py-1">
+          <div className="flex h-[27px] min-w-0 flex-1 items-center gap-2 rounded border border-input px-2 focus-within:border-primary">
+            <Search size={14} className="text-muted-foreground" />
+            <input
+              autoFocus
+              onFocus={(e) => e.target.select()}
+              className="min-w-0 flex-1 outline-none"
+              aria-label={find}
+              placeholder={find}
+              spellCheck={false}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) next(e.shiftKey ? -1 : 1)
+              }}
+            />
+            <span
+              aria-live="polite"
+              className={
+                'shrink-0 text-xs ' + (matches.length ? 'text-muted-foreground' : 'text-destructive')
+              }
+            >
+              {query &&
+                (matches.length ? index + 1 + ' / ' + matches.length : t('未找到结果', 'No results'))}
+            </span>
+          </div>
+          <Tool
+            label={t('上一个匹配项', 'Previous match') + ' (Shift+Enter)'}
+            icon={ChevronUp}
+            disabled={!matches.length}
+            onClick={() => next(-1)}
+          />
+          <Tool
+            label={t('下一个匹配项', 'Next match') + ' (Enter)'}
+            icon={ChevronDown}
+            disabled={!matches.length}
+            onClick={() => next(1)}
+          />
+          <Tool label={t('关闭查找', 'Close find') + ' (Esc)'} icon={X} onClick={closeFind} />
+        </div>
+      )}
+      <div
+        className="source-viewport"
+        style={{
+          fontSize,
+          gridTemplateColumns: lineNumbers ? undefined : 'minmax(max-content, 1fr)',
+        }}
+        ref={viewport}
+        tabIndex={0}
+        aria-label={path}
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && code.current) {
+            e.preventDefault()
+            window.getSelection()?.selectAllChildren(code.current)
+          }
+        }}
+      >
+        {lineNumbers && (
+          <pre className="source-numbers" ref={gutter} aria-hidden>
+            {source
+              .split('\n')
+              .map((_, i) => i + 1)
+              .join('\n')}
+          </pre>
+        )}
+        <code className="source-text" ref={code} dangerouslySetInnerHTML={markup}>
+          {markup ? undefined : source}
+        </code>
+      </div>
+    </section>
+  )
+}

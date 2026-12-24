@@ -1,0 +1,229 @@
+.terminal-toggle {
+  flex-shrink: 0;
+}
+.terminal-toggle[aria-pressed='true'] {
+  background: var(--select);
+  color: #255cc7;
+}
+.terminal-toggle[aria-pressed='true'] svg {
+  color: inherit;
+}
+.terminal-toggle span {
+  font-weight: 500;
+}
+.workspace-title {
+  overflow: hidden;
+}
+.editor-tabs {
+  flex: 1;
+}
+.file-strip,
+.terminal-tabs {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.editor-tab,
+.terminal-tab {
+  flex: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #566172;
+  padding: 0 6px 0 10px;
+}
+.editor-tab {
+  max-width: 204px;
+}
+.editor-tab:hover,
+.terminal-tab:hover {
+  background: #f5f7fa;
+}
+.editor-tab[data-selected='true'],
+.terminal-tab[data-selected='true'] {
+  background: #eef4ff;
+  color: #1f2b40;
+  box-shadow: inset 0 -2px var(--blue);
+}
+.tab-close {
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  height: 18px;
+  width: 18px;
+  color: #657082;
+  flex: none;
+}
+.tab-close:hover {
+  background: #dce2ec;
+  color: #222;
+}
+.terminal-maximized > :not(.terminal-panel) {
+  display: none !important;
+}
+.terminal-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  border-top: 1px solid var(--line);
+  min-height: 104px;
+  height: clamp(160px, 26vh, 340px);
+  max-height: calc(100% - 130px);
+  background: #fff;
+}
+.terminal-maximized .terminal-panel {
+  border: none;
+  max-height: 100%;
+}
+.terminal-handle {
+  height: 7px;
+  position: absolute;
+  top: -4px;
+  left: 0;
+  right: 0;
+  cursor: row-resize;
+  touch-action: none;
+  z-index: 3;
+}
+.terminal-handle:hover,
+.terminal-handle:active {
+  border-block: 2px solid transparent;
+  background: #689aff99 content-box;
+}
+.terminal-header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 35px;
+  flex-shrink: 0;
+  padding: 0 9px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.terminal-header h2 {
+  font-size: var(--app-font-size);
+  font-weight: 600;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-right: 12px;
+}
+.terminal-header .tool svg {
+  width: 15px;
+  height: 15px;
+}
+.terminal-demo {
+  margin: 0 5px 0 auto;
+  font-size: 11px;
+  letter-spacing: 0.15px;
+  border: 1px solid #dfe3eb;
+  border-radius: 4px;
+  padding: 0 5px 1px;
+  color: #657082;
+  background: #f6f8fa;
+}
+.terminal-body {
+  flex: 1;
+  overflow: auto;
+  user-select: text;
+  padding: 10px 14px;
+  cursor: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  line-height: var(--app-line-height, 1.2);
+  color: #202735;
+  overscroll-behavior: contain;
+}
+.terminal-line {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1ch;
+}
+.terminal-prompt {
+  color: #245eac;
+  font-weight: 600;
+}
+.terminal-line input {
+  outline: none;
+  flex: 1 0 16ch;
+  min-width: 0;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: #202735;
+  caret-color: #226ae1;
+}
+.terminal-record {
+  margin-bottom: 3px;
+}
+.terminal-output .add {
+  color: #167541;
+}
+.terminal-output .remove {
+  color: #ba4538;
+}
+.terminal-output .info {
+  color: #86501d;
+}
+.terminal-matches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  margin: 4px 0;
+}
+.terminal-matches button {
+  color: #245eac;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #eef4ff;
+}
+.terminal-matches button:hover {
+  background: #dce9ff;
+}
+.stacked .terminal-panel {
+  height: clamp(125px, 21vh, 280px);
+}
+@container (max-width:560px) {
+  .terminal-header {
+    padding: 0 4px 0 9px;
+  }
+  .terminal-header h2 {
+    margin-right: 4px;
+  }
+  .editor-tab {
+    max-width: 155px;
+  }
+  .terminal-body {
+    padding: 8px;
+  }
+  .terminal-line input {
+    flex-basis: 12ch;
+  }
+}
+@container (max-width:410px) {
+  .terminal-header h2 svg {
+    display: none;
+  }
+  .terminal-header .tool {
+    width: 22px;
+  }
+  .terminal-header .terminal-tab {
+    gap: 1px;
+    padding-inline: 4px;
+  }
+  .terminal-demo {
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 730px) {
+  .window-actions .terminal-toggle span,
+  .terminal-separator {
+    display: none;
+  }
+}

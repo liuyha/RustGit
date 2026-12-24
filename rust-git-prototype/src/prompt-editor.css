@@ -1,0 +1,32 @@
+.prompt-editor .prompt-body {
+  height: clamp(148px, 30dvh, 248px);
+  min-width: 0;
+  padding: 9px 10px;
+  font-family: var(--font-mono);
+  line-height: max(1.55, var(--app-line-height));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  resize: none;
+  user-select: text;
+}
+.prompt-variables {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.prompt-variables button {
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  line-height: 14px;
+  color: var(--active-foreground);
+  background: var(--color-muted);
+}
+.prompt-variables button:hover {
+  background: var(--select);
+}

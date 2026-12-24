@@ -1,0 +1,41 @@
+{
+  "name": "rust-git-prototype",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/prepare-sites-build.mjs && node scripts/standalone.mjs",
+    "preview": "vite preview",
+    "test:sites": "node --test tests/sites-worker.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/repo.test.mjs tests/commit-plan.test.mjs tests/project-files.test.mjs tests/shell.test.mjs tests/platform.test.mjs tests/repository-actions.test.mjs tests/proxy-settings.test.mjs tests/settings.test.mjs tests/locale.test.mjs tests/ai-clients.test.mjs tests/ai-prompts.test.mjs tests/ai-settings.test.mjs",
+    "format": "prettier --write src tests/repo.test.mjs tests/commit-plan.test.mjs tests/project-files.test.mjs tests/shell.test.mjs tests/platform.test.mjs tests/repository-actions.test.mjs tests/proxy-settings.test.mjs tests/settings.test.mjs tests/locale.test.mjs tests/ai-clients.test.mjs tests/ai-prompts.test.mjs tests/ai-settings.test.mjs vite.config.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@iconify-icons/vscode-icons": "^2.0.37",
+    "@iconify/react": "^5.2.1",
+    "@vitejs/plugin-react": "5.0.4",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "highlight.js": "^11.13.0",
+    "lucide-react": "^0.553.0",
+    "radix-ui": "^1.4.3",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3",
+    "vite": "6.4.6"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "prettier": "^3.10.3",
+    "tailwindcss": "^4.3.5",
+    "tw-animate-css": "^1.5.0",
+    "typescript": "5.9"
+  }
+}

@@ -1,0 +1,37 @@
+.ai-detail-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding-block: 15px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.ai-detail-section h4 {
+  font-weight: 600;
+}
+.ai-detail-section dl {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr);
+  gap: 9px 12px;
+  line-height: max(1.45, var(--app-line-height));
+}
+.ai-detail-section:lang(en) dl {
+  grid-template-columns: 7em minmax(0, 1fr);
+}
+.ai-detail-section dt {
+  color: var(--muted);
+}
+.ai-detail-section dd,
+.ai-detail-section pre {
+  user-select: text;
+  font-family: var(--font-mono);
+}
+.ai-detail-section pre {
+  white-space: pre-wrap;
+  line-height: max(1.65, var(--app-line-height));
+}
+.ai-detail-section pre span {
+  color: var(--active-foreground);
+  background: var(--color-accent);
+  border-radius: 3px;
+}

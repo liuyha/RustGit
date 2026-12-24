@@ -1,0 +1,100 @@
+.main-menu,
+.main-menu [role='menubar'] {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+}
+.main-menu .menu-toggle {
+  width: 31px;
+  padding: 0;
+}
+.main-menu .menu-toggle svg {
+  color: #3f4959;
+  stroke-width: 1.9;
+}
+.main-menu [role='menubar'] > button {
+  padding: 0 10px;
+}
+.main-menu .top-button[aria-expanded='true'] {
+  color: #204f9e;
+  background: var(--select);
+}
+.main-menu .menu-toggle[aria-expanded='true'] svg {
+  color: inherit;
+}
+.main-dropdown {
+  z-index: 40;
+  min-width: min(202px, 95vw);
+  max-width: min(330px, 95vw);
+  max-height: var(--radix-popper-available-height);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid #d6dae1;
+  border-radius: 7px;
+  background: white;
+  box-shadow:
+    0 5px 16px #17253b20,
+    0 1px 4px #17253b0d;
+  outline: none;
+  user-select: none;
+}
+.main-dropdown [role^='menuitem'] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 30px;
+  padding: 0 10px;
+  white-space: nowrap;
+  border-radius: 4px;
+  cursor: pointer;
+  outline: none;
+}
+.main-dropdown [role='menuitemcheckbox'],
+.main-dropdown [role='menuitemradio'] {
+  padding-left: 35px;
+}
+.main-dropdown [role^='menuitem'] > svg {
+  color: var(--icon);
+}
+.main-dropdown [role^='menuitem'] > [data-state='checked'] {
+  position: absolute;
+  left: 10px;
+  color: var(--blue);
+}
+.main-dropdown [role^='menuitem'][data-highlighted],
+.main-dropdown [role='menuitem'][aria-expanded='true'] {
+  background: #e7efff;
+}
+.file-submenu {
+  z-index: 41;
+}
+.file-submenu .recent-repos {
+  width: 300px;
+}
+.main-dropdown .recent-repos [role='menuitemradio'] {
+  height: 45px;
+}
+.file-inline-menu {
+  margin: 3px 0 3px 17px;
+  border-left: 1px solid var(--line);
+  padding-left: 3px;
+  max-width: min(280px, 95vw - 34px);
+}
+.main-dropdown [data-disabled] {
+  opacity: 0.48;
+  cursor: default;
+}
+.main-dropdown [role='separator'] {
+  margin: 4px 6px;
+  height: 1px;
+  background: var(--line);
+}
+.main-dropdown .menu-hint {
+  margin-left: auto;
+  padding-left: 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
