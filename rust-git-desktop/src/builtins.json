@@ -1,0 +1,122 @@
+{
+  "settings": {
+    "aiClients": [
+      {
+        "id": "codex",
+        "name": "Codex CLI",
+        "provider": "cli",
+        "endpoint": "codex",
+        "model": "gpt-5-codex",
+        "apiKeyEnv": "",
+        "timeout": 120,
+        "temperature": 0.2
+      },
+      {
+        "id": "claude",
+        "name": "Claude Code",
+        "provider": "cli",
+        "endpoint": "claude",
+        "model": "sonnet",
+        "apiKeyEnv": "",
+        "timeout": 120,
+        "temperature": 0.2
+      },
+      {
+        "id": "ollama",
+        "name": "Ollama",
+        "provider": "ollama",
+        "endpoint": "http://localhost:11434",
+        "model": "qwen2.5-coder:7b",
+        "apiKeyEnv": "",
+        "timeout": 120,
+        "temperature": 0.2
+      }
+    ],
+    "aiPrompts": [
+      {
+        "id": "conventional",
+        "name": "约定式提交",
+        "body": "根据 {{repo}} 仓库 {{branch}} 分支的变更，用{{language}}写一条 Git 提交说明。\n首行采用 type(scope): 摘要 格式，类型使用 feat、fix、docs 等英文标识。范围不明确时省略括号和范围。\n只描述有依据的变更，不要添加解释或代码块。\n\n{{stats}}\n{{files}}"
+      },
+      {
+        "id": "summary",
+        "name": "精简摘要",
+        "body": "请用{{language}}概括以下变更。只输出一行 Git 提交标题，以动词开头，不超过 50 个字符，末尾不加句号。\n\n{{files}}"
+      },
+      {
+        "id": "changelog",
+        "name": "变更清单",
+        "body": "为 {{repo}} 编写一条{{language}}提交说明。首行概括这次提交的主要目的，空一行后用短横线列出各模块的改动。\n相关文件合并为一项，避免推测未提供的实现细节。\n\n分支：{{branch}}\n{{stats}}\n{{files}}"
+      },
+      {
+        "id": "batch",
+        "name": "智能分批规划",
+        "body": "为 {{repo}} 仓库的 {{branch}} 分支规划提交。按改动目的分组，参考模块范围和依赖关系确定先后顺序。\n仅使用下方勾选的文件，每个文件整份分配且只出现一次。属于同一功能的改动可以跨目录，只有一个目的时只安排一批。\n按建议顺序列出每批的文件路径，用{{language}}说明分组理由并标记需要人工确认的改动。只输出分批计划，不生成提交消息，不执行提交。\n\n{{stats}}\n{{files}}"
+      }
+    ],
+    "aiProfiles": {
+      "global": {
+        "clientId": "codex",
+        "promptId": "conventional",
+        "aggregatePromptId": "changelog",
+        "batchPromptId": "batch",
+        "batchMessagePromptId": "conventional",
+        "defaultMode": "normal",
+        "rememberMode": true,
+        "linkRelated": true,
+        "checkDependencies": true,
+        "language": "简体中文",
+        "review": false
+      },
+      "overrides": {}
+    },
+    "uiLanguage": "system",
+    "theme": "light",
+    "fontFamily": "JetBrains Mono",
+    "fontSize": 13,
+    "lineHeight": 1.2,
+    "proxy": {
+      "mode": "direct",
+      "protocol": "HTTP",
+      "host": "",
+      "port": "",
+      "bypass": ""
+    },
+    "directory": "D:\\Documents\\ChatGPT\\",
+    "initialBranch": "main",
+    "showLabels": true,
+    "showHash": true,
+    "showPaths": true,
+    "subjectLimit": 72,
+    "codeSize": 0,
+    "lineNumbers": true,
+    "defaultSplit": false,
+    "terminalSize": 0,
+    "compact": false,
+    "left": true,
+    "right": true,
+    "details": true
+  },
+  "englishPrompts": [
+    {
+      "id": "conventional",
+      "name": "Conventional commits",
+      "body": "Write a Git commit message in {{language}} for the changes on branch {{branch}} in {{repo}}.\nUse type(scope): summary on the first line, with a type such as feat, fix or docs. Omit the scope and parentheses if the scope is unclear.\nDescribe only the supplied changes. Omit explanations and code blocks.\n\n{{stats}}\n{{files}}"
+    },
+    {
+      "id": "summary",
+      "name": "Short summary",
+      "body": "Summarize these changes in {{language}}. Output one Git commit subject starting with a verb. Limit it to 50 characters and omit the final period.\n\n{{files}}"
+    },
+    {
+      "id": "changelog",
+      "name": "Change list",
+      "body": "Write one commit message in {{language}} for {{repo}}. Summarize its purpose in the subject, leave a blank line, then list the changes by module with hyphen bullets.\nGroup related files into one bullet and avoid guessing implementation details.\n\nBranch: {{branch}}\n{{stats}}\n{{files}}"
+    },
+    {
+      "id": "batch",
+      "name": "Smart batch planning",
+      "body": "Plan commits for branch {{branch}} in {{repo}}. Group changes by intent and order them by module scope and dependencies.\nAssign each selected file below to exactly one batch as a whole. A feature can span directories. Use one batch for a single intent.\nList the paths in each batch in the proposed order. Explain the grouping in {{language}} and flag changes that need review. Output only the plan. Do not write commit messages or run commits.\n\n{{stats}}\n{{files}}"
+    }
+  ]
+}

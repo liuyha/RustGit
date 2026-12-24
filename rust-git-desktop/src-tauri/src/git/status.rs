@@ -1,0 +1,333 @@
+use super::*;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Base {
+    // No branch = detached. No oid = a branch without its first commit.
+    pub branch: Option<String>,
+    pub oid: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub base: Base,
+    pub upstream: Option<String>,
+    pub remotes: Vec<String>,
+    pub ahead: Option<usize>,
+    pub behind: Option<usize>,
+    pub changes: Vec<Change>,
+    pub references: Vec<Reference>,
+    pub blocked: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Change {
+    pub path: String,
+    pub original: Option<String>,
+    pub status: String,
+    pub fingerprint: Option<String>,
+    pub reason: Option<String>,
+    pub added: Option<usize>,
+    pub removed: Option<usize>,
+}
+
+fn staged_only(status: &str) -> bool {
+    matches!(status, "MM" | "AM")
+}
+
+impl Change {
+    pub fn index_only(&self) -> bool {
+        staged_only(&self.status) && self.fingerprint.is_some()
+    }
+
+    pub fn paths(&self) -> impl Iterator<Item = &str> {
+        self.original
+            .as_deref()
+            .into_iter()
+            .chain(std::iter::once(self.path.as_str()))
+    }
+}
+
+pub(super) type Stats = HashMap<String, (Option<usize>, Option<usize>)>;
+
+pub(super) fn stats(data: &str) -> GitResult<Stats> {
+    data.split_terminator('\0')
+        .map(|record| {
+            let mut parts = record.splitn(3, '\t');
+            let added = parts.next().ok_or(FAILED)?.parse().ok();
+            let removed = parts.next().ok_or(FAILED)?.parse().ok();
+            Ok((parts.next().ok_or(FAILED)?.to_string(), (added, removed)))
+        })
+        .collect()
+}
+
+pub(super) const DIFF: &[&str] = &[
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-renames",
+    "--ignore-submodules=all",
+    "--no-relative",
+];
+
+fn untracked_lines(bytes: &[u8]) -> Option<usize> {
+    if bytes.contains(&0) {
+        None
+    } else {
+        Some(
+            bytes.iter().filter(|b| **b == b'\n').count()
+                + usize::from(!bytes.is_empty() && !bytes.ends_with(b"\n")),
+        )
+    }
+}
+
+impl Repository {
+    pub fn snapshot(&self) -> GitResult<Snapshot> {
+        let raw = read(worktree_command(&self.root)?.args([
+            "status",
+            "--porcelain=v2",
+            "-z",
+            "--branch",
+            "--ahead-behind",
+            "--untracked-files=all",
+            "--ignore-submodules=dirty",
+            "--renames",
+        ]))?;
+        let mut result = Snapshot {
+            base: Base {
+                branch: None,
+                oid: None,
+            },
+            upstream: None,
+            remotes: self.run(&["remote"])?.lines().map(str::to_owned).collect(),
+            ahead: None,
+            behind: None,
+            changes: Vec::new(),
+            references: Vec::new(),
+            blocked: None,
+        };
+        let mut entries = raw.split_terminator('\0');
+        let mut by_path = HashSet::new();
+        let mut numbers = Stats::new();
+        let mut metadata = Vec::new();
+        while let Some(record) = entries.next() {
+            if let Some(header) = record.strip_prefix("# branch.") {
+                if let Some(oid) = header.strip_prefix("oid ") {
+                    if oid != "(initial)" {
+                        if !valid_oid(oid) {
+                            return Err(FAILED.into());
+                        }
+                        result.base.oid = Some(oid.into());
+                    }
+                } else if let Some(name) = header.strip_prefix("head ") {
+                    if name != "(detached)" && name != "(unknown)" {
+                        result.base.branch = Some(name.into());
+                    }
+                } else if let Some(upstream) = header.strip_prefix("upstream ") {
+                    result.upstream = Some(upstream.into());
+                } else if let Some(counts) = header.strip_prefix("ab +") {
+                    if let Some((ahead, behind)) = counts.split_once(" -") {
+                        result.ahead = ahead.parse().ok();
+                        result.behind = behind.parse().ok();
+                    }
+                }
+                continue;
+            }
+            let field_count = match record.as_bytes().first() {
+                Some(b'?') => 2,
+                Some(b'1') => 9,
+                Some(b'2') => 10,
+                Some(b'u') => 11,
+                Some(b'#') => continue,
+                _ => return Err(FAILED.into()),
+            };
+            let fields: Vec<_> = record.splitn(field_count, ' ').collect();
+            if fields.len() != field_count {
+                return Err(FAILED.into());
+            }
+            let path = fields[field_count - 1];
+            let original = if fields[0] == "2" {
+                Some(entries.next().ok_or(FAILED)?)
+            } else {
+                None
+            };
+            if !by_path.insert(path) || original.is_some_and(|old| !by_path.insert(old)) {
+                // e.g. staged deletion followed by a new untracked file at the same path
+                result.blocked = Some("overlap".into());
+            }
+            if fields[0] == "u" {
+                result.blocked = Some("conflict".into());
+            }
+            metadata.push((record, fields, original));
+        }
+        if result.base.branch.is_none() {
+            result.blocked = Some("detached".into());
+        } else if [
+            "MERGE_HEAD",
+            "REVERT_HEAD",
+            "CHERRY_PICK_HEAD",
+            "rebase-merge",
+            "rebase-apply",
+            "sequencer",
+            "BISECT_LOG",
+        ]
+        .iter()
+        .any(|name| self.git_dir.join(name).exists())
+        {
+            result.blocked = Some("in_progress".into());
+        }
+        if let Some(oid) = &result.base.oid {
+            if metadata.iter().any(|(_, f, _)| f[0] != "?") {
+                let data = read(worktree_command(&self.root)?.arg("diff").args(DIFF).args([
+                    "--numstat",
+                    "-z",
+                    oid,
+                    "--",
+                ]))?;
+                numbers = stats(&data)?;
+            }
+        }
+
+        // For a file modified on both sides of the index the reviewed unit is
+        // exactly its staged blob, never the current working copy.
+        let cached = if metadata
+            .iter()
+            .any(|(_, fields, _)| fields[0] == "1" && staged_only(fields[1]))
+        {
+            let mut cmd = worktree_command(&self.root)?;
+            cmd.arg("diff")
+                .args(DIFF)
+                .args(["--cached", "--numstat", "-z"]);
+            if let Some(oid) = &result.base.oid {
+                cmd.arg(oid);
+            }
+            stats(&read(cmd.arg("--"))?)?
+        } else {
+            Stats::new()
+        };
+        for (record, fields, original) in metadata {
+            let path = fields.last().ok_or(FAILED)?;
+            let status = if fields[0] == "?" { "??" } else { fields[1] };
+            let index_only =
+                fields[0] == "1" && staged_only(status) && fields[4].starts_with("100");
+            let mut reason = if fields[0] == "u" {
+                Some("conflict")
+            } else if status != "??" && fields[2].starts_with('S') {
+                Some("submodule")
+            } else if status != "??" && !status.contains('.') && !index_only {
+                Some("partial")
+            } else if original.is_some_and(|p| !valid_path(p)) || status.contains('C') {
+                Some(INVALID)
+            } else {
+                None
+            };
+            let (mut added, mut removed) = (if index_only { &cached } else { &numbers })
+                .get(*path)
+                .copied()
+                .unwrap_or((Some(0), Some(0)));
+            if let Some(old) = original {
+                if let Some((a, r)) = numbers.get(old) {
+                    added = added.zip(*a).map(|(a, b)| a + b);
+                    removed = removed.zip(*r).map(|(a, b)| a + b);
+                }
+            }
+            let fingerprint = if reason.is_none() {
+                let mut h = blake3::Hasher::new();
+                // Porcelain v2 includes both modes and index/HEAD blob IDs.
+                h.update(record.as_bytes());
+                h.update(&[0]);
+                h.update(original.unwrap_or("").as_bytes());
+                h.update(&[0]);
+                match self.bytes(path) {
+                    Ok(Some(bytes)) => {
+                        if status == "??" || (result.base.oid.is_none() && !index_only) {
+                            added = untracked_lines(&bytes);
+                            removed = added.map(|_| 0);
+                        }
+                        h.update(b"present\0");
+                        h.update(&bytes);
+                        Some(h.finalize().to_hex().to_string())
+                    }
+                    Ok(None) if status.contains('D') => {
+                        h.update(b"absent");
+                        Some(h.finalize().to_hex().to_string())
+                    }
+                    Err(e) if e == "tooLarge" => {
+                        reason = Some("tooLarge");
+                        None
+                    }
+                    _ => {
+                        reason = Some(INVALID);
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+            result.changes.push(Change {
+                path: path.to_string(),
+                original: original.map(str::to_owned),
+                status: status.to_string(),
+                fingerprint,
+                reason: reason.map(str::to_string),
+                added,
+                removed,
+            });
+        }
+        result.references = self.references()?;
+        Ok(result)
+    }
+
+    pub fn selected_patch(&self, change: &Change, base: &Base) -> GitResult<String> {
+        self.patch_against_base(change, base, change.index_only())
+    }
+
+    pub fn worktree_patch(&self, change: &Change, base: &Base) -> GitResult<String> {
+        self.patch_against_base(change, base, false)
+    }
+
+    fn patch_against_base(&self, change: &Change, base: &Base, cached: bool) -> GitResult<String> {
+        let path = &change.path;
+        if !valid_path(path) || change.original.as_deref().is_some_and(|p| !valid_path(p)) {
+            return Err(INVALID.into());
+        }
+        self.checked_file(path)?;
+        if let Some(old) = &change.original {
+            self.checked_file(old)?;
+        }
+        let mut cmd = worktree_command(&self.root)?;
+        cmd.arg("diff");
+        let new_file = !cached && (change.status == "??" || base.oid.is_none());
+        if new_file {
+            cmd.args([
+                "--no-index",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--",
+                "/dev/null",
+                path,
+            ]);
+        } else {
+            cmd.args(DIFF).args([
+                "--src-prefix=a/",
+                "--dst-prefix=b/",
+                "--unified=3",
+                "--no-indent-heuristic",
+                "--diff-algorithm=myers",
+            ]);
+            if cached {
+                cmd.arg("--cached");
+            }
+            if let Some(oid) = &base.oid {
+                cmd.arg(oid);
+            }
+            cmd.arg("--").args(change.paths());
+        }
+        output(&mut cmd, PATCH_LIMIT, new_file)
+    }
+}

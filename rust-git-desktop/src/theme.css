@@ -1,0 +1,405 @@
+/* Keep the theme on the document so Radix portals and native controls use it too. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-background: #1e1f22;
+  --color-foreground: #d9dce3;
+  --color-border: #3c3f45;
+  --color-muted: #2b2d31;
+  --color-muted-foreground: #adb5c3;
+  --color-input: #555a64;
+  --color-primary: #3467c2;
+  --color-primary-foreground: #fff;
+  --color-ring: #6899f8;
+  --color-destructive: #ff8d92;
+  --color-secondary: #373a41;
+  --color-secondary-foreground: var(--color-foreground);
+  --color-popover: #2e3035;
+  --color-popover-foreground: var(--color-foreground);
+  --color-accent: #314561;
+  --color-accent-foreground: #f6f8ff;
+  --panel: #26282c;
+  --icon: #bbc3d1;
+  --hover: #35383e;
+  --select: #2e4365;
+  --selection: #34517d;
+  --placeholder: #929ba9;
+  --scroll-thumb: #555963;
+  --active-foreground: #c2dbff;
+  --link: #91baff;
+  --added: #85d59e;
+  --warning: #f3bd76;
+  --violet: #cca7f6;
+  --folder: #4c5666;
+
+  /* Toolbars, window controls and panel tabs */
+  .topbar,
+  .status {
+    background: var(--color-muted);
+    border-color: var(--line);
+  }
+  .separator {
+    background: #4c5059;
+  }
+  .top-button,
+  .tab[aria-pressed='true'],
+  [data-platform='windows'] .window-controls button {
+    color: var(--color-foreground);
+  }
+  .top-button svg,
+  .main-menu .menu-toggle svg,
+  .status,
+  .window-actions .tool {
+    color: var(--icon);
+  }
+  .repo-switch svg:first-child {
+    fill: var(--folder);
+  }
+  .window-actions .tool[aria-pressed='false'] {
+    color: #868e9c;
+  }
+  .tool:hover:not(:disabled),
+  .top-button:hover:not(:disabled),
+  .tool[data-state='open'],
+  .top-button[data-state='open'] {
+    background: #41454e;
+    color: var(--color-accent-foreground);
+  }
+  [data-platform='windows'] .window-controls button:not(.window-close):hover {
+    background: #41454e;
+  }
+  [data-platform='windows'] .window-controls button:not(.window-close):active {
+    background: var(--color-input);
+  }
+  [data-platform='windows'] .window-controls .window-close:hover {
+    color: white;
+  }
+  .tool[aria-pressed='true'],
+  .main-menu .top-button[aria-expanded='true'] {
+    background: var(--select);
+    color: var(--active-foreground);
+  }
+  .main-menu .menu-toggle[aria-expanded='true'] svg {
+    color: inherit;
+  }
+  .window-actions .tool[aria-pressed='true']:not(:hover) {
+    background: transparent;
+    color: var(--icon);
+  }
+
+  /* Menus, dialogs, notifications and form controls */
+  .main-dropdown,
+  [data-slot='dropdown-menu-content'] {
+    border-color: var(--color-input);
+    background: var(--color-popover);
+    box-shadow:
+      0 5px 18px #0006,
+      0 1px 4px #0003;
+  }
+  .main-dropdown [role^='menuitem'][data-highlighted],
+  .main-dropdown [role='menuitem'][aria-expanded='true'] {
+    background: var(--color-accent);
+  }
+  .main-dropdown [role^='menuitem'] > [data-state='checked'] {
+    color: var(--link);
+  }
+  [data-slot='tooltip-content'],
+  [data-slot='tooltip-content'] svg {
+    background: #484d57;
+    fill: #484d57;
+    color: white;
+  }
+  [data-sonner-toaster][data-sonner-theme] {
+    --normal-bg: var(--color-popover);
+    --normal-text: var(--color-foreground);
+    --normal-border: var(--color-input);
+  }
+  [data-slot='dialog-overlay'] {
+    background: #090a0e88;
+  }
+  [data-slot='dialog-content'] {
+    border-color: #494d56;
+    background: var(--panel);
+    box-shadow:
+      0 12px 48px #0007,
+      0 2px 10px #0004;
+  }
+  [data-slot='button'][data-variant='outline'] {
+    border-color: var(--color-input);
+  }
+  [data-slot='checkbox']:not([data-state='checked'], [data-state='indeterminate'], :hover) {
+    border-color: #808998;
+  }
+  [data-slot='checkbox']:is([data-state='checked'], [data-state='indeterminate']),
+  .settings-switch[data-state='checked'] {
+    background: var(--color-primary);
+  }
+  .bg-white,
+  .modal-input,
+  .message-box,
+  .settings-search,
+  .settings-row select,
+  .log-search {
+    background: var(--color-background);
+  }
+  .modal-input,
+  .message-box,
+  .settings-search,
+  .settings-row select,
+  .log-search {
+    border-color: var(--color-input);
+  }
+  .modal-input:focus,
+  .settings-search:focus-within,
+  .settings-row select:focus-visible,
+  .message-box:focus-within,
+  .log-search:focus-within {
+    border-color: var(--blue);
+  }
+  .message-box:focus-within,
+  .log-search:focus-within {
+    box-shadow: 0 0 0 1px var(--blue);
+  }
+  .settings-field input[aria-invalid='true'],
+  .message-box.error,
+  .log-search.error {
+    border-color: var(--color-destructive);
+  }
+  .settings-search input,
+  .log-search input {
+    color: var(--color-foreground);
+  }
+  .settings-switch:not([data-state='checked']) {
+    background: #606673;
+  }
+  .settings-choice,
+  .diff-modes {
+    background: var(--color-background);
+    border-color: var(--line);
+  }
+  .settings-choice button,
+  .diff-modes button {
+    color: var(--icon);
+  }
+  .settings-choice button[aria-pressed='true'],
+  .diff-modes button[aria-pressed='true'],
+  .filter[aria-pressed='true'] {
+    background: var(--select);
+    color: var(--active-foreground);
+  }
+
+  /* Project tree, commits and Git references */
+  .group-check,
+  .column-labels,
+  .terminal-demo {
+    background: var(--color-muted);
+    border-color: var(--line);
+  }
+  .group-check:hover,
+  .change-row:hover,
+  .changed-file:hover,
+  .entry:hover,
+  .diff-modes button:hover,
+  [class~='hover:bg-[#e8ebef]']:hover,
+  [class~='hover:bg-[#eef1f5]']:hover {
+    background: var(--hover);
+  }
+  .entry[aria-selected='true'],
+  [class~='aria-selected:bg-[#dce9ff]'][aria-selected='true'] {
+    background: var(--select);
+  }
+  .filter,
+  .log-search,
+  .column-labels,
+  .entry .date {
+    color: var(--icon);
+  }
+  .filter svg,
+  .entry.merge,
+  .entry .hash,
+  .entry.merge .date,
+  .entry.merge .hash {
+    color: var(--muted);
+  }
+  .entry[aria-selected='true'] :is(.date, .hash),
+  .repo[aria-pressed='true'] .text-muted-foreground {
+    color: #bdcae0;
+  }
+  .changed {
+    border-color: var(--line);
+  }
+  .ref-mark,
+  .ref-mark.feature {
+    color: var(--link);
+    border-color: #415d82;
+    background: #273a53;
+  }
+  .ref-mark.current {
+    color: var(--added);
+    border-color: #426856;
+    background: #233d32;
+  }
+  .ref-mark.fix {
+    color: var(--violet);
+    border-color: #654f83;
+    background: #3b2f4e;
+  }
+  .ref-mark.tag {
+    color: var(--warning);
+    border-color: #755a39;
+    background: #453725;
+  }
+
+  /* Editor, terminal and diff */
+  .editor-tab,
+  .terminal-tab,
+  .terminal-demo,
+  .tab-close {
+    color: var(--icon);
+  }
+  .editor-tab:hover,
+  .terminal-tab:hover,
+  .tab-close:hover {
+    background: var(--hover);
+    color: var(--color-foreground);
+  }
+  .editor-tab[data-selected='true'],
+  .terminal-tab[data-selected='true'],
+  .terminal-matches button {
+    background: var(--select);
+    color: var(--color-accent-foreground);
+  }
+  .terminal-matches button:hover {
+    background: var(--selection);
+  }
+  .git-diff,
+  .terminal-panel {
+    background: var(--color-background);
+  }
+  .source-breadcrumbs > span:last-child,
+  .source-text,
+  .git-diff,
+  .terminal-body,
+  .terminal-line input {
+    color: var(--color-foreground);
+    caret-color: var(--link);
+  }
+  .source-numbers,
+  .diff-line > span {
+    color: #939ba9;
+    background: var(--panel);
+    border-color: var(--line);
+  }
+  .source-text
+    :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-name, .hljs-strong, .hljs-section),
+  [class~='text-[#3155b8]'] {
+    color: #efa36f;
+  }
+  .source-text :is(.hljs-string, .hljs-regexp, .hljs-link),
+  [class~='text-[#247637]'] {
+    color: #a7cf8c;
+  }
+  .source-text :is(.hljs-number, .hljs-meta) {
+    color: #8ab9f5;
+  }
+  .source-text :is(.hljs-attr, .hljs-attr-name, .hljs-attribute, .hljs-property, .hljs-selector-class) {
+    color: var(--violet);
+  }
+  .source-text :is(.hljs-title, .hljs-type, .hljs-built_in) {
+    color: #78cdce;
+  }
+  .source-text :is(.hljs-comment, .hljs-quote) {
+    color: #959eaa;
+  }
+  .source-text ::highlight(source-matches),
+  .source-text::highlight(source-matches) {
+    background-color: #574722;
+    color: #fff0c6;
+  }
+  .source-text ::highlight(source-current),
+  .source-text::highlight(source-current) {
+    background-color: #f1bc71;
+    color: #201c18;
+  }
+  .diff-pair > :last-child,
+  [class~='border-[#dfe1e5]'] {
+    border-color: var(--line);
+  }
+  .diff-line[data-mark='empty'],
+  [class~='bg-[#f7f8fa]'],
+  [class~='bg-[#f9fafb]'] {
+    background: var(--panel);
+  }
+  [class~='bg-[#edf4ff]'] {
+    background: #25374f;
+  }
+  .diff-line[data-mark='+'] {
+    background: #20392e;
+  }
+  .diff-line[data-mark='+'] > span {
+    background: #284838;
+    color: var(--added);
+  }
+  .diff-line[data-mark='-'] {
+    background: #41282c;
+  }
+  .diff-line[data-mark='-'] > span {
+    background: #552f34;
+    color: var(--color-destructive);
+  }
+
+  /* Semantic text and icon colours, including fixed-colour utility classes. */
+  .text-primary,
+  .top-button.pull svg,
+  .tab:hover,
+  .terminal-toggle[aria-pressed='true'],
+  .terminal-prompt,
+  .copy-hash,
+  .changed-file,
+  .file-name,
+  .file-status,
+  .settings-sample span,
+  .restore-layout {
+    color: var(--link);
+  }
+  .top-button.push svg,
+  .terminal-output .add,
+  .text-green-600,
+  [class~='text-[#348952]'],
+  [class~='text-[#238653]'],
+  [class~='text-[#23723b]'],
+  [class~='text-[#22834c]'] {
+    color: var(--added);
+  }
+  .terminal-output .remove,
+  .untracked,
+  .text-red-600,
+  [class~='text-[#c33939]'],
+  [class~='text-[#b43b43]'],
+  [class~='text-[#c0413f]'] {
+    color: var(--color-destructive);
+  }
+  .terminal-output .info,
+  .text-amber-700,
+  [class~='text-[#ad581a]'] {
+    color: var(--warning);
+  }
+  [class~='text-[#7960b9]'] {
+    color: var(--violet);
+  }
+  [class~='text-[#687180]'],
+  [class~='text-[#68758b]'],
+  [class~='text-[#788293]'] {
+    color: var(--muted);
+  }
+  [class~='text-[#525866]'],
+  [class~='text-[#486892]'],
+  [class~='text-[#667284]'],
+  [class~='text-[#697485]'],
+  [class~='text-[#667386]'] {
+    color: var(--icon);
+  }
+  [class~='fill-[#e6e9ef]'],
+  [class~='fill-[#eaedf2]'] {
+    fill: var(--folder);
+  }
+}

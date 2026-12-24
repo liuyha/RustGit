@@ -1,0 +1,568 @@
+import { useEffect, useRef, useState } from 'react'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import {
+  Menu as Hamburger,
+  Minus,
+  Square,
+  Copy,
+  X,
+  FolderOpen,
+  FolderPlus,
+  History,
+  GitBranch,
+  GitBranchPlus,
+  ChevronDown,
+  RefreshCw,
+  ArrowUp,
+  ArrowDown,
+  CloudDownload,
+  Download,
+  PanelLeft,
+  PanelRight,
+  Search,
+  Settings,
+  SquareTerminal,
+  LogOut,
+  Keyboard,
+  BookOpen,
+  PanelBottom,
+  Rows3,
+  GitCommitHorizontal,
+  Info,
+  PanelsTopLeft,
+} from 'lucide-react'
+import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { native } from './api'
+import { Menu, Option, Tool, copy } from './ui'
+import { useText } from './localeContext'
+import { filename, shortRef, type Catalog, type Session } from './workspace'
+
+const platform = new URLSearchParams(location.search).get('platform')
+const mac = platform === 'macos' || (platform !== 'windows' && /Mac OS X/.test(navigator.userAgent))
+const win = native ? getCurrentWindow() : null
+function WindowControls() {
+  const t = useText()
+  const [max, setMax] = useState(false)
+  useEffect(() => {
+    const check = () => {
+      if (win) void (mac ? win.isFullscreen() : win.isMaximized()).then(setMax)
+    }
+    check()
+    window.addEventListener('resize', check)
+    return () => window.removeEventListener('resize', check)
+  }, [])
+  const minimize = (
+    <button
+      className="window-minimize"
+      onClick={() => win?.minimize()}
+      aria-label={t('最小化', 'Minimize')}
+    >
+      <span>
+        <Minus size={14} />
+      </span>
+    </button>
+  )
+  const zoom = (
+    <button
+      className="window-zoom"
+      onClick={() =>
+        mac
+          ? void win?.setFullscreen(!max).catch(() => win?.toggleMaximize())
+          : void win?.toggleMaximize()
+      }
+      aria-label={
+        mac
+          ? max
+            ? t('退出全屏', 'Exit fullscreen')
+            : t('全屏', 'Fullscreen')
+          : max
+            ? t('还原', 'Restore')
+            : t('最大化', 'Maximize')
+      }
+    >
+      <span>{max ? <Copy size={12} /> : <Square size={12} />}</span>
+    </button>
+  )
+  const close = (
+    <button
+      className="window-close"
+      onClick={() => win?.close()}
+      aria-label={t('关闭窗口', 'Close window')}
+    >
+      <span>
+        <X size={15} />
+      </span>
+    </button>
+  )
+  return (
+    <div className="window-controls">
+      {mac && close}
+      {minimize}
+      {zoom}
+      {!mac && close}
+    </div>
+  )
+}
+
+type Props = {
+  s: Session | null
+  catalog: Catalog
+  busy: boolean
+  open: () => void
+  create: () => void
+  clone: () => void
+  select: (id: string) => void
+  refresh: () => void
+  branch: (name?: string) => void
+  push: () => void
+  sync: (kind: 'fetch' | 'pull') => void
+  settings: () => void
+  help: (page: 'guide' | 'keys' | 'about') => void
+  goLog: () => void
+  focusCommit: () => void
+  details: () => void
+  compact: () => void
+  focusLog: () => void
+  toggle: (which: 'left' | 'right' | 'terminal') => void
+  resetLayout: () => void
+}
+export function Toolbar({
+  s,
+  catalog,
+  busy,
+  open,
+  create,
+  clone,
+  select,
+  refresh,
+  branch,
+  push,
+  sync,
+  settings,
+  help,
+  goLog,
+  focusCommit,
+  details,
+  compact,
+  focusLog,
+  toggle,
+  resetLayout,
+}: Props) {
+  const t = useText()
+  const [expanded, setExpanded] = useState(false)
+  const [menu, setMenu] = useState<number | null>(null)
+  const lastFocused = useRef<HTMLElement | null>(null)
+  function menuProps(index: number, label: string) {
+    return {
+      active: menu === index,
+      onOpenChange: (open: boolean) => setMenu((prev) => (open ? index : prev === index ? null : prev)),
+      trigger: (
+        <button
+          className="top-button"
+          data-menu={index}
+          onPointerEnter={() => {
+            if (menu !== null) setMenu(index)
+          }}
+        >
+          {label}
+        </button>
+      ),
+    }
+  }
+  useEffect(() => {
+    setMenu(null)
+    if (expanded) {
+      lastFocused.current = document.activeElement as HTMLElement | null
+      top.current?.querySelector<HTMLElement>('[data-menu]')?.focus()
+    }
+  }, [expanded])
+  const top = useRef<HTMLElement>(null)
+  const view = s?.saved.view
+  const { workspaces } = catalog
+  const recent = catalog.recency.slice(0, 10).flatMap((id) => workspaces.filter((w) => w.id === id))
+  const snapshot = s?.snapshot
+  const current = snapshot?.base.branch
+  const hasChanges = !!snapshot?.ahead
+  useEffect(() => {
+    const keys = (e: KeyboardEvent) => {
+      if (mac || document.querySelector('[role=dialog]')) return
+      if (e.key === 'F10') {
+        e.preventDefault()
+        setExpanded((v) => !v)
+      }
+      if (!expanded) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        setExpanded(false)
+        lastFocused.current?.focus()
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault()
+        e.stopPropagation()
+        const active = menu ?? Number((document.activeElement as HTMLElement)?.dataset.menu ?? '0')
+        const n = (active + (e.key === 'ArrowLeft' ? 3 : 1)) % 4
+        top.current?.querySelector<HTMLElement>('[data-menu="' + n + '"]')?.focus()
+        if (menu !== null) setMenu(n)
+      }
+    }
+    const outside = (e: MouseEvent) => {
+      if (!top.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest('[role=menu]'))
+        setExpanded(false)
+    }
+    window.addEventListener('keydown', keys, true)
+    window.addEventListener('pointerdown', outside)
+    return () => {
+      window.removeEventListener('keydown', keys, true)
+      window.removeEventListener('pointerdown', outside)
+    }
+  }, [expanded, menu])
+  const run = (fn: () => void) => () => {
+    setExpanded(false)
+    fn()
+  }
+  const fileItems = (
+    <>
+      <Option disabled={busy} icon={FolderPlus} onClick={run(create)}>
+        {t('新建仓库…', 'New repository…')}
+      </Option>
+      <Option disabled={busy} icon={CloudDownload} onClick={run(clone)}>
+        {t('从 Git 服务器克隆…', 'Clone repository…')}
+      </Option>
+      <Option disabled={busy} icon={FolderOpen} onClick={run(open)}>
+        {t('打开…', 'Open…')} <kbd>Ctrl+O</kbd>
+      </Option>
+      {!!recent.length && (
+        <>
+          <DropdownMenuSeparator />
+          <span className="menu-heading">{t('最近的仓库', 'Recent repositories')}</span>
+          {recent.map((w) => (
+            <Option
+              key={w.id}
+              icon={History}
+              onClick={run(() => select(w.id))}
+              chosen={s?.workspace.id === w.id}
+            >
+              <span className="block max-w-60 truncate" title={w.root}>
+                {filename(w.root)}
+              </span>
+              <span className="block max-w-60 truncate text-xs text-muted-foreground" title={w.root}>
+                {w.root}
+              </span>
+            </Option>
+          ))}
+        </>
+      )}
+      <DropdownMenuSeparator />
+      <Option icon={Settings} onClick={run(settings)}>
+        {t('设置…', 'Settings…')} <kbd>Ctrl+,</kbd>
+      </Option>
+      <Option icon={LogOut} onClick={run(() => void win?.close())}>
+        {t('退出', 'Exit')}
+      </Option>
+    </>
+  )
+  const branchItems = (
+    <>
+      <Option disabled={!s || busy} icon={GitBranchPlus} onClick={run(() => branch())}>
+        {t('新建分支…', 'New branch…')}
+      </Option>
+      {current && (
+        <Option icon={Copy} onClick={run(() => void copy(current, t('分支名', 'Branch'), t))}>
+          {t('复制分支名', 'Copy branch name')}
+        </Option>
+      )}
+      {!!snapshot?.references.length && (
+        <>
+          <DropdownMenuSeparator />
+          <span className="menu-heading">{t('切换本地分支', 'Switch local branch')}</span>
+        </>
+      )}
+      {snapshot?.references
+        .filter((r) => r.name.startsWith('refs/heads/'))
+        .map((r) => (
+          <Option
+            key={r.name}
+            icon={GitBranch}
+            disabled={shortRef(r.name) === current || busy}
+            chosen={shortRef(r.name) === current}
+            onClick={run(() => branch(r.name))}
+          >
+            {shortRef(r.name)}
+          </Option>
+        ))}
+      {snapshot?.references.some((r) => r.name.startsWith('refs/remotes/')) && (
+        <>
+          <DropdownMenuSeparator />
+          <span className="menu-heading">{t('检出远端分支', 'Check out remote branch')}</span>
+          {snapshot.references
+            .filter((r) => r.name.startsWith('refs/remotes/'))
+            .map((r) => (
+              <Option key={r.name} icon={GitBranch} disabled={busy} onClick={run(() => branch(r.name))}>
+                {shortRef(r.name)}
+              </Option>
+            ))}
+        </>
+      )}
+    </>
+  )
+  const repo = t('打开仓库', 'Open repository')
+  const pushLabel = t('推送', 'Push')
+  const fetchLabel = t('抓取', 'Fetch')
+  const pullLabel = t('拉取', 'Pull')
+  return (
+    <header className="topbar" data-platform={mac ? 'macos' : 'windows'} data-tauri-drag-region ref={top}>
+      {mac ? (
+        <WindowControls />
+      ) : (
+        <Tool
+          icon={Hamburger}
+          label={t('主菜单', 'Main menu') + ' (F10)'}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        />
+      )}
+      {expanded ? (
+        <nav className="project-tools main-menu" data-tauri-drag-region>
+          <Menu align="start" {...menuProps(0, t('文件', 'File'))}>
+            {fileItems}
+          </Menu>
+          <Menu align="start" {...menuProps(1, t('视图', 'View'))}>
+            <Option icon={History} disabled={!s} onClick={run(goLog)}>
+              {t('打开日志', 'Show log')}
+            </Option>
+            <Option icon={Search} disabled={!s} onClick={run(focusLog)}>
+              {t('搜索日志', 'Search log')} <kbd>Ctrl+F</kbd>
+            </Option>
+            <Option
+              icon={PanelLeft}
+              chosen={view?.showLeft}
+              disabled={!s}
+              onClick={run(() => toggle('left'))}
+            >
+              {t('仓库侧栏', 'Sidebar')}
+            </Option>
+            <Option
+              icon={PanelRight}
+              chosen={view?.showRight}
+              disabled={!s}
+              onClick={run(() => toggle('right'))}
+            >
+              {t('提交面板', 'Commit panel')}
+            </Option>
+            <Option
+              icon={SquareTerminal}
+              chosen={!!view && view.terminal !== 'hidden'}
+              disabled={!s}
+              onClick={run(() => toggle('terminal'))}
+            >
+              {t('终端', 'Terminal')}
+            </Option>
+            <Option
+              icon={PanelBottom}
+              disabled={!s}
+              chosen={view?.details && view.terminal === 'hidden'}
+              onClick={run(details)}
+            >
+              {t('提交详情', 'Commit details')}
+            </Option>
+            <Option icon={Rows3} disabled={busy} chosen={catalog.settings.compact} onClick={run(compact)}>
+              {t('紧凑模式', 'Compact mode')}
+            </Option>
+            <Option icon={PanelsTopLeft} disabled={!s} onClick={run(resetLayout)}>
+              {t('恢复默认布局', 'Reset layout')}
+            </Option>
+          </Menu>
+          <Menu align="start" {...menuProps(2, 'Git')}>
+            <Option icon={GitCommitHorizontal} disabled={!s || busy} onClick={run(focusCommit)}>
+              {t('定位提交区', 'Focus Commit panel')} <kbd>Ctrl+K</kbd>
+            </Option>
+            <Option icon={RefreshCw} disabled={!s || busy} onClick={run(refresh)}>
+              {t('刷新仓库', 'Refresh repository')}
+            </Option>
+            <Option
+              icon={Download}
+              disabled={!s || busy || !!s.pending}
+              onClick={run(() => sync('fetch'))}
+            >
+              {fetchLabel}…
+            </Option>
+            <Option
+              icon={ArrowDown}
+              disabled={!s || busy || !!s.pending}
+              onClick={run(() => sync('pull'))}
+            >
+              {pullLabel}…
+            </Option>
+            <Option icon={ArrowUp} disabled={!s || busy || !!s.pending} onClick={run(push)}>
+              {pushLabel}…
+            </Option>
+            <DropdownMenuSeparator />
+            {branchItems}
+          </Menu>
+          <Menu align="start" {...menuProps(3, t('帮助', 'Help'))}>
+            <Option icon={BookOpen} onClick={run(() => help('guide'))}>
+              {t('快速上手', 'Quick start')}
+            </Option>
+            <Option icon={Keyboard} onClick={run(() => help('keys'))}>
+              {t('键盘快捷键', 'Keyboard shortcuts')}
+            </Option>
+            <Option icon={Info} onClick={run(() => help('about'))}>
+              {t('关于 RustGit', 'About RustGit')}
+            </Option>
+          </Menu>
+        </nav>
+      ) : (
+        <div className="project-tools" data-tauri-drag-region>
+          <Menu
+            align="start"
+            trigger={
+              <button className="top-button repo-switch" title={s?.workspace.root ?? repo}>
+                <FolderOpen size={17} />
+                <span className="truncate">
+                  {s ? filename(s.workspace.root) : t('仓库', 'Repositories')}
+                </span>
+                <ChevronDown size={13} />
+              </button>
+            }
+          >
+            {workspaces.map((w) => (
+              <Option
+                key={w.id}
+                chosen={w.id === s?.workspace.id}
+                disabled={busy}
+                onClick={run(() => select(w.id))}
+              >
+                <span className="block max-w-60 truncate" title={w.root}>
+                  {filename(w.root)}
+                  {catalog.unbound.includes(w.id) ? t(' · 待定位', ' · Locate') : ''}
+                </span>
+                <span className="block max-w-60 text-xs truncate text-muted-foreground">{w.root}</span>
+              </Option>
+            ))}
+            {!!workspaces.length && <DropdownMenuSeparator />}
+            {s && (
+              <>
+                <Option icon={RefreshCw} disabled={busy} onClick={run(refresh)}>
+                  {t('刷新仓库', 'Refresh repository')}
+                </Option>
+                <Option
+                  icon={Copy}
+                  onClick={run(() => void copy(s.workspace.root, t('仓库路径', 'Path'), t))}
+                >
+                  {t('复制仓库路径', 'Copy repository path')}
+                </Option>
+              </>
+            )}
+            <Option disabled={busy} icon={FolderOpen} onClick={run(open)}>
+              {t('打开…', 'Open…')}
+            </Option>
+            <Option disabled={busy} icon={FolderPlus} onClick={run(create)}>
+              {t('新建仓库…', 'New repository…')}
+            </Option>
+            <Option disabled={busy} icon={CloudDownload} onClick={run(clone)}>
+              {t('从 Git 服务器克隆…', 'Clone repository…')}
+            </Option>
+          </Menu>
+          {s && (
+            <>
+              <Menu
+                align="start"
+                trigger={
+                  <button className="top-button branch-switch" title={current ?? 'HEAD'}>
+                    <GitBranch size={16} />
+                    <span className="truncate">{current ?? 'HEAD'}</span>
+                    <ChevronDown size={13} />
+                  </button>
+                }
+              >
+                {branchItems}
+              </Menu>
+              <div className="separator after-branch" />
+              <div className="git-actions flex">
+                <button
+                  className="top-button"
+                  title={t('刷新仓库 (F5)', 'Refresh repository (F5)')}
+                  disabled={busy}
+                  onClick={refresh}
+                >
+                  <RefreshCw size={16} className={busy ? 'animate-spin' : ''} />
+                  <span>{t('刷新', 'Refresh')}</span>
+                </button>
+                <button
+                  className="top-button"
+                  aria-label={fetchLabel}
+                  title={fetchLabel}
+                  disabled={busy || !!s.pending}
+                  onClick={() => sync('fetch')}
+                >
+                  <Download size={16} />
+                  <span>{fetchLabel}</span>
+                </button>
+                <button
+                  className="top-button pull"
+                  aria-label={pullLabel}
+                  title={pullLabel}
+                  disabled={busy || !!s.pending}
+                  onClick={() => sync('pull')}
+                >
+                  <ArrowDown size={17} />
+                  <span>{pullLabel}</span>
+                  {!!snapshot?.behind && <b className="push-count">{snapshot.behind}</b>}
+                </button>
+                <button
+                  className="top-button push"
+                  aria-label={pushLabel}
+                  title={pushLabel}
+                  onClick={push}
+                  disabled={busy || !!s.pending}
+                >
+                  <ArrowUp size={17} />
+                  <span>{pushLabel}</span>
+                  {hasChanges && <b className="push-count">{snapshot?.ahead}</b>}
+                </button>
+              </div>
+            </>
+          )}
+          <div className="min-w-1 flex-1 self-stretch" data-tauri-drag-region />
+          <div className="window-actions flex items-center gap-1">
+            {s && view && (
+              <>
+                <button
+                  className="top-button terminal-toggle"
+                  title={t('终端', 'Terminal') + ' (Alt+F12)'}
+                  aria-pressed={view.terminal !== 'hidden'}
+                  onClick={() => toggle('terminal')}
+                >
+                  <SquareTerminal size={17} />
+                  <span>{t('终端', 'Terminal')}</span>
+                </button>
+                <div className="separator terminal-separator" />
+                <Tool
+                  icon={Search}
+                  label={t('搜索日志', 'Search log')}
+                  className="top-search"
+                  onClick={focusLog}
+                />
+                <Tool
+                  icon={PanelLeft}
+                  label={t('仓库侧栏', 'Repository sidebar')}
+                  aria-pressed={view.showLeft}
+                  onClick={() => toggle('left')}
+                />
+                <Tool
+                  icon={PanelRight}
+                  label={t('提交面板', 'Commit panel')}
+                  aria-pressed={view.showRight}
+                  onClick={() => toggle('right')}
+                />
+              </>
+            )}
+            <Tool icon={Settings} label={t('设置', 'Settings') + ' (Ctrl+,)'} onClick={settings} />
+          </div>
+        </div>
+      )}
+      {!mac && <WindowControls />}
+    </header>
+  )
+}

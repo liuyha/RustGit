@@ -1,0 +1,221 @@
+.source-breadcrumbs,
+.source-breadcrumbs > span {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+.source-breadcrumbs {
+  flex: 1;
+  padding: 0 4px;
+}
+.source-breadcrumbs > span:last-child {
+  color: #303846;
+  flex-shrink: 0;
+  max-width: 65%;
+}
+.source-breadcrumbs svg {
+  color: #99a1ae;
+}
+.source-commit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 36px;
+  padding: 7px 12px;
+  background: color-mix(in srgb, var(--select) 52%, var(--color-background));
+  border-bottom: 1px solid color-mix(in srgb, var(--blue) 16%, var(--line));
+  white-space: nowrap;
+  font-size: var(--app-font-size);
+}
+.source-commit .author-mark {
+  width: 20px;
+  height: 20px;
+  font-size: 12px;
+  background: #8564d5;
+}
+.source-author {
+  max-width: 24%;
+  font-weight: 500;
+}
+.source-subject {
+  flex: 1;
+}
+.source-revision {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.source-subject,
+.source-commit time {
+  padding-left: 10px;
+  border-left: 1px solid color-mix(in srgb, var(--muted) 35%, transparent);
+}
+.source-commit .copy-hash {
+  flex-shrink: 0;
+  margin: 0;
+}
+.source-commit time {
+  color: var(--icon);
+  font-size: 12px;
+}
+.source-commit.is-empty {
+  color: var(--muted);
+  background: var(--panel);
+  border-color: var(--line);
+}
+@container (max-width: 530px) {
+  .source-commit {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .source-revision {
+    width: 100%;
+    padding-left: 28px;
+  }
+}
+.source-menu {
+  z-index: 50;
+  min-width: 185px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--color-popover);
+  color: var(--color-popover-foreground);
+  box-shadow:
+    0 4px 16px #0002,
+    0 1px 3px #0001;
+  user-select: none;
+}
+.source-menu [role='menuitem'] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 9px;
+  border-radius: 4px;
+  outline: none;
+}
+.source-menu svg {
+  color: var(--icon);
+}
+.source-menu [data-highlighted] {
+  background: var(--color-accent);
+}
+.source-menu [data-disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+.source-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  grid-template-columns: max-content minmax(max-content, 1fr);
+  font-family: var(--font-mono);
+  line-height: var(--app-line-height, 1.2);
+  tab-size: 4;
+}
+.source-viewport:focus-visible {
+  outline: 1px solid var(--blue);
+  outline-offset: -1px;
+}
+.source-blame,
+.source-numbers,
+.source-text {
+  padding-block: 9px 20px;
+  white-space: pre;
+  font: inherit;
+}
+.source-gutter {
+  position: sticky;
+  left: 0;
+  display: flex;
+  user-select: none;
+}
+.source-blame {
+  max-width: min(26ch, 44cqi);
+  background: color-mix(in srgb, var(--select) 42%, var(--color-background));
+  color: color-mix(in srgb, var(--icon) 80%, var(--active-foreground));
+  border-right: 1px solid var(--line);
+}
+.source-blame[role='status'] {
+  padding-inline: 9px;
+}
+.source-blame > div {
+  padding-inline: 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.source-blame > div:nth-child(even) {
+  background: color-mix(in srgb, var(--select) 40%, transparent);
+}
+.source-blame > .uncommitted {
+  background: color-mix(in srgb, var(--panel) 95%, #e2a13e);
+  color: var(--warning, #916024);
+}
+.source-blame > div:hover {
+  background: var(--select);
+  color: var(--active-foreground);
+}
+.source-numbers {
+  min-width: 44px;
+  padding-inline: 10px;
+  color: #88909b;
+  text-align: right;
+  background: #fafbfc;
+  border-right: 1px solid #e9ebee;
+  user-select: none;
+}
+.source-text {
+  padding-inline: 14px 28px;
+  color: #25272b;
+  user-select: text;
+  cursor: text;
+}
+.source-text .hljs-keyword,
+.source-text .hljs-selector-tag,
+.source-text .hljs-literal,
+.source-text .hljs-name,
+.source-text .hljs-strong,
+.source-text .hljs-section {
+  color: #173d95;
+  font-weight: 600;
+}
+.source-text .hljs-string,
+.source-text .hljs-regexp,
+.source-text .hljs-link {
+  color: #237334;
+}
+.source-text .hljs-number,
+.source-text .hljs-meta {
+  color: #215bca;
+}
+.source-text .hljs-attr,
+.source-text .hljs-attr-name,
+.source-text .hljs-attribute,
+.source-text .hljs-property,
+.source-text .hljs-selector-class {
+  color: #81469b;
+}
+.source-text .hljs-title,
+.source-text .hljs-type,
+.source-text .hljs-built_in {
+  color: #226780;
+}
+.source-text .hljs-comment,
+.source-text .hljs-quote {
+  color: #737b84;
+  font-style: italic;
+}
+.source-text ::highlight(source-matches),
+.source-text::highlight(source-matches) {
+  background-color: #ffef8f;
+}
+.source-text ::highlight(source-current),
+.source-text::highlight(source-current) {
+  background-color: #ffbe66;
+}

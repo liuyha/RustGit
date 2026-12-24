@@ -1,0 +1,49 @@
+{
+  "name": "rust-git-desktop",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/diff.test.mjs tests/workspace.test.mjs tests/terminal.test.mjs tests/settings.test.mjs",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --locked",
+    "test:desktop": "tauri build --debug --features e2e --no-bundle && node tests/run-desktop.mjs",
+    "format": "prettier --write src tests vite.config.mjs && cargo fmt --manifest-path src-tauri/Cargo.toml && rustfmt --edition 2021 tests/mock_agent.rs",
+    "tauri": "tauri",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build --no-bundle",
+    "package:windows": "npm run desktop:build && powershell.exe -NoProfile -NonInteractive -File scripts/package-windows.ps1"
+  },
+  "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@iconify-icons/vscode-icons": "^2.0.37",
+    "@iconify/react": "^5.2.1",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "highlight.js": "^11.13.0",
+    "lucide-react": "^0.553.0",
+    "radix-ui": "^1.4.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "5.0.4",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "tailwindcss": "^4.3.5",
+    "tw-animate-css": "^1.5.0",
+    "typescript": "5.9",
+    "vite": "6.4.6"
+  }
+}

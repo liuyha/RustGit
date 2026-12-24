@@ -1,0 +1,276 @@
+//! The webview can request repository operations, never a command line.
+mod annotations;
+mod command;
+mod history;
+mod inspect;
+pub use inspect::Query;
+mod navigation;
+pub use navigation::SwitchRequest;
+mod status;
+mod write;
+
+pub use annotations::{BlameRange, FileCommit};
+use command::{command, output, read, worktree_command};
+pub use history::{Commit, Detail, Facets, History, HistoryFilter, Reference};
+#[cfg(test)]
+pub use status::Change;
+pub use status::{Base, Snapshot};
+use std::{
+    fs::{self, File},
+    io::Read,
+    path::{Path, PathBuf},
+    process::Command,
+};
+pub use write::{CommitReview, PushReview, Remote, RollbackReview, Undo};
+
+pub type GitResult<T> = Result<T, String>;
+const INVALID: &str = "invalid_path";
+const FAILED: &str = "gitFailed";
+const FILE_LIMIT: usize = 2 * 1024 * 1024;
+const PATCH_LIMIT: usize = 4 * 1024 * 1024;
+
+#[derive(Clone, Debug)]
+pub struct Repository {
+    pub root: PathBuf,
+    pub git_dir: PathBuf,
+    pub common: PathBuf,
+    pub proxy: crate::workspace::Proxy,
+}
+
+pub fn valid_oid(s: &str) -> bool {
+    matches!(s.len(), 40 | 64) && s.bytes().all(|c| c.is_ascii_hexdigit())
+}
+
+pub fn valid_path(path: &str) -> bool {
+    !path.is_empty()
+        && path.len() <= 4096
+        && !path.contains(['\0', '\\'])
+        && path.split('/').all(|part| {
+            !matches!(part, "" | "." | "..")
+                && !part.eq_ignore_ascii_case(".git")
+                && (!cfg!(windows) || (!part.contains(':') && !part.ends_with(['.', ' '])))
+        })
+}
+
+fn link(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        meta.file_attributes() & 0x400 != 0
+    }
+    #[cfg(not(windows))]
+    {
+        meta.is_symlink()
+    }
+}
+
+impl Repository {
+    pub fn discover(path: &Path) -> GitResult<Self> {
+        if !path.is_absolute() || !path.is_dir() {
+            return Err("workspace_unavailable".into());
+        }
+        let location = read(command(path).args([
+            "rev-parse",
+            "--path-format=absolute",
+            "--show-toplevel",
+            "--absolute-git-dir",
+            "--git-common-dir",
+        ]))
+        .map_err(|e| {
+            if e == FAILED {
+                "not_repository".to_string()
+            } else {
+                e
+            }
+        })?;
+        let mut lines = location.lines();
+        let mut next = || -> GitResult<PathBuf> {
+            let p = Path::new(lines.next().ok_or(INVALID)?);
+            if !p.is_absolute() || !p.is_dir() {
+                return Err(INVALID.into());
+            }
+            dunce::canonicalize(p).map_err(|_| INVALID.into())
+        };
+        let repo = Self {
+            root: next()?,
+            git_dir: next()?,
+            common: next()?,
+            proxy: Default::default(),
+        };
+        if lines.next().is_some() {
+            return Err(INVALID.into());
+        }
+        Ok(repo)
+    }
+
+    fn git(&self) -> Command {
+        command(&self.root)
+    }
+
+    fn run(&self, args: &[&str]) -> GitResult<String> {
+        read(self.git().args(args))
+    }
+
+    // Never follow a symlink or junction in a worktree path, including
+    // intermediate directories. A deleted file has an explicit missing state.
+    pub(crate) fn checked_file(&self, path: &str) -> GitResult<Option<PathBuf>> {
+        if !valid_path(path) {
+            return Err(INVALID.into());
+        }
+        let mut full = self.root.clone();
+        let mut parts = path.split('/').peekable();
+        while let Some(part) = parts.next() {
+            full.push(part);
+            match fs::symlink_metadata(&full) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                Ok(meta)
+                    if !link(&meta)
+                        && if parts.peek().is_some() {
+                            meta.is_dir()
+                        } else {
+                            meta.is_file()
+                        } => {}
+                _ => return Err(INVALID.into()),
+            }
+        }
+        let resolved = dunce::canonicalize(&full).map_err(|_| INVALID)?;
+        if !resolved.starts_with(&self.root) || resolved.starts_with(&self.git_dir) {
+            return Err(INVALID.into());
+        }
+        Ok(Some(resolved))
+    }
+
+    fn bytes(&self, path: &str) -> GitResult<Option<Vec<u8>>> {
+        let Some(file) = self.checked_file(path)? else {
+            return Ok(None);
+        };
+        let mut bytes = Vec::new();
+        File::open(file)
+            .map_err(|_| INVALID)?
+            .take(FILE_LIMIT as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| INVALID)?;
+        if bytes.len() > FILE_LIMIT {
+            return Err("tooLarge".into());
+        }
+        Ok(Some(bytes))
+    }
+
+    pub fn project(&self) -> GitResult<Vec<String>> {
+        let data = self.run(&[
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+        ])?;
+        let mut files: Vec<_> = data
+            .split_terminator('\0')
+            .filter(|s| valid_path(s))
+            .map(str::to_owned)
+            .collect();
+        files.sort_unstable();
+        files.dedup();
+        Ok(files)
+    }
+
+    // Advisory only. Inspect references in changed source files, without
+    // evaluating project code, running a package manager or following links.
+    pub fn dependencies(&self, paths: &[String]) -> GitResult<Vec<(String, String)>> {
+        use std::collections::{BTreeSet, HashMap};
+        let snap = self.snapshot()?;
+        let mut modules: HashMap<String, Vec<&str>> = HashMap::new();
+        for change in &snap.changes {
+            if change.status.contains('D') {
+                continue;
+            }
+            if let Some(key) = Path::new(&change.path).file_stem().and_then(|p| p.to_str()) {
+                if !matches!(key, "index" | "mod" | "lib" | "main") {
+                    modules
+                        .entry(key.to_lowercase())
+                        .or_default()
+                        .push(&change.path);
+                }
+            }
+        }
+        let names: std::collections::HashSet<_> = paths.iter().collect();
+        let identifier = regex::Regex::new(r"[\p{L}_][\p{L}0-9_-]*").unwrap();
+        let mut refs = BTreeSet::new();
+        for f in snap
+            .changes
+            .iter()
+            .filter(|f| names.contains(&f.path) && f.fingerprint.is_some())
+        {
+            let content = if f.index_only() {
+                output(
+                    self.git()
+                        .args(["cat-file", "blob", &format!(":{}", f.path)]),
+                    PATCH_LIMIT,
+                    false,
+                )
+            } else {
+                let Ok(Some(data)) = self.bytes(&f.path) else {
+                    continue;
+                };
+                String::from_utf8(data).map_err(|_| "invalidEncoding".into())
+            };
+            let Ok(text) = content else {
+                continue;
+            };
+            for line in text.lines().filter(|l| {
+                [
+                    "import ", "from ", "require(", "use ", "mod ", "include", "export ",
+                ]
+                .iter()
+                .any(|part| l.contains(part))
+            }) {
+                for token in identifier.find_iter(line) {
+                    if let Some(links) = modules.get(&token.as_str().to_lowercase()) {
+                        for &path in links {
+                            if path != f.path && refs.len() < 512 {
+                                refs.insert((f.path.clone(), path.to_owned()));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Ok(refs.into_iter().collect())
+    }
+
+    pub fn source(&self, path: &str) -> GitResult<String> {
+        self.project_text(path).map(|(text, _)| text)
+    }
+
+    // -t distinguishes untracked files from index entries, even if a different
+    // file used to exist at this same path in history.
+    fn project_text(&self, path: &str) -> GitResult<(String, bool)> {
+        if !valid_path(path) {
+            return Err(INVALID.into());
+        }
+        let listing = self.run(&[
+            "ls-files",
+            "-t",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            path,
+        ])?;
+        let (tag, _) = listing
+            .split_terminator('\0')
+            .filter_map(|entry| entry.split_once(' '))
+            .find(|(_, file)| *file == path)
+            .ok_or(INVALID)?;
+        let bytes = self.bytes(path)?.ok_or("file_missing")?;
+        if bytes.contains(&0) {
+            return Err("binary".into());
+        }
+        let text = String::from_utf8(bytes).map_err(|_| "invalidEncoding")?;
+        Ok((text, tag != "?"))
+    }
+}
+
+#[cfg(test)]
+mod tests;

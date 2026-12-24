@@ -1,0 +1,99 @@
+.window-controls {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+}
+.window-controls button,
+.window-controls button span {
+  display: grid;
+  place-items: center;
+}
+.app:has(.window-controls[data-mode='expanded']) .workspace {
+  grid-row: 2 / -1;
+}
+.app:has(.window-controls[data-mode='expanded']) .status {
+  display: none;
+}
+.topbar[data-platform='windows'] {
+  padding-right: 0;
+}
+[data-platform='windows'] .window-controls {
+  margin-left: auto;
+  padding-left: 10px;
+}
+[data-platform='windows'] .window-controls button {
+  width: 46px;
+  color: #252a32;
+}
+[data-platform='windows'] .window-controls button:hover {
+  background: #e2e5ea;
+}
+[data-platform='windows'] .window-controls button:active {
+  background: #d5d9e0;
+}
+[data-platform='windows'] .window-controls .window-close:hover {
+  color: white;
+  background: #c42b1c;
+}
+[data-platform='windows'] .window-controls .window-close:active {
+  background: #ad2418;
+}
+[data-platform='macos'] .window-controls {
+  margin-right: 7px;
+}
+[data-platform='macos'] .window-controls button {
+  width: 20px;
+}
+[data-platform='macos'] .window-controls button span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.6px #0002;
+}
+[data-platform='macos'] .window-close span {
+  background: #ff5f57;
+  color: #740000;
+}
+[data-platform='macos'] .window-minimize span {
+  background: #febc2e;
+  color: #905900;
+}
+[data-platform='macos'] .window-zoom span {
+  background: #28c840;
+  color: #005d0b;
+}
+[data-platform='macos'] .window-controls svg {
+  opacity: 0;
+  stroke-width: 3;
+}
+[data-platform='macos'] .window-controls:is(:hover, :focus-within) svg {
+  opacity: 1;
+}
+[data-platform='macos'] .window-controls button:active span {
+  filter: brightness(0.85);
+}
+@media (max-width: 969px) {
+  [data-platform='windows'] .git-actions span {
+    display: none;
+  }
+  [data-platform='windows'] .window-controls {
+    padding-left: 4px;
+  }
+  [data-platform='windows'] .window-controls button {
+    width: 38px;
+  }
+}
+@media (max-width: 650px) {
+  [data-platform='windows'] .window-controls {
+    padding-left: 0;
+  }
+  [data-platform='windows'] .window-controls button {
+    width: 30px;
+  }
+}
+@media (max-width: 400px) {
+  [data-platform='windows'] .terminal-toggle,
+  .project-tools .branch-switch svg:first-child {
+    display: none;
+  }
+}

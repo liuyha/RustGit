@@ -9,8 +9,8 @@
     "preview": "vite preview",
     "test:sites": "node --test tests/sites-worker.test.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/repo.test.mjs tests/commit-plan.test.mjs tests/project-files.test.mjs tests/shell.test.mjs tests/platform.test.mjs tests/repository-actions.test.mjs tests/proxy-settings.test.mjs tests/settings.test.mjs tests/locale.test.mjs tests/ai-clients.test.mjs tests/ai-prompts.test.mjs tests/ai-settings.test.mjs",
-    "format": "prettier --write src tests/repo.test.mjs tests/commit-plan.test.mjs tests/project-files.test.mjs tests/shell.test.mjs tests/platform.test.mjs tests/repository-actions.test.mjs tests/proxy-settings.test.mjs tests/settings.test.mjs tests/locale.test.mjs tests/ai-clients.test.mjs tests/ai-prompts.test.mjs tests/ai-settings.test.mjs vite.config.mjs"
+    "test": "node --experimental-strip-types --test tests/repo.test.mjs tests/commit-plan.test.mjs tests/project-files.test.mjs tests/fileHistory.test.mjs tests/shell.test.mjs tests/platform.test.mjs tests/repository-actions.test.mjs tests/proxy-settings.test.mjs tests/settings.test.mjs tests/locale.test.mjs tests/ai-clients.test.mjs tests/ai-prompts.test.mjs tests/ai-settings.test.mjs",
+    "format": "prettier --write src tests/repo.test.mjs tests/commit-plan.test.mjs tests/project-files.test.mjs tests/fileHistory.test.mjs tests/shell.test.mjs tests/platform.test.mjs tests/repository-actions.test.mjs tests/proxy-settings.test.mjs tests/settings.test.mjs tests/locale.test.mjs tests/ai-clients.test.mjs tests/ai-prompts.test.mjs tests/ai-settings.test.mjs vite.config.mjs"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "5.3.1",

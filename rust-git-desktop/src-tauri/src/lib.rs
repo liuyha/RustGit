@@ -1,0 +1,468 @@
+mod agent;
+mod desktop;
+mod git;
+mod watch;
+mod window;
+mod workspace;
+
+use agent::Suggestion;
+use desktop::{Approval, Bootstrap, Desktop, Session};
+use git::{Base, Detail, GitResult, History, Repository};
+use std::{path::PathBuf, sync::Arc};
+use tauri::{ipc::Channel, Manager, State};
+use workspace::{Catalog, Preparation, Relocation, Saved, Settings, View};
+
+type App<'a> = State<'a, Arc<Desktop>>;
+
+// Only use executables in explicit, absolute PATH entries. In particular
+// never let the application's current directory supply git.exe on Windows.
+fn executable(name: &str) -> Option<PathBuf> {
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .filter(|p| p.is_absolute())
+        .map(|p| p.join(&file))
+        .find(|p| p.is_file())
+}
+
+async fn blocking<T: Send + 'static>(
+    app: &App<'_>,
+    task: impl FnOnce(&Desktop) -> GitResult<T> + Send + 'static,
+) -> GitResult<T> {
+    let desktop = Arc::clone(app.inner());
+    tokio::task::spawn_blocking(move || task(&desktop))
+        .await
+        .map_err(|_| "state_busy")?
+}
+
+#[tauri::command]
+async fn watch_workspace(
+    app: App<'_>,
+    watcher: State<'_, Arc<watch::Foreground>>,
+    window: tauri::WebviewWindow,
+    id: Option<String>,
+) -> GitResult<()> {
+    let watcher = Arc::clone(watcher.inner());
+    blocking(&app, move |d| watcher.watch(window, d, id)).await
+}
+#[tauri::command]
+async fn observe(app: App<'_>, id: String, tabs: Vec<String>) -> GitResult<watch::Observation> {
+    blocking(&app, move |d| watch::observe(d, &id, tabs)).await
+}
+
+#[tauri::command]
+async fn save_window(app: App<'_>, window: tauri::WebviewWindow) -> GitResult<()> {
+    blocking(&app, move |d| window::save(&window, d)).await
+}
+
+#[tauri::command]
+async fn bootstrap(app: App<'_>) -> GitResult<Bootstrap> {
+    blocking(&app, Desktop::bootstrap).await
+}
+
+#[tauri::command]
+async fn temporary_drafts(app: App<'_>) -> GitResult<Vec<(String, Preparation)>> {
+    blocking(&app, Desktop::temporary_drafts).await
+}
+
+#[tauri::command]
+async fn retry_storage(app: App<'_>) -> GitResult<Bootstrap> {
+    blocking(&app, Desktop::retry_storage).await
+}
+
+#[tauri::command]
+async fn open_workspace(
+    app: App<'_>,
+    path: Option<PathBuf>,
+    id: Option<String>,
+    activate: bool,
+) -> GitResult<Session> {
+    blocking(&app, move |d| {
+        d.open(path.as_deref(), id.as_deref(), activate)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn create_workspace(
+    app: App<'_>,
+    parent: PathBuf,
+    name: String,
+    branch: String,
+) -> GitResult<Session> {
+    blocking(&app, move |d| {
+        if d.store()?.degraded_reason.is_some() {
+            return Err("storage_unavailable".into());
+        }
+        let repo = Repository::init(&parent, &name, &branch)?;
+        d.open(Some(&repo.root), None, true)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn clone_workspace(
+    app: App<'_>,
+    parent: PathBuf,
+    name: String,
+    url: String,
+) -> GitResult<Session> {
+    blocking(&app, move |d| {
+        if d.store()?.degraded_reason.is_some() {
+            return Err("storage_unavailable".into());
+        }
+        let proxy = d.store()?.settings()?.proxy;
+        let repo = Repository::clone_with_proxy(&parent, &name, &url, &proxy)?;
+        d.open(Some(&repo.root), None, true)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn check_location(app: App<'_>, id: String, path: PathBuf) -> GitResult<Relocation> {
+    blocking(&app, move |d| {
+        let repo = Repository::discover(&path)?;
+        d.store()?.locate(&id, &repo.root, &repo.git_dir)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn relocate_workspace(app: App<'_>, location: Relocation) -> GitResult<Session> {
+    blocking(&app, move |d| {
+        let repo = Repository::discover(std::path::Path::new(&location.new_root))?;
+        let id = {
+            let _change = d.catalog_change()?;
+            d.store()?.relocate(&location, &repo.root, &repo.git_dir)?
+        };
+        d.open(None, Some(&id), true)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn remove_workspace(app: App<'_>, id: String, abandon: Option<String>) -> GitResult<Catalog> {
+    blocking(&app, move |d| d.remove(&id, abandon.as_deref())).await
+}
+
+#[tauri::command]
+async fn check_replacement(app: App<'_>, path: PathBuf) -> GitResult<workspace::Replacement> {
+    blocking(&app, move |d| {
+        let repo = Repository::discover(&path)?;
+        d.store()?.replacement(&repo.root, &repo.git_dir)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn replace_workspace(app: App<'_>, expected: workspace::Replacement) -> GitResult<Session> {
+    blocking(&app, move |d| d.replace_binding(&expected)).await
+}
+
+#[tauri::command]
+async fn save_workspace(
+    app: App<'_>,
+    id: String,
+    revision: u64,
+    view: View,
+    commit: Preparation,
+) -> GitResult<u64> {
+    blocking(&app, move |d| {
+        d.store()?.save(
+            &id,
+            &Saved {
+                revision,
+                view,
+                commit,
+            },
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+async fn apply_settings(
+    app: App<'_>,
+    settings: Settings,
+    reset: bool,
+    panels: Option<workspace::PanelEdits>,
+) -> GitResult<()> {
+    blocking(&app, move |d| {
+        d.store()?.apply_layout(&settings, reset, panels)
+    })
+    .await
+}
+#[tauri::command]
+async fn reset_records(app: App<'_>) -> GitResult<Catalog> {
+    blocking(&app, Desktop::reset_records).await
+}
+
+#[tauri::command]
+async fn history(
+    app: App<'_>,
+    id: String,
+    reference: Option<String>,
+    offset: usize,
+    filter: Option<git::HistoryFilter>,
+) -> GitResult<History> {
+    blocking(&app, move |d| {
+        d.repository(&id)?
+            .search_history(reference.as_deref(), offset, &filter.unwrap_or_default())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn history_options(
+    app: App<'_>,
+    id: String,
+    reference: Option<String>,
+) -> GitResult<git::Facets> {
+    blocking(&app, move |d| {
+        d.repository(&id)?.facets(reference.as_deref())
+    })
+    .await
+}
+#[tauri::command]
+async fn detail(app: App<'_>, id: String, oid: String) -> GitResult<Detail> {
+    blocking(&app, move |d| d.repository(&id)?.detail(&oid)).await
+}
+
+#[tauri::command]
+async fn source(app: App<'_>, id: String, path: String) -> GitResult<String> {
+    blocking(&app, move |d| d.repository(&id)?.source(&path)).await
+}
+
+#[tauri::command]
+async fn file_commit(app: App<'_>, id: String, path: String) -> GitResult<Option<git::FileCommit>> {
+    blocking(&app, move |d| d.repository(&id)?.file_commit(&path)).await
+}
+
+#[tauri::command]
+async fn file_blame(
+    app: App<'_>,
+    id: String,
+    path: String,
+    source: String,
+) -> GitResult<Vec<git::BlameRange>> {
+    blocking(&app, move |d| d.repository(&id)?.file_blame(&path, &source)).await
+}
+
+#[tauri::command]
+async fn patch(
+    app: App<'_>,
+    id: String,
+    path: String,
+    oid: Option<String>,
+    full: bool,
+) -> GitResult<String> {
+    blocking(&app, move |d| {
+        let repo = d.repository(&id)?;
+        if let Some(revision) = oid {
+            return repo.historical_patch(&revision, &path);
+        }
+        let state = repo.snapshot()?;
+        let change = state
+            .changes
+            .iter()
+            .find(|f| f.path == path)
+            .ok_or("file_missing")?;
+        if full {
+            repo.worktree_patch(change, &state.base)
+        } else {
+            repo.selected_patch(change, &state.base)
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+async fn dependencies(
+    app: App<'_>,
+    id: String,
+    paths: Vec<String>,
+) -> GitResult<Vec<(String, String)>> {
+    blocking(&app, move |d| d.repository(&id)?.dependencies(&paths)).await
+}
+
+#[tauri::command]
+async fn inspect(app: App<'_>, id: String, query: git::Query) -> GitResult<String> {
+    blocking(&app, move |d| d.repository(&id)?.inspect(&query)).await
+}
+
+#[tauri::command]
+async fn switch_branch(app: App<'_>, id: String, request: git::SwitchRequest) -> GitResult<()> {
+    blocking(&app, move |d| d.switch_branch(&id, &request)).await
+}
+
+#[tauri::command]
+async fn review(
+    app: App<'_>,
+    id: String,
+    revision: u64,
+    kind: String,
+    batch_id: Option<String>,
+    english: Option<bool>,
+    grouping: Option<workspace::Plan>,
+) -> GitResult<Approval> {
+    blocking(&app, move |d| {
+        d.review_input(
+            id,
+            revision,
+            &kind,
+            batch_id.as_deref(),
+            english.unwrap_or(false),
+            grouping.as_ref(),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+async fn discard_review(app: App<'_>, token: String) -> GitResult<()> {
+    blocking(&app, move |d| d.discard(&token)).await
+}
+
+#[tauri::command]
+async fn confirm(app: App<'_>, id: String, token: String) -> GitResult<()> {
+    blocking(&app, move |d| d.execute(&id, &token)).await
+}
+
+#[tauri::command]
+async fn undo_rollback(app: App<'_>, id: String, token: String) -> GitResult<()> {
+    blocking(&app, move |d| d.undo(&id, &token)).await
+}
+#[tauri::command]
+async fn forget_undo(app: App<'_>, token: String) -> GitResult<()> {
+    blocking(&app, move |d| d.forget_undo(&token)).await
+}
+#[tauri::command]
+async fn commit_metadata(app: App<'_>, id: String, base: Base, kind: String) -> GitResult<String> {
+    blocking(&app, move |d| {
+        let repo = d.repository(&id)?;
+        if repo.head()? != base {
+            return Err("selection_changed".into());
+        }
+        match kind.as_str() {
+            "signoff" => repo.signoff(),
+            "amend" => repo.head_message(&base),
+            _ => Err("invalid_action".into()),
+        }
+    })
+    .await
+}
+#[tauri::command]
+async fn reconcile(
+    app: App<'_>,
+    id: String,
+    decision: Option<desktop::Decision>,
+) -> GitResult<desktop::Reconciliation> {
+    blocking(&app, move |d| d.check_outcome(&id, decision)).await
+}
+
+#[tauri::command]
+async fn generate(
+    app: App<'_>,
+    on_batch: Channel<workspace::Batch>,
+    id: String,
+    token: String,
+) -> GitResult<Suggestion> {
+    let cancel = app.jobs.start(&token)?;
+    let key = token.clone();
+    let result = match blocking(&app, move |d| d.agent_input(&id, &key)).await {
+        Ok(input) => {
+            input
+                .generate(cancel, |batch| {
+                    let _ = on_batch.send(batch.clone());
+                })
+                .await
+        }
+        Err(e) => Err(e),
+    };
+    app.jobs.cancel(&token);
+    result
+}
+
+#[tauri::command]
+fn cancel_generation(app: App<'_>, token: String) {
+    app.jobs.cancel(&token);
+}
+
+pub fn run() {
+    let context = tauri::generate_context!();
+    #[cfg(all(windows, debug_assertions, feature = "e2e"))]
+    let context = {
+        let mut context = context;
+        if let (Some(home), Some(port)) = (
+            std::env::var_os("RUSTGIT_TEST_HOME"),
+            std::env::var("RUSTGIT_TEST_PORT")
+                .ok()
+                .and_then(|s| s.parse::<u16>().ok()),
+        ) {
+            let home = PathBuf::from(home);
+            assert!(home.starts_with(std::env::temp_dir()) && port > 1024);
+            let window = &mut context.config_mut().app.windows[0];
+            window.additional_browser_args = Some(format!(
+                "--remote-debugging-port={port} --remote-debugging-address=127.0.0.1"
+            ));
+            window.data_directory = Some(home.join("webview"));
+        }
+        context
+    };
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(Arc::new(watch::Foreground::default()))
+        .setup(|app| {
+            let home = app.path().home_dir()?;
+            #[cfg(all(debug_assertions, feature = "e2e"))]
+            let home = std::env::var_os("RUSTGIT_TEST_HOME")
+                .map(PathBuf::from)
+                .unwrap_or(home);
+            let desktop = Desktop::new(&home.join(".rust-git").join("rust-git.sqlite3"))?;
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window::restore(&window, &desktop);
+                window.show()?;
+            }
+            app.manage(Arc::new(desktop));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            bootstrap,
+            retry_storage,
+            temporary_drafts,
+            save_window,
+            observe,
+            watch_workspace,
+            open_workspace,
+            create_workspace,
+            clone_workspace,
+            check_location,
+            relocate_workspace,
+            remove_workspace,
+            check_replacement,
+            replace_workspace,
+            save_workspace,
+            apply_settings,
+            reset_records,
+            history,
+            history_options,
+            detail,
+            source,
+            file_commit,
+            file_blame,
+            patch,
+            inspect,
+            dependencies,
+            switch_branch,
+            review,
+            discard_review,
+            confirm,
+            commit_metadata,
+            undo_rollback,
+            forget_undo,
+            reconcile,
+            generate,
+            cancel_generation
+        ])
+        .run(context)
+        .expect("Failed to run RustGit")
+}

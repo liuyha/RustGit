@@ -1,0 +1,240 @@
+import type { Text } from './locale'
+
+const reasons: Record<string, [string, string]> = {
+  invalid_settings: [
+    '设置格式无效，请检查客户端、提示词、代理和目录。',
+    'Check clients, templates, proxy and repository directory.',
+  ],
+  whole_only: [
+    '回滚需要选择完整文件。请在差异页选中全部代码块。',
+    'Choose all hunks to restore entire files.',
+  ],
+  restore_recovery: [
+    '有文件在回滚期间被外部修改，请检查同级 .rustgit-restore- 目录内的 previous 备份。',
+    'Concurrent edits detected. Inspect previous in the adjacent .rustgit-restore- recovery folder.',
+  ],
+  invalid_hunks: [
+    '代码块已变化或无法单独提交，请刷新并重新选择。',
+    'The selected hunks changed or cannot be applied independently. Refresh and reselect.',
+  ],
+  invalid_amend: [
+    '无法修订当前提交，请检查分支、HEAD 和提交模式。',
+    'Check the branch, HEAD and commit mode before amending.',
+  ],
+  gitUnavailable: ['找不到 Git，请检查 PATH。', 'Git could not be found on PATH.'],
+  git_startup: [
+    'Git 进程无法初始化，请稍后刷新并检查运行权限。',
+    'Git could not start. Refresh in a moment and check execution permissions.',
+  ],
+  not_repository: [
+    '此目录不在 Git 工作树中。请选择仓库或其子目录。',
+    'Choose a Git working tree or a folder inside it.',
+  ],
+  workspace_unavailable: [
+    '目录不可用。请检查路径和访问权限。',
+    'The folder is unavailable. Check its path and permissions.',
+  ],
+  workspace_changed: [
+    '原路径的工作树身份已变化。未加载旧草稿。',
+    'The worktree has been replaced. The old draft was not loaded.',
+  ],
+  location_mismatch: [
+    '无法确认这是原来的工作树。原记录已保留，可单独打开新仓库。',
+    'This does not match the original worktree. The previous record is safe. You can open the new repository separately.',
+  ],
+  storage_unavailable: [
+    '工作空间数据库不可写。请检查目录权限。',
+    'The workspace database is not writable. Check folder permissions.',
+  ],
+  storage_migration: [
+    '数据库备份或升级失败，原数据已保留。请检查存储空间和 backups 目录权限。',
+    'Backup or upgrade failed. The original data was preserved. Check free space and permissions for the backups folder.',
+  ],
+  fetch_metadata: [
+    '已抓取上游，但无法保存抓取时间。本地分支未更新。',
+    'Fetched upstream, but the timestamp could not be saved. The local branch was left unchanged.',
+  ],
+  storage_incompatible: [
+    '无法使用这个版本的数据库，原文件已保留。',
+    'Unsupported database version. The original file was preserved.',
+  ],
+  invalid_state: [
+    '工作空间数据无效，已保留原记录。',
+    'Invalid workspace data. The original record was preserved.',
+  ],
+  revision_conflict: [
+    '另一窗口已修改工作空间。请先复制草稿，再重新载入。',
+    'This workspace changed in another window. Copy the draft before reloading.',
+  ],
+  selection_changed: [
+    '分支或所选内容已变化。请刷新后重新核对。',
+    'The branch or selected changes have changed. Refresh and review again.',
+  ],
+  invalid_path: [
+    '路径不可用。请使用工作树内的普通文件，避开符号链接。',
+    'Use a regular file inside this worktree. Links cannot be opened.',
+  ],
+  directory_exists: [
+    '无法创建目录，请检查同名目录或权限。',
+    'Cannot create this folder. Check for an existing folder or missing permissions.',
+  ],
+  invalid_regex: ['正则表达式无效', 'Invalid regular expression'],
+  unknown_revision: ['版本不存在或缩写不唯一。', 'Unknown or ambiguous revision.'],
+  invalid_ref: [
+    '分支名无效、已被占用或引用已失效。',
+    'Invalid or duplicate branch name, or the reference no longer exists.',
+  ],
+  switch_failed: [
+    '无法切换分支。请确认改动不会被覆盖，且分支未被其他工作树占用。',
+    'Cannot switch. Check local edits and whether another worktree uses this branch.',
+  ],
+  file_missing: [
+    '文件已移除或内容发生变化，请刷新。',
+    'This file changed or was removed. Refresh to continue.',
+  ],
+  binary: ['此文件为二进制文件。', 'This is a binary file.'],
+  blame_too_large: [
+    '文件超过 10 万行或注解数据过大，无法显示 Git 追溯注解。',
+    'This file exceeds 100,000 lines or its Git annotations are too large to display.',
+  ],
+  invalidEncoding: ['无法按 UTF-8 读取此内容。', 'This content is not valid UTF-8.'],
+  tooLarge: [
+    '内容超过预览上限。单个文件支持 2 MiB，补丁支持 4 MiB。',
+    'Preview limit exceeded. Files up to 2 MiB and patches up to 4 MiB are supported.',
+  ],
+  conflict: ['请先解决 Git 冲突。', 'Resolve Git conflicts first.'],
+  partial: [
+    '此文件同时有暂存和未暂存改动。请先在 Git 中整理暂存范围。',
+    'This file has both staged and unstaged changes. Review it in Git first.',
+  ],
+  overlap: [
+    '同一路径有多种状态。请先用 Git 核对。',
+    'A path has overlapping changes. Review it in Git first.',
+  ],
+  detached: [
+    '当前处于分离 HEAD，请先切换或新建分支。',
+    'Detached HEAD. Switch to a branch or create one first.',
+  ],
+  in_progress: ['请先完成正在进行的 Git 操作。', 'Finish the current Git operation first.'],
+  submodule: ['请单独处理子模块。', 'Manage submodules separately.'],
+  filter: [
+    '文件需要 Git 过滤器，请使用原有 Git 流程处理。',
+    'A selected file requires a Git filter. Use your existing Git workflow.',
+  ],
+  signed_push: [
+    '此仓库配置了签名推送，请使用原有 Git 签名流程。',
+    'This repository uses signed pushes. Use your existing Git signing workflow.',
+  ],
+  signing: [
+    '仓库要求提交签名，请使用原有签名流程。',
+    'This repository requires signed commits. Use your signing workflow.',
+  ],
+  hooks: [
+    '仓库配置了钩子或自定义命令，请使用原有 Git 流程。',
+    'This repository has hooks or custom commands. Use your existing Git workflow.',
+  ],
+  repository_busy: [
+    '另一窗口正在写入此仓库。请等操作结束后再试。',
+    'Another RustGit window is writing to this repository. Try again when it finishes.',
+  ],
+  index_locked: [
+    '索引已锁定，请先检查其他 Git 操作。',
+    'The index is locked. Check other Git operations first.',
+  ],
+  index_recovery: [
+    '分支已更新，索引写回失败。新索引保留在 index.lock，请先核对暂存区。',
+    'Branch updated. The prepared index is in index.lock. Inspect the index before proceeding.',
+  ],
+  invalid_message: ['请填写所有启用批次的标题。', 'Enter a title for each enabled commit.'],
+  identity_missing: [
+    '未配置提交身份，请先在 Git 中设置用户名和邮箱。',
+    'Set your Git author name and email before committing.',
+  ],
+  no_selection: ['请选择至少一个文件。', 'Select at least one file.'],
+  amend_published: [
+    '原提交已推送。修订会改写历史，请先单独核对本地修订。',
+    'HEAD is already published. Review the local amendment separately before rewriting history.',
+  ],
+  upstream_not_set: [
+    '已推送，未能设置跟踪分支。请在 Git 中核对上游，无需再次推送。',
+    'Pushed, but tracking could not be set. Check the upstream in Git. No repeat push is needed.',
+  ],
+  no_upstream: [
+    '没有明确的推送或抓取目标。请在 Git 中配置远端和上游分支。',
+    'Set and fetch an upstream tracking branch in Git first.',
+  ],
+  no_commits: ['此分支还没有提交。', 'This branch has no commits yet.'],
+  diverged: [
+    '本地没有包含上游的全部提交，请先同步。',
+    'Your branch is behind or has diverged. Synchronize it first.',
+  ],
+  remote_changed: ['远端与预览不一致。请重新抓取并核对。', 'The remote changed. Fetch and review again.'],
+  invalid_remote: [
+    '需要单一且不含凭据的 HTTPS、SSH 或本地远端。',
+    'Choose a single HTTPS, SSH or local remote without embedded credentials.',
+  ],
+  dirty_pull: [
+    '拉取前请先处理工作区、暂存区和未跟踪文件。仍可单独抓取。',
+    'Resolve local, staged and untracked files before pulling. Fetch is still available.',
+  ],
+  pull_diverged: [
+    '已抓取。分支已分叉，无法快进，请在 Git 中核对合并方式。',
+    'Fetched. Branches have diverged. Review merge options in Git.',
+  ],
+  pull_failed: [
+    '已抓取，无法安全快进。请检查本地文件和 Git 配置。',
+    'Fetched. Fast-forward failed. Check local files and Git configuration.',
+  ],
+  up_to_date: ['没有待推送提交。', 'Nothing to push.'],
+  network: [
+    '无法核对远端，请检查连接、凭据和访问权限。',
+    'Could not verify the remote. Check connectivity and credentials.',
+  ],
+  push_unknown: ['推送结果待核对，本地提交已保留。', 'Push outcome unknown. Local commits are safe.'],
+  operation_pending: ['请先核对上次操作结果。', 'Check the previous operation before proceeding.'],
+  stale_plan: [
+    '文件或分支已变化，请重新分组。',
+    'Changes or branch differ from the plan. Regroup the files.',
+  ],
+  expired: ['预览已失效，请重新核对。', 'The preview expired. Review again.'],
+  agent_missing: [
+    '未找到所选客户端。请检查 PATH 或手写说明。',
+    'Selected client unavailable. Check PATH or write a message manually.',
+  ],
+  agent_key: [
+    '未读取到配置的密钥环境变量。请检查变量名。',
+    'The configured key environment variable is not set.',
+  ],
+  agent_insecure: [
+    '仅允许向 HTTPS 或本机回环地址发送密钥。',
+    'Use HTTPS or loopback to send an access key.',
+  ],
+  agent_auth: [
+    '服务拒绝访问，请核对密钥引用和模型权限。',
+    'Check the API key reference and access to this model.',
+  ],
+  agent_busy: ['服务请求受限，请稍后重试。', 'The service is rate-limited. Try later.'],
+  agent_unsupported: [
+    '本机客户端支持 codex 或 claude 的可执行文件。',
+    'Select a native codex or claude executable.',
+  ],
+  agent_failed: [
+    '生成失败。请检查客户端登录状态，原草稿已保留。',
+    'Generation failed. Check your client sign-in. Your draft is unchanged.',
+  ],
+  agent_cancelled: ['已取消生成，保留原草稿。', 'Generation cancelled. Draft preserved.'],
+  agent_timeout: ['生成超时，保留原草稿。', 'Generation timed out. Draft preserved.'],
+  agent_plan: ['生成的分组无效，保留原计划。', 'Invalid grouping. The previous plan was kept.'],
+  agent_response_limit: [
+    '智能体返回内容过长，原草稿已保留。请缩短输出后重试。',
+    'The agent response was too long. Your draft is unchanged. Request a shorter response and try again.',
+  ],
+  agent_limit: ['输入超过 192 KiB，请减少勾选的文件。', 'Input exceeds 192 KiB. Select fewer files.'],
+  state_busy: ['操作正在执行，请稍后重试。', 'An operation is running. Try again shortly.'],
+}
+export function explain(t: Text, reason: unknown) {
+  const pair = reasons[String(reason)]
+  return pair
+    ? t(...pair)
+    : t('Git 操作失败。请刷新并检查仓库状态。', 'Git operation failed. Refresh and check the repository.')
+}

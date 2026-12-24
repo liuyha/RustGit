@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { resolveLocale } from '../src/locale.ts'
+import {
+  cloneName,
+  closeTab,
+  graphLanes,
+  groupedSubject,
+  indexOnly,
+  manualPlan,
+  mergeObservation,
+  moveFile,
+  pendingMessages,
+  planMatches,
+  togglePaths,
+  WorkspaceSaver,
+} from '../src/workspace.ts'
+
+test('克隆目录取自最后一段路径并去掉 .git 后缀', () => {
+  assert.equal(cloneName('https://git.example.com/team/RustGit.git/'), 'RustGit')
+  assert.equal(cloneName('git@example.invalid:team/新仓库.git'), '新仓库')
+  assert.equal(cloneName('D:\\local\\test repo.git'), 'test repo')
+  assert.equal(cloneName('https://git.example.com/a.git?token=private'), 'a')
+})
+
+test('跟随系统只采用第一个支持的语言，手动选择始终优先', () => {
+  assert.equal(resolveLocale('system', ['fr', 'zh-TW', 'en-US']), 'zh')
+  assert.equal(resolveLocale('system', ['en-GB', 'zh']), 'en')
+  assert.equal(resolveLocale('system', ['de']), 'zh')
+  assert.equal(resolveLocale('en', ['zh']), 'en')
+})
+
+test('仅选可验证的文件，保留 Git 路径顺序和内容指纹', () => {
+  const changes = [
+    { path: 'a', fingerprint: 'v1' },
+    { path: 'b', fingerprint: null },
+    { path: 'c', fingerprint: 'v2' },
+  ]
+  const selected = togglePaths(changes, [], ['c', 'b', 'a'], true)
+  assert.deepEqual(selected, [changes[0], changes[2]])
+  assert.deepEqual(togglePaths(changes, selected, ['a'], false), [changes[2]])
+})
+
+test('拆分与合并不重复分配，基准变化会令计划失效', () => {
+  const prep = {
+    base: { branch: 'main', oid: '123' },
+    selection: [
+      { path: 'a', fingerprint: 'x' },
+      { path: 'b', fingerprint: 'y' },
+    ],
+  }
+  const plan = manualPlan(prep)
+  const split = moveFile(plan, 'a', '')
+  assert.deepEqual(pendingMessages(split), split.batches)
+  assert.deepEqual(
+    split.batches.map((b) => b.paths),
+    [['b'], ['a']],
+  )
+  const merged = moveFile(split, 'b', split.batches[1].id)
+  assert.deepEqual(
+    merged.batches.map((b) => b.paths),
+    [['a', 'b']],
+  )
+  assert.equal(moveFile(split, 'c', ''), split)
+  assert.equal(planMatches({ ...prep, plan }), true)
+  assert.equal(planMatches({ ...prep, plan, base: { ...prep.base, branch: 'other' } }), false)
+  assert.equal(
+    planMatches({ ...prep, plan, selection: [prep.selection[0], { path: 'b', fingerprint: 'z' }] }),
+    false,
+  )
+})
+
+test('一键生成仅补齐已启用的空标题，暂缓与重新启用按当前顺序生效', () => {
+  const batches = [
+    { id: 'manual', enabled: true, message: '手写说明' },
+    { id: 'missing', enabled: true, message: '  \n正文' },
+    { id: 'deferred', enabled: false, message: '' },
+    { id: 'generated', enabled: true, message: '生成的标题\n\n- 已完成', automatic: true },
+  ]
+  const ids = () => pendingMessages({ batches }).map((b) => b.id)
+  assert.deepEqual(ids(), ['missing'])
+  batches[2].enabled = true
+  batches.reverse()
+  assert.deepEqual(ids(), ['deferred', 'missing'])
+  batches[1].message = '已补齐'
+  batches[2].enabled = false
+  assert.deepEqual(ids(), [])
+})
+
+test('连续保存串行递增 revision，失败重试时保留最新草稿', async () => {
+  const writes = []
+  let next
+  const queue = new WorkspaceSaver(
+    8,
+    async ({ revision, commit }) => {
+      writes.push([revision, commit.draft])
+      if (writes.length === 1)
+        await new Promise((resolve) => {
+          next = resolve
+        })
+      if (writes.length === 2) throw Error('disk')
+      return revision + 1
+    },
+    assert.fail,
+  )
+  const edit = (draft) => queue.edit({ view: {}, commit: { draft } })
+  edit('a')
+  const flush = queue.flush()
+  edit('ab')
+  edit('abc')
+  next()
+  await assert.rejects(flush, /disk/)
+  edit('new')
+  assert.deepEqual(await Promise.all([queue.flush(), queue.flush()]), [10, 10])
+  assert.deepEqual(writes, [
+    [8, 'a'],
+    [9, 'abc'],
+    [9, 'new'],
+  ])
+})
+
+test('关闭标签优先回到右边，最后回到日志', () => {
+  let v = { tabs: ['a', 'b', 'c'], activeFile: 'b' }
+  v = closeTab(v, 'b')
+  assert.equal(v.activeFile, 'c')
+  v = closeTab(v, 'c')
+  assert.equal(v.activeFile, 'a')
+  v = closeTab(v, 'a')
+  assert.equal(v.activeFile, null)
+})
+
+test('合并后的两个父提交占用不同的图谱列', () => {
+  const rows = graphLanes([
+    { oid: 'a', parents: ['b', 'c'] },
+    { oid: 'b', parents: ['d'] },
+    { oid: 'c', parents: ['d'] },
+    { oid: 'd', parents: [] },
+  ])
+  assert.deepEqual(
+    rows.map((r) => r.lane),
+    [0, 0, 1, 0],
+  )
+})
+
+test('文件监听只清除失效勾选和已删除标签，保留最新草稿、分组与可用的代码块', () => {
+  const base = { branch: 'main', oid: '123' }
+  const changes = [
+    { path: 'a', fingerprint: '1' },
+    { path: 'b', fingerprint: '2' },
+  ]
+  const commit = {
+    base,
+    draft: 'typing',
+    amendDraft: 'amending',
+    selection: changes,
+    hunks: { a: [1], b: [2] },
+  }
+  commit.plan = manualPlan(commit)
+  const session = {
+    snapshot: { base, changes },
+    project: ['a', 'b', 'c'],
+    saved: { view: { tabs: ['a', 'c'], activeFile: 'c' }, commit },
+  }
+  assert.equal(
+    mergeObservation(session, { snapshot: session.snapshot, project: session.project, invalidTabs: [] }),
+    session,
+  )
+  const next = mergeObservation(session, {
+    snapshot: { base, changes: [changes[0], { path: 'b', fingerprint: 'new' }] },
+    project: ['a', 'b'],
+    invalidTabs: ['c'],
+  })
+  assert.deepEqual(next.saved.commit.hunks, { a: [1] })
+  assert.deepEqual(next.saved.commit.selection, [changes[0]])
+  assert.equal(next.saved.commit.draft, 'typing')
+  assert.equal(next.saved.commit.plan, commit.plan)
+  assert.deepEqual(next.saved.view.tabs, ['a'])
+  assert.equal(next.saved.view.activeFile, null)
+  assert.deepEqual(next.recovery.changed, ['b'])
+  assert.equal(next.recovery.stalePlan, true)
+  const moved = mergeObservation(next, {
+    snapshot: { base: { ...base, branch: 'other' }, changes },
+    project: next.project,
+    invalidTabs: [],
+  })
+  assert.deepEqual(moved.saved.commit.selection, [])
+  assert.equal(moved.saved.commit.amendDraft, 'amending')
+  assert.equal(moved.recovery.previous.branch, 'main')
+})
+
+test('区分仅暂存文件，自动分组说明遵循助手输出语言', () => {
+  for (const status of ['MM', 'AM']) assert.ok(indexOnly({ status, fingerprint: 'ok' }))
+  for (const status of ['M.', '.M', '??', 'MD', 'RM'])
+    assert.ok(!indexOnly({ status, fingerprint: 'ok' }))
+  assert.ok(!indexOnly({ status: 'MM', fingerprint: null }))
+  const files = ['src/a.ts', 'b.rs', 'tests/test.rs']
+  assert.equal(groupedSubject(files, '日本語'), 'a.ts、b.rs を更新 +1')
+  assert.equal(groupedSubject(files, 'English'), 'Update a.ts, b.rs +1')
+  assert.equal(groupedSubject(files, '简体中文'), '更新 a.ts、b.rs +1')
+})

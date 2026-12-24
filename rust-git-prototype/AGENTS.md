@@ -14,6 +14,7 @@
 - On macOS, show the red, yellow, and green window controls on the left, followed directly by the project tools. Omit the title-bar menu button and horizontal operation menu.
 - Keep the separate Console removed. Terminal is an interactive docked panel. Remember visibility and maximization per repository path. Switching to a repository with no open terminal must leave the panel hidden.
 - Opening files from Project shows their full current source. The commit panel and history retain their diff views.
+- Show the file's latest commit above the project source preview. Its context menu toggles Git annotations with the last change date and author to the left of each line. Keep uncommitted lines distinct.
 
 Run the local server yourself and open the preview in the browser available to this environment. Do not give the user server-start instructions when you can run it.
 

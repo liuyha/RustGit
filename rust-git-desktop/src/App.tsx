@@ -1,0 +1,638 @@
+import { useEffect, useState, type PointerEvent } from 'react'
+import {
+  Check,
+  Bell,
+  ChevronRight,
+  Cloud,
+  CloudDownload,
+  FolderOpen,
+  FolderPlus,
+  FolderSearch,
+  GitBranch,
+  HardDrive,
+  History,
+  LoaderCircle,
+  RefreshCw,
+  TriangleAlert,
+  X,
+} from 'lucide-react'
+import { Toaster, toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Tool, Menu } from './ui'
+import { TextContext } from './localeContext'
+import { AppDialogs } from './AppDialogs'
+import { native } from './api'
+import { explain } from './errors'
+import { Toolbar } from './Toolbar'
+import { Editor } from './Editor'
+import { CommitPanel } from './CommitPanel'
+import { Sidebar } from './Sidebar'
+import { useDesktop, type Workbench } from './useDesktop'
+import { filename, shortId, type View } from './workspace'
+import { newTerminal, type TerminalState } from './terminalCommands'
+import './workspace.css'
+import './window-controls.css'
+
+function Welcome({ app: a }: { app: Workbench }) {
+  const { t, busy, boot } = a
+  const recent = boot.catalog.workspaces
+  return (
+    <main className="welcome">
+      <div className="welcome-inner">
+        <div className="welcome-actions">
+          <div className="welcome-symbol">
+            <FolderOpen size={29} strokeWidth={1.7} />
+          </div>
+          <h1>{t('打开本地仓库', 'Open a local repository')}</h1>
+          <p>
+            {native
+              ? t(
+                  '查看提交历史、核对工作区改动并准备下一次提交。',
+                  'Browse history, review changes and prepare your next commit.',
+                )
+              : t(
+                  '请在 Tauri 桌面窗口中打开本地仓库。',
+                  'Open local repositories in the Tauri desktop window.',
+                )}
+          </p>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <Button disabled={busy || !native} onClick={() => a.show({ kind: 'open' })}>
+              <FolderOpen />
+              {t('打开仓库…', 'Open repository…')}
+              <kbd>Ctrl+O</kbd>
+            </Button>
+            <Button
+              disabled={busy || !native || !!boot.storageError}
+              variant="outline"
+              onClick={() => a.show({ kind: 'new' })}
+            >
+              <FolderPlus />
+              {t('新建仓库…', 'New repository…')}
+            </Button>
+            <Button
+              disabled={busy || !native || !!boot.storageError}
+              variant="outline"
+              onClick={() => a.show({ kind: 'clone' })}
+            >
+              <CloudDownload />
+              {t('克隆…', 'Clone…')}
+            </Button>
+          </div>
+          {busy && (
+            <div className="mt-3 flex items-center gap-2 text-muted-foreground">
+              <LoaderCircle size={16} className="animate-spin" />
+              {t('正在恢复工作空间…', 'Restoring workspace…')}
+            </div>
+          )}
+        </div>
+        {recent.length > 0 && (
+          <div className="recent">
+            <h2 className="mb-2 flex items-center gap-2 text-muted-foreground">
+              <History size={15} />
+              {t('工作空间', 'Workspaces')}
+            </h2>
+            {recent.map((w) => (
+              <div key={w.id} className="flex items-center gap-1 rounded hover:bg-muted">
+                <button
+                  disabled={busy}
+                  title={w.root}
+                  className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left"
+                  onClick={() => a.select(w.id)}
+                >
+                  <FolderOpen size={18} />
+                  <span className="grid">
+                    <b className="truncate">{filename(w.root)}</b>
+                    {a.unavailable.includes(w.id) && (
+                      <span className="text-xs text-destructive">
+                        {boot.catalog.unbound.includes(w.id)
+                          ? t('原仓库 · 重新定位', 'Original · Locate')
+                          : t('不可用 · 点击重试', 'Unavailable · click to retry')}
+                      </span>
+                    )}
+                    <span className="mt-1 truncate text-xs text-muted-foreground">{w.root}</span>
+                  </span>
+                  <ChevronRight className="ml-auto" size={16} />
+                </button>
+                <Tool
+                  icon={FolderSearch}
+                  label={t('重新定位', 'Locate workspace') + ' ' + filename(w.root)}
+                  disabled={busy}
+                  onClick={() => a.show({ kind: 'locate', workspace: w })}
+                />
+                <Tool
+                  icon={X}
+                  label={t('移除记录', 'Remove record')}
+                  onClick={() => a.show({ kind: 'remove', workspace: w })}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </main>
+  )
+}
+
+function Status({ app: a }: { app: Workbench }) {
+  const { t, session: s, busy } = a
+  const snap = s?.snapshot
+  let sync = t('同步状态未知', 'Sync status unknown')
+  if (snap && snap.ahead !== null && snap.behind !== null) {
+    const counts = []
+    if (snap.ahead) counts.push(t(snap.ahead + ' 条待推送', snap.ahead + ' outgoing'))
+    if (snap.behind) counts.push(t('落后 ' + snap.behind + ' 条', snap.behind + ' behind'))
+    sync = counts.join(' · ') || t('已同步', 'Up to date')
+  }
+  return (
+    <footer className="status">
+      {busy ? (
+        <>
+          <LoaderCircle size={14} className="animate-spin" />
+          {a.syncing ? t('正在同步…', 'Syncing…') : t('正在处理…', 'Working…')}
+        </>
+      ) : s && snap ? (
+        <button
+          className="flex items-center gap-1.5"
+          title={snap.upstream ?? t('未配置上游', 'No upstream')}
+          onClick={() => a.review('push')}
+          disabled={!!s.pending}
+        >
+          {snap.ahead === 0 && snap.behind === 0 ? (
+            <Check size={14} className="text-green-600" />
+          ) : (
+            <Cloud size={14} />
+          )}
+          {sync}
+        </button>
+      ) : (
+        <>
+          <HardDrive size={14} />
+          {t('本地工作空间', 'Local workspace')}
+        </>
+      )}
+      {s?.lastFetch != null && (
+        <span className="fetch-time" title={new Date(s.lastFetch).toLocaleString()}>
+          {t('最近抓取 ', 'Last fetch ')}
+          {new Date(s.lastFetch).toLocaleTimeString(t.locale === 'zh' ? 'zh-CN' : 'en-GB', {
+            hour12: false,
+          })}
+        </span>
+      )}
+      <div className="flex-1" />
+      {s && snap && (
+        <>
+          <span className="status-path truncate select-text" title={s.workspace.root}>
+            {s.workspace.root}
+          </span>
+          <span className="separator" />
+          <GitBranch size={13} />
+          <span className="max-w-[30vw] truncate">{snap.base.branch ?? 'HEAD'}</span>
+          {snap.base.oid && (
+            <span title={snap.base.oid} className="select-text">
+              {shortId(snap.base.oid)}
+            </span>
+          )}
+        </>
+      )}
+      <Menu
+        trigger={
+          <button className="tool relative" aria-label={t('通知', 'Notifications')}>
+            <Bell size={14} />
+            {!!a.notifications.length && (
+              <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
+            )}
+          </button>
+        }
+      >
+        <div className="flex w-[min(320px,80vw)] items-center gap-2 px-2 py-1">
+          <b>{t('通知', 'Notifications')}</b>
+          <button
+            className="ml-auto text-xs text-primary disabled:text-muted-foreground"
+            disabled={!a.notifications.length}
+            onClick={a.clearNotifications}
+          >
+            {t('清空', 'Clear')}
+          </button>
+        </div>
+        {!a.notifications.length ? (
+          <div className="empty">{t('暂无通知', 'No notifications')}</div>
+        ) : (
+          <ol className="max-h-[60vh] w-[min(320px,80vw)] overflow-auto">
+            {a.notifications.map((event) => (
+              <li className="border-t px-2 py-2 text-sm" key={event.id}>
+                <div className="mb-1 flex gap-2 text-xs text-muted-foreground">
+                  <span className="truncate">{event.repo}</span>
+                  <time className="ml-auto">
+                    {new Date(event.time).toLocaleTimeString(t.locale === 'zh' ? 'zh-CN' : 'en-GB', {
+                      hour12: false,
+                    })}
+                  </time>
+                </div>
+                <p className="break-words whitespace-normal">
+                  {typeof event.message === 'string' ? explain(t, event.message) : t(...event.message)}
+                </p>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Menu>
+    </footer>
+  )
+}
+
+function Messages({ app: a }: { app: Workbench }) {
+  const { session: s, t, saveError, unavailable, boot } = a
+  const [hidden, setHidden] = useState(false)
+  useEffect(() => setHidden(false), [s?.snapshot])
+  let text = '',
+    action = '',
+    click = () => setHidden(true)
+  if (saveError) {
+    text = explain(t, saveError)
+    action = t('处理…', 'Resolve…')
+    click = () => a.show({ kind: 'reload' })
+  } else if (s?.pending) {
+    text = explain(t, 'operation_pending')
+    action = t('核对…', 'Review…')
+    click = () => a.show({ kind: 'reconcile' })
+  } else if (s?.retryPush) {
+    text = t('上次推送未生效，本地提交已保留。', 'Last push did not take effect. Local commits are safe.')
+    action = t('重新推送…', 'Retry push…')
+    click = () => a.review('push')
+  } else if (boot.storageError) {
+    text = explain(t, boot.storageError) + t(' 当前为临时只读会话。', ' Temporary read-only session.')
+    action = t('重试存储…', 'Retry storage…')
+    click = a.storageDialog
+  } else if (!hidden && s && (s.recovery.previous || s.recovery.changed.length)) {
+    const { previous, changed } = s.recovery
+    text = previous
+      ? t('原分支为 ', 'Previous branch ') +
+        (previous.branch ?? 'HEAD') +
+        t('，已保留说明，请重新勾选变更。', '. Draft preserved. Review your selection again.')
+      : t(
+          '已恢复 ' +
+            s.saved.commit.selection.length +
+            ' 项勾选，另有 ' +
+            changed.length +
+            ' 项需要重新核对。',
+          'Restored ' +
+            s.saved.commit.selection.length +
+            ' selections. Review ' +
+            changed.length +
+            ' changed items.',
+        )
+    action = t('查看变化…', 'View changes…')
+    click = () => a.show({ kind: 'changes' })
+  } else if (!hidden && unavailable.length)
+    text = t(
+      '部分工作空间不可用，已保留原记录和草稿。',
+      'Some workspaces are unavailable. Records and drafts were kept.',
+    )
+  if (!text) return null
+  return (
+    <div className="state-notice" role="status">
+      <TriangleAlert size={15} />
+      <span className="flex-1 truncate" title={text}>
+        {text}
+      </span>
+      {action ? (
+        <>
+          <button disabled={a.busy} onClick={click}>
+            {action}
+          </button>
+          {!boot.storageError && !saveError && !s?.pending && !s?.retryPush && (
+            <Tool icon={X} label={t('关闭提示', 'Dismiss')} onClick={() => setHidden(true)} />
+          )}
+        </>
+      ) : (
+        !boot.storageError && <Tool icon={X} label={t('关闭提示', 'Dismiss')} onClick={click} />
+      )}
+    </div>
+  )
+}
+
+export function App() {
+  const a = useDesktop()
+  const { session: s, t, busy, boot, view, show } = a
+  const v = s?.saved.view
+  const [width, setWidth] = useState(window.innerWidth)
+  const [drawer, setDrawer] = useState<'left' | 'right' | null>(null)
+  const [terminals, setTerminals] = useState<Record<string, TerminalState>>({})
+  useEffect(() => {
+    setTerminals({})
+  }, [a.resetKey])
+  const narrow = width < 600
+  const stacked = !narrow && width < 970
+  const left = narrow ? drawer === 'left' : v?.showLeft
+  const right = (a.generation && !a.modal) || (narrow ? drawer === 'right' : v?.showRight)
+  const screen =
+    s && v
+      ? {
+          ...s,
+          saved: {
+            ...s.saved,
+            view: {
+              ...v,
+              showLeft: !!left,
+              showRight: !!right,
+              details: stacked ? v.stackedDetails : v.details,
+            },
+          },
+        }
+      : null
+  const updatePanel = ({ details, ...part }: Partial<View>) => {
+    if (details === undefined) view(part)
+    else view({ ...part, ...(stacked ? { stackedDetails: details } : { details }) })
+  }
+  function toggleDetails() {
+    if (!v) return
+    const reveal = !!v.activeFile || !!a.target || v.terminal !== 'hidden' || !screen?.saved.view.details
+    a.setTarget(null)
+    setDrawer(null)
+    updatePanel({ details: reveal, activeFile: null, terminal: 'hidden' })
+  }
+  const open = () => show({ kind: 'open' })
+  const create = () => show({ kind: 'new' })
+  const settings = () => show({ kind: 'settings' })
+  const refresh = () => a.refresh()
+  const toggle = (side: 'left' | 'right' | 'terminal') => {
+    if (!v || a.generation) return
+    if (side === 'terminal') {
+      if (s && v.terminal === 'hidden' && !terminals[s.workspace.id]) {
+        const next = newTerminal()
+        setTerminals((all) => ({ ...all, [s.workspace.id]: next }))
+      }
+      view({ terminal: v.terminal === 'hidden' ? 'docked' : 'hidden' })
+    } else if (narrow) setDrawer(drawer === side ? null : side)
+    else view(side === 'left' ? { showLeft: !left } : { showRight: !right })
+  }
+  function checkout(ref?: string) {
+    if (!s || busy) return
+    if (!ref) {
+      show({ kind: 'branch' })
+      return
+    }
+    const { references, base } = s.snapshot
+    const remote = references.find(
+      (r) => r.name.startsWith('refs/remotes/') && (r.name === ref || r.name === 'refs/remotes/' + ref),
+    )
+    const raw = remote ? remote.name.slice('refs/remotes/'.length) : ''
+    const name =
+      remote && !references.some((r) => r.name === 'refs/heads/' + ref)
+        ? raw.slice(raw.indexOf('/') + 1)
+        : ref.replace(/^refs\/heads\//, '')
+    const local = references.find((r) => r.name === 'refs/heads/' + name)
+    if (local && name === base.branch) {
+      file('')
+      a.setFilter(null)
+      return
+    }
+    if (local) show({ kind: 'branch', name, oid: local.oid })
+    else if (remote) show({ kind: 'branch', preset: name, oid: remote.oid, remote: remote.name })
+    else toast.error(explain(t, 'invalid_ref'))
+  }
+  function file(path: string) {
+    if (!v) return
+    if (path && v.tabs.length >= 100 && !v.tabs.includes(path)) {
+      toast(t('请先关闭部分文件标签。', 'Close some tabs first.'))
+      return
+    }
+    a.setTarget(null)
+    setDrawer(null)
+    view({
+      tabs: path && !v.tabs.includes(path) ? [...v.tabs, path] : v.tabs,
+      activeFile: path || null,
+      terminal: v.terminal === 'maximized' ? 'docked' : v.terminal,
+    })
+  }
+  function focusLog() {
+    file('')
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#log-search')?.focus())
+  }
+  function focusCommit() {
+    if (narrow) setDrawer('right')
+    else view({ showRight: true })
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>('#commit-message,#edit-plan')?.focus(),
+    )
+  }
+  function split(e: PointerEvent, side: 'left' | 'right') {
+    if (!v || narrow || e.button !== 0) return
+    const start = e.clientX
+    const original = side === 'left' ? v.leftWidth : v.rightWidth
+    const move = (e: globalThis.PointerEvent) => {
+      const delta = Math.round(e.clientX - start)
+      view(
+        side === 'left'
+          ? { leftWidth: Math.max(160, Math.min(600, original + delta)) }
+          : { rightWidth: Math.max(240, Math.min(720, original - delta)) },
+      )
+    }
+    function stop() {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
+  }
+  useEffect(() => {
+    const resize = () => {
+      setWidth(window.innerWidth)
+      if (window.innerWidth >= 600) setDrawer(null)
+    }
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
+  useEffect(() => setDrawer(null), [s?.workspace.id])
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || a.modal || busy || !native) return
+      const meta = e.ctrlKey || e.metaKey
+      const name = e.key.toLowerCase()
+      if (meta && name === 'o') open()
+      else if (meta && name === ',') settings()
+      else if (name === 'escape' && drawer) setDrawer(null)
+      else if (name === 'escape' && a.target) a.setTarget(null)
+      else if (!s) return
+      else if (meta && name === 'k') focusCommit()
+      else if (meta && name === 'f') focusLog()
+      else if ((e.altKey && name === 'f12') || (meta && name === '`')) toggle('terminal')
+      else if (name === 'f5') refresh()
+      else return
+      e.preventDefault()
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  })
+  const id = s?.workspace.id
+  const leftSize =
+    left && !narrow ? Math.min(v!.leftWidth, Math.floor(width * (stacked ? 0.32 : 0.25))) : 0
+  const rightSize = right && !narrow && !stacked ? Math.min(v!.rightWidth, Math.floor(width * 0.33)) : 0
+  return (
+    <TextContext.Provider value={t}>
+      <div className={a.settings.compact ? 'app compact' : 'app'}>
+        <Toolbar
+          s={screen}
+          busy={busy}
+          catalog={boot.catalog}
+          open={open}
+          create={create}
+          clone={() => show({ kind: 'clone' })}
+          select={a.select}
+          refresh={refresh}
+          branch={checkout}
+          push={() => a.review('push')}
+          sync={(kind) => a.review(kind)}
+          settings={settings}
+          help={(page) => show({ kind: 'help', page })}
+          focusCommit={focusCommit}
+          compact={() => void a.apply({ ...a.settings, compact: !a.settings.compact }, false, false)}
+          goLog={() => file('')}
+          details={toggleDetails}
+          focusLog={focusLog}
+          toggle={toggle}
+          resetLayout={() => {
+            setDrawer(null)
+            void a.apply(
+              { ...a.settings, left: true, right: true, compact: false, details: true },
+              true,
+              false,
+            )
+          }}
+        />
+        <div className="surface">
+          <Messages app={a} />
+          {s && v && id ? (
+            <div
+              key={id}
+              className={'workspace ' + (stacked ? 'stacked' : '')}
+              aria-busy={busy}
+              style={{
+                gridTemplateColumns: leftSize + 'px 0 minmax(0,1fr) 0 ' + rightSize + 'px',
+                gridTemplateRows: stacked && right ? 'minmax(0,1fr) clamp(218px,38dvh,315px)' : undefined,
+              }}
+            >
+              {drawer && (
+                <button
+                  className="drawer-cover"
+                  aria-label={t('关闭面板', 'Close panel')}
+                  onClick={() => setDrawer(null)}
+                />
+              )}
+              {left && (
+                <Sidebar
+                  s={s}
+                  view={v}
+                  update={view}
+                  filter={a.filter}
+                  onFilter={(r) => {
+                    file('')
+                    a.setFilter(r)
+                  }}
+                  onFile={file}
+                  onBranch={checkout}
+                  select={a.select}
+                  open={open}
+                  remove={(workspace) => show({ kind: 'remove', workspace })}
+                  locate={(workspace) => show({ kind: 'locate', workspace })}
+                  unavailable={a.unavailable}
+                />
+              )}
+              {left && !narrow && (
+                <div
+                  className="splitter"
+                  onPointerDown={(e) => split(e, 'left')}
+                  onDoubleClick={() => view({ leftWidth: 248 })}
+                />
+              )}
+              <Editor
+                toggleLog={(option) =>
+                  void a.apply({ ...a.settings, [option]: !a.settings[option] }, false, false)
+                }
+                commit={a.commit}
+                s={screen!}
+                update={updatePanel}
+                target={a.target}
+                setTarget={a.setTarget}
+                onFile={file}
+                filter={a.filter}
+                setFilter={a.setFilter}
+                refresh={refresh}
+                onBranch={(oid) => show({ kind: 'branch', oid })}
+                terminal={terminals[id]}
+                onSwitch={(name, create) =>
+                  create ? show({ kind: 'branch', preset: name }) : checkout(name)
+                }
+                saveTerminal={(change) =>
+                  setTerminals((all) => {
+                    const next = change(all[id])
+                    if (next) return { ...all, [id]: next }
+                    const fresh = { ...all }
+                    delete fresh[id]
+                    return fresh
+                  })
+                }
+              />
+              {right && !narrow && !stacked && (
+                <div
+                  className="splitter"
+                  onPointerDown={(e) => split(e, 'right')}
+                  onDoubleClick={() => view({ rightWidth: 346 })}
+                />
+              )}
+              {right && (
+                <CommitPanel
+                  workbench={a}
+                  s={s}
+                  update={a.commit}
+                  open={(path) => {
+                    setDrawer(null)
+                    a.setTarget({ path })
+                    if (v.terminal === 'maximized') view({ terminal: 'docked' })
+                  }}
+                  refresh={refresh}
+                  close={() => toggle('right')}
+                  review={a.review}
+                  batches={a.batches}
+                  locked={busy || !!s.pending}
+                  readOnly={!!boot.storageError}
+                />
+              )}
+              {busy && (
+                <div className="busy-cover">
+                  <RefreshCw className="animate-spin" size={15} />
+                </div>
+              )}
+            </div>
+          ) : (
+            <Welcome app={a} />
+          )}
+        </div>
+        <Status app={a} />
+      </div>
+      <AppDialogs
+        app={a}
+        width={width}
+        setDrawer={setDrawer}
+        panels={{
+          left: screen || narrow ? !!left : a.settings.left,
+          right: screen || narrow ? !!right : a.settings.right,
+          details: screen
+            ? screen.saved.view.details &&
+              screen.saved.view.terminal === 'hidden' &&
+              !screen.saved.view.activeFile &&
+              !a.target
+            : a.settings.details,
+        }}
+      />
+      <Toaster
+        position="bottom-center"
+        closeButton
+        theme={a.settings.theme}
+        toastOptions={{ style: { fontFamily: 'var(--app-font-family)' } }}
+      />
+    </TextContext.Provider>
+  )
+}

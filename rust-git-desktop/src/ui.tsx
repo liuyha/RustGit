@@ -1,0 +1,131 @@
+import { type ComponentProps, type ReactNode } from 'react'
+import { Check, Search, X, type LucideIcon } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
+import { toast } from 'sonner'
+import type { Text } from './locale'
+import { useText } from './localeContext'
+
+export function Tool({
+  icon: Icon,
+  label,
+  className,
+  ...props
+}: ComponentProps<'button'> & { icon: LucideIcon; label: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button type="button" className={cn('tool', className)} aria-label={label} {...props}>
+          <Icon size={16} />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent sideOffset={4} className="bg-[#31343b] px-2 py-1 text-white">
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+export function Menu({
+  trigger,
+  onOpenChange,
+  active,
+  children,
+  align = 'end',
+}: {
+  trigger: ReactNode
+  onOpenChange?: (open: boolean) => void
+  active?: boolean
+  children: ReactNode
+  align?: 'start' | 'end'
+}) {
+  return (
+    <DropdownMenu open={active} modal={active === undefined} onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuContent
+        align={align}
+        onCloseAutoFocus={active === undefined ? undefined : (e) => e.preventDefault()}
+        collisionPadding={8}
+        className="min-w-40 max-w-[85vw]"
+      >
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+export function Option({
+  chosen,
+  children,
+  icon: Icon,
+  onClick,
+  disabled = false,
+}: {
+  chosen?: boolean
+  children: ReactNode
+  icon?: LucideIcon
+  onClick: () => void
+  disabled?: boolean
+}) {
+  return (
+    <DropdownMenuItem
+      disabled={disabled}
+      onSelect={onClick}
+      className="text-[length:var(--app-font-size)]"
+    >
+      {Icon && <Icon />}
+      <span className="flex-1 truncate">{children}</span>
+      {chosen && <Check className="text-primary" />}
+    </DropdownMenuItem>
+  )
+}
+
+export function SearchField({
+  value,
+  setValue,
+  onClose,
+  placeholder,
+}: {
+  value: string
+  setValue: (v: string) => void
+  onClose: () => void
+  placeholder: string
+}) {
+  const t = useText()
+  return (
+    <div className="my-1 mx-2 flex h-[29px] shrink-0 items-center gap-1.5 rounded border border-input bg-white pl-2 text-muted-foreground focus-within:border-primary">
+      <Search size={14} />
+      <input
+        autoFocus
+        className="min-w-0 flex-1 text-foreground outline-none"
+        placeholder={placeholder}
+        aria-label={placeholder}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onClose()
+        }}
+      />
+      <Tool label={t('关闭搜索', 'Close search')} icon={X} onClick={onClose} />
+    </div>
+  )
+}
+
+export async function copy(text: string, label: string, t: Text) {
+  try {
+    await navigator.clipboard.writeText(text)
+    toast.success(t('已复制' + label, label + ' copied'))
+  } catch {
+    toast.error(t('无法复制到剪贴板', 'Could not copy to clipboard'))
+  }
+}
+
+export function countText(n: number, t: Text) {
+  return t(n + ' 个文件', n + (n === 1 ? ' file' : ' files'))
+}

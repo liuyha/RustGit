@@ -1,0 +1,133 @@
+:root .message-box:has(.generate-action[data-generating='true']),
+.batch-card[data-generating='true'] {
+  border-color: var(--blue);
+}
+.batch-card[data-generating='true'] > header {
+  background-color: var(--color-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  [data-slot='dialog-overlay'] {
+    animation-duration: 140ms;
+  }
+  [data-slot='dialog-content'][data-state='open'] {
+    animation: dialog-enter 180ms var(--ease-enter);
+  }
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'] {
+    animation-duration: 120ms;
+    animation-timing-function: var(--ease-enter);
+  }
+  [data-slot='dropdown-menu-content'][data-state='closed'],
+  [data-slot='dropdown-menu-sub-content'][data-state='closed'],
+  [data-slot='dialog-content'][data-state='closed'],
+  [data-slot='dialog-overlay'][data-state='closed'] {
+    animation-duration: 90ms;
+    animation-timing-function: ease-in;
+  }
+
+  .tool,
+  .top-button,
+  .mode-picker,
+  .generate-action,
+  [data-slot='button'],
+  [data-slot='checkbox'] {
+    transition:
+      background-color 120ms,
+      color 120ms,
+      border-color 120ms,
+      box-shadow 120ms,
+      opacity 120ms,
+      scale 100ms var(--ease-enter);
+  }
+  :is(.tool, .top-button, .mode-picker, .generate-action, [data-slot='button']):enabled:active {
+    scale: 0.97;
+  }
+  [data-slot='dropdown-menu-trigger'] > .lucide-chevron-down {
+    transition: rotate 150ms var(--ease-enter);
+  }
+  [data-slot='dropdown-menu-trigger'][data-state='open'] > .lucide-chevron-down {
+    rotate: 180deg;
+  }
+  .message-box,
+  .batch-card {
+    transition:
+      border-color 140ms,
+      box-shadow 140ms;
+  }
+  .batch-card {
+    animation: batch-enter 170ms var(--ease-enter) backwards;
+  }
+  .batch-card:nth-child(2) {
+    animation-delay: 30ms;
+  }
+  .batch-card:nth-child(n + 3) {
+    animation-delay: 60ms;
+  }
+  .batch-content {
+    transition: opacity 140ms;
+  }
+  .batch-card > header {
+    transition: background-color 160ms;
+  }
+  .batch-card > header .tool:enabled:is(:hover, :focus-visible) .lucide-sparkles,
+  .generate-action:enabled:is(:hover, :focus-visible) .lucide-sparkles,
+  .generate-action[data-generating='true'] .lucide-sparkles,
+  .batch-card[data-generating='true'] > header .lucide-sparkles {
+    animation: sparkle-wobble 440ms ease-in-out;
+  }
+  textarea[data-filled='true'] {
+    animation: message-filled 680ms ease-out;
+  }
+  p[role='alert'].text-destructive,
+  [data-sonner-toast][data-type='error'] [data-icon] {
+    animation: alert-shake 300ms ease-in-out;
+  }
+}
+
+@keyframes dialog-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.986);
+  }
+}
+@keyframes batch-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+@keyframes sparkle-wobble {
+  20% {
+    transform: rotate(-15deg) scale(1.1);
+  }
+  45% {
+    transform: rotate(11deg) scale(1.1);
+  }
+  70% {
+    transform: rotate(-6deg);
+  }
+}
+@keyframes message-filled {
+  from {
+    background-color: var(--color-accent);
+  }
+}
+@keyframes alert-shake {
+  20% {
+    translate: -3px 0;
+  }
+  40% {
+    translate: 3px 0;
+  }
+  60% {
+    translate: -2px 0;
+  }
+  80% {
+    translate: 1px 0;
+  }
+}

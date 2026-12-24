@@ -13,6 +13,8 @@ import xml from 'highlight.js/lib/languages/xml'
 import yaml from 'highlight.js/lib/languages/yaml'
 import { filename, type Change, type Repo } from './model'
 import { fileText } from './projectFiles'
+import { fileBlame, fileCommit } from './fileHistory'
+import { BlameGutter, FileCommitBar, SourceMenu } from './SourceHistory'
 import { Tool, copy } from './ui'
 import { useText } from './localeContext'
 import './file-viewer.css'
@@ -67,10 +69,16 @@ export function FileViewer({ repo, path, fontSize, lineNumbers, onDiff }: Viewer
   const t = useText()
   const find = t('在文件中查找', 'Find in file')
   const source = useMemo(() => fileText(repo, path), [repo, path])
+  const [annotated, setAnnotated] = useState(false)
+  const commit = useMemo(() => fileCommit(repo, path), [repo, path])
+  const ranges = useMemo(
+    () => (annotated ? fileBlame(repo, path, source) : undefined),
+    [repo, path, source, annotated],
+  )
   const markup = useMemo(() => highlight(path, source), [path, source])
   const change = repo.changes.find((file) => file.path === path)
   const code = useRef<HTMLElement>(null)
-  const gutter = useRef<HTMLPreElement>(null)
+  const gutter = useRef<HTMLDivElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [finding, setFinding] = useState(false)
@@ -102,7 +110,7 @@ export function FileViewer({ repo, path, fontSize, lineNumbers, onDiff }: Viewer
       if (
         e.defaultPrevented ||
         !viewport.current?.getClientRects().length ||
-        document.querySelector('[role="dialog"]')
+        document.querySelector('[role="dialog"], .source-menu')
       )
         return
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
@@ -143,6 +151,7 @@ export function FileViewer({ repo, path, fontSize, lineNumbers, onDiff }: Viewer
     // Font and line height can change through inherited CSS while a search is active.
     const observer = new ResizeObserver(reveal)
     observer.observe(view)
+    if (gutter.current) observer.observe(gutter.current)
     if (code.current) observer.observe(code.current)
     return () => {
       observer.disconnect()
@@ -180,6 +189,7 @@ export function FileViewer({ repo, path, fontSize, lineNumbers, onDiff }: Viewer
           onClick={finding ? closeFind : openFind}
         />
       </div>
+      <FileCommitBar commit={commit} />
       {finding && (
         <div className="flex shrink-0 items-center gap-1 border-b px-2 py-1">
           <div className="flex h-[27px] min-w-0 flex-1 items-center gap-2 rounded border border-input px-2 focus-within:border-primary">
@@ -222,34 +232,41 @@ export function FileViewer({ repo, path, fontSize, lineNumbers, onDiff }: Viewer
           <Tool label={t('关闭查找', 'Close find') + ' (Esc)'} icon={X} onClick={closeFind} />
         </div>
       )}
-      <div
-        className="source-viewport"
-        style={{
-          fontSize,
-          gridTemplateColumns: lineNumbers ? undefined : 'minmax(max-content, 1fr)',
-        }}
-        ref={viewport}
-        tabIndex={0}
-        aria-label={path}
-        onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && code.current) {
-            e.preventDefault()
-            window.getSelection()?.selectAllChildren(code.current)
-          }
-        }}
+      <SourceMenu
+        code={code}
+        source={source}
+        annotated={annotated}
+        toggle={() => setAnnotated(!annotated)}
       >
-        {lineNumbers && (
-          <pre className="source-numbers" ref={gutter} aria-hidden>
-            {source
-              .split('\n')
-              .map((_, i) => i + 1)
-              .join('\n')}
-          </pre>
-        )}
-        <code className="source-text" ref={code} dangerouslySetInnerHTML={markup}>
-          {markup ? undefined : source}
-        </code>
-      </div>
+        <div
+          className="source-viewport"
+          style={{ fontSize }}
+          ref={viewport}
+          tabIndex={0}
+          aria-label={path}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && code.current) {
+              e.preventDefault()
+              window.getSelection()?.selectAllChildren(code.current)
+            }
+          }}
+        >
+          <div className="source-gutter" ref={gutter}>
+            {ranges && <BlameGutter ranges={ranges} />}
+            {lineNumbers && (
+              <pre className="source-numbers" aria-hidden>
+                {source
+                  .split('\n')
+                  .map((_, i) => i + 1)
+                  .join('\n')}
+              </pre>
+            )}
+          </div>
+          <code className="source-text" ref={code} dangerouslySetInnerHTML={markup}>
+            {markup ? undefined : source}
+          </code>
+        </div>
+      </SourceMenu>
     </section>
   )
 }

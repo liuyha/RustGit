@@ -1,0 +1,344 @@
+.filters {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 45px;
+  gap: 5px;
+  padding: 6px 11px;
+  border-bottom: 1px solid var(--line);
+}
+.filter,
+.log-search {
+  height: 29px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: #4c5667;
+}
+.log-search {
+  flex: 1;
+  max-width: 340px;
+  margin-right: 4px;
+  min-width: 96px;
+  padding: 0 2px 0 8px;
+  border: 1px solid #cbd0d9;
+  border-radius: 5px;
+  background: #fff;
+  color: var(--icon);
+}
+.log-search:focus-within {
+  border-color: #4a82ed;
+  box-shadow: 0 0 0 1px #4a82ed;
+}
+.log-search.error {
+  border-color: #c63838;
+}
+.log-search input {
+  min-width: 0;
+  flex: 1;
+  color: #242931;
+  outline: none;
+  user-select: text;
+}
+.log-search .tool {
+  height: 22px;
+  width: 22px;
+  margin-left: -3px;
+}
+.log-search .tool:last-child svg {
+  width: 18px;
+  height: 18px;
+}
+.filter {
+  padding: 0 6px;
+  border-radius: 4px;
+  max-width: 18%;
+  flex-shrink: 1;
+}
+.filter:hover,
+.filter[data-state='open'] {
+  background: var(--hover);
+}
+.filter[aria-pressed='true'] {
+  background: #e7efff;
+  color: #1955b6;
+}
+.filter svg {
+  color: #737f8c;
+}
+.sort {
+  margin-left: 2px;
+}
+.column-labels {
+  flex-shrink: 0;
+  height: 29px;
+  background: #f7f8fa;
+  color: #666f7e;
+  font-size: 12px;
+  border-bottom: 1px solid #e7e9ee;
+}
+.log-row {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) 106px 128px 78px;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+}
+.log-scroll {
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.entry {
+  font-size: var(--app-font-size);
+  white-space: nowrap;
+  outline-offset: -1px;
+}
+.entry:hover {
+  background: #eff3fa;
+}
+.entry[aria-selected='true'] {
+  background: #dce9ff;
+}
+.entry[aria-selected='true'] .date,
+.entry[aria-selected='true'] .hash {
+  color: #475a75;
+}
+.entry.merge {
+  color: #818898;
+}
+.entry .hash {
+  font: 12px var(--font-mono);
+  color: #6e798c;
+}
+.entry .date {
+  color: #575f6e;
+  font-size: 12.5px;
+}
+.entry.merge .date,
+.entry.merge .hash {
+  color: #788395;
+}
+.ref-mark {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 500;
+  gap: 3px;
+  padding: 0 5px;
+  height: 19px;
+  max-width: 42%;
+  border-radius: 4px;
+  border: 1px solid #bdd6fa;
+  background: #ecf4ff;
+  color: #2460b2;
+}
+.ref-mark.current {
+  color: #21643c;
+  background: #e5f7e9;
+  border-color: #a5ddb4;
+}
+.ref-mark.feature {
+  color: #2b65ba;
+  background: #eaf4ff;
+  border-color: #bfd9fa;
+}
+.ref-mark.fix {
+  color: #7443ab;
+  background: #f4ecff;
+  border-color: #dac4f4;
+}
+.ref-mark.tag {
+  color: #876126;
+  background: #fff3de;
+  border-color: #efd09c;
+}
+.hide-hash .log-row {
+  grid-template-columns: 62px minmax(0, 1fr) 65px 133px;
+}
+.hide-hash .hash {
+  display: none;
+}
+.details {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  flex-shrink: 0;
+  height: clamp(145px, 19vh, 190px);
+}
+.summary {
+  padding: 14px 14px 10px 17px;
+}
+.changed {
+  padding: 14px 8px 10px;
+}
+.author-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 13px;
+  color: #fff;
+  background: #5988d7;
+  width: 25px;
+  height: 25px;
+  flex-shrink: 0;
+  font-weight: 600;
+}
+.copy-hash {
+  font: 12.5px var(--font-mono);
+  color: #316abc;
+}
+.copy-hash:hover {
+  text-decoration: underline;
+}
+.changed-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 4px;
+  width: 100%;
+  color: #245bb7;
+}
+.changed-file span:first-of-type {
+  max-width: 68%;
+  flex-shrink: 0;
+}
+.compact .filters {
+  min-height: 38px;
+  padding-block: 4px;
+}
+.compact .column-labels {
+  height: 25px;
+}
+@container (max-width:760px) {
+  .log .log-row {
+    grid-template-columns: 58px minmax(0, 1fr) 102px 125px;
+  }
+  .log .hash {
+    display: none;
+  }
+  .filters {
+    gap: 2px;
+    padding-inline: 8px;
+  }
+  .filter {
+    padding-inline: 5px;
+  }
+}
+@container (max-width:615px) {
+  .summary {
+    padding: 10px;
+  }
+  .changed {
+    padding: 10px 5px;
+  }
+  .filter {
+    padding-inline: 3px;
+    gap: 2px;
+  }
+  .log .log-row {
+    grid-template-columns: 54px minmax(0, 1fr) 78px 115px;
+  }
+  .entry .date {
+    font-size: 12px;
+  }
+  .ref-mark {
+    max-width: 32%;
+  }
+  .entry {
+    font-size: var(--app-font-size);
+  }
+  .log-search .mode {
+    display: none;
+  }
+}
+@container (max-width:465px) {
+  .log .log-row {
+    grid-template-columns: 51px minmax(0, 1fr) 55px;
+  }
+  .entry .date,
+  .column-labels .date {
+    display: none;
+  }
+  .filters {
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .log-search {
+    flex: 1 0 100%;
+    max-width: none;
+    margin: 0;
+  }
+  .log-search .mode {
+    display: flex;
+  }
+  .panel-title {
+    gap: 10px;
+    padding: 0 7px 0 11px;
+  }
+  .details {
+    height: clamp(200px, 31vh, 250px);
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+    overflow: auto;
+  }
+  .summary {
+    padding: 5px 10px;
+  }
+  .summary > div:first-child {
+    margin-bottom: 3px;
+  }
+  .changed {
+    border-left: 0;
+    border-top: 1px solid #dfe2e7;
+    padding: 4px;
+  }
+  .changed-file {
+    height: 24px;
+  }
+  .changed > div {
+    margin: 0;
+  }
+  .copy-hash {
+    margin-top: 3px;
+  }
+  .ref-mark {
+    display: none;
+  }
+  .ref-mark.current {
+    display: inline-flex;
+  }
+}
+@media (max-height: 615px) {
+  .log .details {
+    height: 116px;
+  }
+  .summary {
+    padding-block: 5px;
+  }
+  .changed {
+    padding-block: 5px;
+  }
+}
+.short-date {
+  display: none;
+}
+@container (min-width:410px) and (max-width:540px) {
+  .stacked .log .log-row {
+    grid-template-columns: 54px minmax(0, 1fr) 48px 49px;
+  }
+  .stacked .entry .date,
+  .stacked .column-labels .date,
+  .stacked .short-date {
+    display: block;
+  }
+  .stacked .full-date,
+  .stacked .ref-mark:not(.current) {
+    display: none;
+  }
+}

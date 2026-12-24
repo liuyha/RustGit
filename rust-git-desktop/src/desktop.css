@@ -1,0 +1,541 @@
+:root {
+  --link: #235cb4;
+  --warning: #905519;
+  --warning-bg: #fff7df;
+  --added: #21804b;
+}
+:root[data-theme='dark'] {
+  --warning-bg: #453622;
+}
+.surface {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  flex-direction: column;
+}
+.workspace {
+  flex: 1;
+}
+.topbar {
+  user-select: none;
+}
+.topbar kbd,
+[role='menuitem'] kbd {
+  float: right;
+  color: var(--muted);
+  font-size: 12px;
+  margin-left: 25px;
+}
+.state-notice,
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.state-notice {
+  padding: 3px 14px;
+  min-height: 32px;
+  border-bottom: 1px solid var(--line);
+}
+.state-notice button {
+  font-weight: 500;
+  color: var(--link);
+}
+.notice {
+  background: var(--panel);
+  color: var(--muted);
+  border-radius: 6px;
+  padding: 10px 13px;
+}
+.state-notice,
+.notice.warn {
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+.welcome {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 40px 30px;
+  background: var(--color-background);
+  place-items: center;
+}
+.welcome-inner {
+  display: flex;
+  align-items: center;
+  gap: 65px;
+  max-width: 900px;
+  padding-bottom: 7vh;
+}
+.welcome-actions {
+  max-width: 445px;
+}
+.welcome-symbol {
+  display: grid;
+  place-items: center;
+  height: 56px;
+  width: 56px;
+  background: var(--color-accent);
+  color: var(--blue);
+  border-radius: 14px;
+}
+.welcome h1 {
+  color: var(--color-foreground);
+  font-size: 24px;
+  letter-spacing: -0.45px;
+  font-weight: 600;
+  margin: 20px 0 8px;
+}
+.welcome-actions p {
+  max-width: 390px;
+  line-height: 1.7;
+  color: var(--muted);
+  font-size: 14px;
+}
+.welcome-actions kbd {
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.8;
+  margin-left: 6px;
+}
+.recent {
+  border-left: 1px solid var(--line);
+  padding-left: 28px;
+  width: 316px;
+  max-height: 55vh;
+  overflow: auto;
+}
+.repo-more {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  opacity: 0;
+}
+.repo-row:hover .repo-more,
+.repo-more:focus,
+.repo-more[data-state='open'] {
+  opacity: 1;
+}
+.repo-path {
+  display: block;
+}
+.repo-path > span {
+  display: block;
+}
+.push-count,
+.batch-number {
+  display: inline-grid;
+  place-items: center;
+  height: 19px;
+  min-width: 19px;
+  padding-inline: 4px;
+  border-radius: 5px;
+  background: var(--color-accent);
+  color: var(--link);
+  font-size: 11px;
+}
+.status button:hover,
+.generate:hover {
+  color: var(--blue);
+}
+.staged-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--blue);
+  margin: 0 5px 2px 0;
+}
+.generate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--link);
+  padding: 5px;
+  border-radius: 4px;
+  text-align: left;
+}
+.generate:hover:not(:disabled) {
+  background: var(--color-accent);
+}
+.plan-summary {
+  min-height: 100px;
+}
+.commit-actions {
+  flex-wrap: wrap;
+}
+.commit-actions [data-slot='button']:lang(en) {
+  padding-inline: 9px;
+}
+.commit-actions [data-slot='button'] {
+  flex-shrink: 1;
+}
+.commit-changes .file-name {
+  flex-shrink: 1;
+}
+.commit-changes .file-status {
+  white-space: nowrap;
+}
+.log-scroll {
+  scrollbar-width: thin;
+}
+.log .details {
+  background: var(--color-background);
+  height: clamp(160px, 23vh, 280px);
+}
+.log .summary,
+.log .changed {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.entry {
+  overflow: hidden;
+}
+.load-more {
+  color: var(--link);
+  font-size: 12px;
+  min-height: 32px;
+  width: 100%;
+}
+.load-more:hover {
+  background: var(--panel);
+}
+.drawer-cover,
+.busy-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  background: #1b263c40;
+}
+.busy-cover {
+  z-index: 25;
+  cursor: progress;
+  background: transparent;
+  color: transparent;
+}
+.commit-panel[data-generating='true'] {
+  z-index: 26;
+  pointer-events: none;
+}
+.cancel-generation {
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.patch-info {
+  padding: 3px 10px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--panel);
+  color: var(--muted);
+}
+.patch-info.hunk {
+  background: var(--color-accent);
+  color: var(--link);
+  padding-block: 5px;
+}
+.diff-body .diff-line {
+  line-height: 1.55;
+}
+.diff-body .diff-line code {
+  min-width: 0;
+  flex: 1;
+}
+.diff-body .diff-line > span:not(.diff-sign) {
+  flex-basis: 5ch;
+}
+.diff-body .diff-line > .diff-sign {
+  flex-basis: 2.4ch;
+}
+.terminal-maximized .terminal-panel {
+  height: 100%;
+}
+.terminal-body {
+  line-height: 1.5;
+}
+.terminal-record {
+  user-select: text;
+}
+.desktop-modal {
+  width: min(500px, calc(100vw - 40px));
+  max-width: none;
+  max-height: calc(100dvh - 54px);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0;
+  padding: 0;
+  border-radius: 10px;
+  font-size: var(--app-font-size);
+  overflow: hidden;
+}
+.desktop-modal.wide {
+  width: min(970px, calc(100vw - 60px));
+}
+.desktop-modal > header {
+  padding: 20px 42px 17px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.desktop-modal [data-slot='dialog-title'] {
+  font-size: 16px;
+  line-height: 1.3;
+}
+.modal-body {
+  padding: 18px 22px;
+  overflow: auto;
+  min-width: 0;
+}
+.desktop-modal > footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.desktop-modal > footer [data-slot='button'] {
+  height: 32px;
+  min-width: 73px;
+}
+.desktop-modal .modal-input {
+  border-color: var(--color-input);
+  background: var(--color-background);
+}
+.field {
+  display: grid;
+  gap: 7px;
+}
+.patch-text {
+  max-height: 52vh;
+  line-height: 1.6;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.patch-text {
+  padding: 12px;
+  color: var(--color-foreground);
+  background: var(--panel);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  font-size: 12px;
+  user-select: text;
+}
+.review-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  max-height: 64vh;
+}
+.review-stack > .notice {
+  flex-shrink: 0;
+}
+.review-grid {
+  display: grid;
+  grid-template-columns: minmax(180px, 29%) minmax(0, 1fr);
+  height: clamp(220px, 54vh, 600px);
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.review-list {
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  padding: 8px;
+}
+.review-list section + section {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.review-list button,
+.batch-file {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 29px;
+  border-radius: 4px;
+  gap: 7px;
+  padding: 0 9px;
+}
+.review-list button:hover,
+.batch-file:hover {
+  background: var(--hover);
+}
+.review-list button[aria-pressed='true'] {
+  background: var(--select);
+}
+.batch-list {
+  display: grid;
+  gap: 14px;
+}
+.batch-number {
+  flex-shrink: 0;
+}
+.batch-card {
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.batch-card > header {
+  display: flex;
+  align-items: center;
+  background: var(--panel);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.batch-card[data-enabled='false'] .batch-content {
+  opacity: 0.62;
+}
+.batch-content {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 12px;
+  padding: 10px;
+}
+.batch-content > div {
+  min-width: 0;
+}
+.batch-content textarea.modal-input {
+  height: 100%;
+  min-height: 85px;
+  padding: 8px;
+  resize: vertical;
+  font-size: inherit;
+}
+.batch-file {
+  cursor: grab;
+  padding: 0 4px;
+}
+.shortcut-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 6px;
+}
+.shortcut-list kbd {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 3px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+@media (max-width: 970px) {
+  .welcome-inner {
+    gap: 24px;
+    flex-wrap: wrap;
+    max-width: 430px;
+  }
+  .welcome-inner .recent {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 20px 0;
+    width: 100%;
+  }
+  .stacked .commit-panel .panel-title > .tool {
+    display: none;
+  }
+  .stacked .change-tools {
+    margin-left: 76px;
+  }
+  .stacked .log .details {
+    height: clamp(110px, 15vh, 138px);
+  }
+  .stacked .commit-actions {
+    margin-top: 5px;
+  }
+  .stacked .commit-actions > div {
+    display: none;
+  }
+  .stacked .plan-summary {
+    min-height: 0;
+  }
+}
+@media (max-width: 730px) {
+  .desktop-modal.wide {
+    width: calc(100vw - 24px);
+  }
+  .desktop-modal .modal-body {
+    padding: 12px;
+  }
+  .batch-content {
+    grid-template-columns: 1fr;
+  }
+  .review-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: 110px minmax(0, 1fr);
+  }
+  .review-list {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .stacked .commit-actions [data-slot='button']:lang(en) {
+    font-size: 11px;
+    padding-inline: 4px;
+  }
+  .stacked .change-tools button:nth-child(3) {
+    display: none;
+  }
+}
+@media (max-width: 599px) {
+  .sidebar,
+  .commit-panel {
+    grid-area: 1/1/2/-1;
+    z-index: 20;
+  }
+  .sidebar {
+    left: 0;
+    right: auto;
+  }
+  .commit-panel {
+    left: auto;
+    right: 0;
+  }
+  .welcome {
+    padding: 25px;
+  }
+  .window-actions .tool {
+    width: 23px;
+  }
+}
+@container (max-width:315px) {
+  .commit-form .commit-actions > div {
+    display: none;
+  }
+  .commit-form .commit-actions [data-slot='button'] {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  .sidebar .panel-title {
+    gap: 10px;
+  }
+  .sidebar .panel-title .tool {
+    width: 22px;
+  }
+}
+
+.terminal,
+.terminal input,
+.terminal pre {
+  font-size: var(--terminal-size, var(--app-font-size));
+}
+.commit-form .mode-picker {
+  min-width: 0;
+}
+.commit-actions {
+  flex-wrap: wrap;
+}
+
+.planned-push {
+  flex-shrink: 0;
+  max-height: min(18vh, 156px);
+  overflow: auto;
+}
+.review-stack:has(.planned-push) .review-grid {
+  min-height: 190px;
+}

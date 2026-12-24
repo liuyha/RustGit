@@ -1,0 +1,65 @@
+.client-editor,
+.client-editor form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  max-height: 92dvh;
+}
+.client-editor form {
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.client-fields,
+.client-pair,
+.client-fields label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.client-fields {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px 20px;
+}
+.client-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.client-fields label {
+  gap: 6px;
+  align-content: end;
+}
+.client-fields select {
+  background: var(--color-background);
+  cursor: pointer;
+}
+.client-fields .modal-input[aria-invalid='true'] {
+  border-color: var(--color-destructive);
+}
+.client-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 12px 20px;
+}
+.client-actions p {
+  flex-basis: 100%;
+  font-size: 12px;
+}
+.client-actions [role='status'] {
+  display: flex;
+  gap: 6px;
+  color: var(--active-foreground);
+}
+@media (max-width: 460px) {
+  .client-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .client-fields,
+  .client-actions {
+    padding: 12px;
+  }
+  .client-actions button {
+    padding-inline: 8px;
+  }
+}

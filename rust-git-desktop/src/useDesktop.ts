@@ -1,0 +1,788 @@
+import { useEffect, useRef, useState } from 'react'
+import { useWorkingTree } from './useWorkingTree'
+import { missingProfile } from './aiSettings'
+import { useGeneration, type GenerationRequest } from './useGeneration'
+import { useAppearance } from './useAppearance'
+import type { Theme } from './settings'
+import type { SettingsPage } from './settingsTree'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { toast } from 'sonner'
+import { api, native } from './api'
+import { useInterfaceText } from './localeContext'
+import { explain } from './errors'
+import {
+  defaults,
+  filename,
+  type CheckResult,
+  type Decision,
+  manualPlan,
+  mergeObservation,
+  signedMessage,
+  WorkspaceSaver,
+  type Approval,
+  type Bootstrap,
+  type DiffTarget,
+  type Grouping,
+  type PanelEdits,
+  type Preparation,
+  type Relocation,
+  type Replacement,
+  type Session,
+  type Settings,
+  type View,
+  type Workspace,
+} from './workspace'
+
+type ModalState =
+  | { kind: 'settings'; page?: SettingsPage }
+  | { kind: 'open' | 'new' | 'clone' | 'exit' | 'reload' | 'reconcile' }
+  | { kind: 'batches'; proposal?: Grouping; partialError?: string | null }
+  | { kind: 'decision'; result: CheckResult }
+  | { kind: 'resolveResult'; decision: Decision }
+  | { kind: 'help'; page: 'guide' | 'keys' | 'about' }
+  | { kind: 'remove'; workspace: Workspace }
+  | { kind: 'abandon'; workspace: Workspace; operation: string }
+  | { kind: 'replace'; replacement: Replacement }
+  | { kind: 'locate'; workspace: Workspace }
+  | { kind: 'relocate'; location: Relocation }
+  | { kind: 'branch'; name?: string; preset?: string; remote?: string; oid?: string }
+  | { kind: 'review'; approval: Approval; afterPush: boolean }
+  | { kind: 'input' | 'changes' }
+  | { kind: 'storage'; drafts: [string, Preparation][]; exiting: boolean }
+
+export function useDesktop() {
+  const [boot, setBoot] = useState<Bootstrap>({
+    catalog: {
+      workspaces: [],
+      recency: [],
+      unbound: [],
+      pendingOperations: {},
+      activeId: null,
+      settings: defaults,
+    },
+    storageError: null,
+    defaultDirectory: defaults.directory,
+    agents: [],
+  })
+  const [session, setSession] = useState<Session | null>(null)
+  const [notifications, setNotifications] = useState<
+    { id: string; time: number; repo: string; message: [string, string] | string }[]
+  >([])
+  function note(message: [string, string] | string) {
+    const repo = active.current ? filename(active.current.workspace.root) : 'RustGit'
+    const event = { id: crypto.randomUUID(), time: Date.now(), repo, message }
+    setNotifications((list) => [event, ...list].slice(0, 8))
+  }
+  // Give each notification its own lifetime. Reusing an ID also reuses
+  // the previous toast's expiry timer when two requests fail in a row.
+  const agentError = useRef<string | number | null>(null)
+  function dismissAgentError() {
+    if (agentError.current !== null) toast.dismiss(agentError.current)
+    agentError.current = null
+  }
+  const [amend, setAmend] = useState(false)
+  const [signoff, setSignoff] = useState(false)
+  // Amend and sign-off are session-only controls. A restarted app must never
+  // resume an armed amend or apply it to a different tip.
+  const controls = useRef(
+    new Map<string, { branch: string | null; oid: string | null; amend: boolean; signoff: boolean }>(),
+  )
+  const [busy, setBusy] = useState(native)
+  const { generation, filled, runGeneration, cancelGeneration } = useGeneration()
+  const [saveError, setSaveError] = useState('')
+  const [modal, setModal] = useState<ModalState | null>(null)
+  const [formError, setFormError] = useState('')
+  const [filter, setFilter] = useState<string | null>(null)
+  const [target, setTarget] = useState<DiffTarget | null>(null)
+  const [unavailable, setUnavailable] = useState<string[]>([])
+  const active = useRef<Session | null>(null)
+  const saver = useRef<WorkspaceSaver | null>(null)
+  const running = useRef(native)
+  const initial = useRef(false)
+  const temporary = useRef(false)
+  temporary.current = !!boot.storageError
+  const settings = boot.catalog.settings
+  const [previewTheme, setPreviewTheme] = useState<Theme>()
+  const [resetKey, setResetKey] = useState(0)
+  useAppearance({ ...settings, theme: previewTheme ?? settings.theme })
+  const t = useInterfaceText(settings.uiLanguage)
+  const lang = useRef(t)
+  lang.current = t
+
+  useWorkingTree({
+    id: session?.workspace.id,
+    read: () => active.current,
+    paused: () => running.current || !!modal || !!saveError,
+    update: (current, observation) => {
+      const next = mergeObservation(current, observation)
+      setUnavailable((ids) =>
+        ids.includes(current.workspace.id) ? ids.filter((id) => id !== current.workspace.id) : ids,
+      )
+      if (next === current) return
+      if (
+        next.snapshot.base.oid !== current.snapshot.base.oid ||
+        next.snapshot.base.branch !== current.snapshot.base.branch
+      ) {
+        setAmend(false)
+        setSignoff(false)
+        setFilter(null)
+        setTarget(null)
+      } else {
+        if (filter && filter !== 'HEAD' && !next.snapshot.references.some((r) => r.name === filter))
+          setFilter(null)
+        if (target && !target.oid && !next.snapshot.changes.some((c) => c.path === target.path))
+          setTarget(null)
+      }
+      active.current = next
+      setSession(next)
+      if (next.saved !== current.saved) saver.current?.edit(next.saved)
+    },
+    unavailable: (id) => setUnavailable((ids) => (ids.includes(id) ? ids : [...ids, id])),
+  })
+
+  function show(dialog: ModalState | null) {
+    setFormError('')
+    setModal(dialog)
+  }
+  function close() {
+    if (running.current) return
+    if (modal?.kind === 'review') void api.discard(modal.approval.token)
+    show(null)
+  }
+  function install(s: Session | null, reset = true) {
+    const previous = active.current
+    const switching = previous?.workspace.id !== s?.workspace.id
+    if (previous && switching && s)
+      controls.current.set(previous.workspace.id, { ...previous.snapshot.base, amend, signoff })
+    if (!s) controls.current.clear()
+    const restoreControls = s && switching ? controls.current.get(s.workspace.id) : undefined
+    saver.current?.discard()
+    saver.current = null
+    active.current = s
+    setSession(s)
+    setSaveError('')
+    if (reset || s?.recovery.previous) {
+      const match =
+        !!s &&
+        !!restoreControls &&
+        !s.pending &&
+        !s.recovery.previous &&
+        restoreControls.branch === s.snapshot.base.branch &&
+        restoreControls.oid === s.snapshot.base.oid
+      setAmend(
+        !!(
+          match &&
+          restoreControls.amend &&
+          s.saved.commit.lastMode !== 'batch' &&
+          s.saved.commit.amendDraft !== null
+        ),
+      )
+      setSignoff(!!(match && restoreControls.signoff))
+      setTarget(null)
+      setFilter(null)
+    }
+    if (!s) return
+    setBoot((v) => ({ ...v, catalog: s.catalog }))
+    setUnavailable((ids) => ids.filter((id) => id !== s.workspace.id))
+    const id = s.workspace.id
+    saver.current = new WorkspaceSaver(
+      s.saved.revision,
+      async (saved) => {
+        const revision = await api.save(id, saved)
+        if (active.current?.workspace.id === id) setSaveError('')
+        return revision
+      },
+      (reason) => {
+        if (active.current?.workspace.id === id) setSaveError(String(reason))
+      },
+    )
+  }
+  async function flush() {
+    try {
+      return (await saver.current?.flush()) ?? 0
+    } catch (e) {
+      setSaveError(String(e))
+      throw e
+    }
+  }
+  function edit(
+    change: {
+      view?: Partial<View>
+      commit?: Partial<Preparation>
+      hunk?: { path: string; stats: [number, number] }
+    },
+    internal = false,
+  ) {
+    const s = active.current
+    if (!s || (running.current && !internal)) return
+    const saved = {
+      ...s.saved,
+      view: { ...s.saved.view, ...change.view },
+      commit: { ...s.saved.commit, ...change.commit },
+    }
+    if (change.commit?.selection) {
+      const paths = new Set(change.commit.selection.map((item) => item.path))
+      saved.commit.hunks = Object.fromEntries(
+        Object.entries(saved.commit.hunks).filter(([path]) => paths.has(path)),
+      )
+    }
+    const hunkStats = change.hunk
+      ? { ...s.hunkStats, [change.hunk.path]: change.hunk.stats }
+      : s.hunkStats
+    active.current = { ...s, saved, hunkStats }
+    setSession(active.current)
+    if (!s.pending) saver.current?.edit(saved)
+  }
+  const view = (part: Partial<View>) => edit({ view: part })
+  const commit = (part: Partial<Preparation>, hunk?: { path: string; stats: [number, number] }) =>
+    edit({ commit: part, hunk })
+
+  async function task(action: () => Promise<void>, form = false) {
+    if (running.current || !native) return
+    running.current = true
+    setBusy(true)
+    setFormError('')
+    try {
+      await action()
+    } catch (error) {
+      note(String(error))
+      if (form) setFormError(String(error))
+      else if (String(error).startsWith('agent_')) {
+        dismissAgentError()
+        agentError.current = toast.error(explain(lang.current, error), { duration: 5500 })
+      } else toast.error(explain(lang.current, error), { duration: 5500 })
+    } finally {
+      running.current = false
+      setBusy(false)
+    }
+  }
+
+  async function restore(data: Bootstrap) {
+    setBoot(data)
+    const { activeId, recency, unbound } = data.catalog
+    setUnavailable(unbound)
+    const order = [...new Set([activeId, ...recency])].filter(
+      (id): id is string => !!id && !unbound.includes(id),
+    )
+    for (const id of order) {
+      try {
+        install(await api.session(id))
+        return
+      } catch (e) {
+        setUnavailable((ids) => [...ids, id])
+        if (String(e) === 'gitUnavailable') throw e
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!native || initial.current) return
+    initial.current = true
+    void api
+      .bootstrap()
+      .then(restore)
+      .catch((e) => {
+        toast.error(explain(lang.current, e))
+      })
+      .finally(() => {
+        running.current = false
+        setBusy(false)
+      })
+  }, [])
+
+  function storageDialog() {
+    void task(async () => {
+      await flush()
+      show({ kind: 'storage', drafts: await api.temporaryDrafts(), exiting: false })
+    })
+  }
+
+  function retryStorage() {
+    void task(async () => {
+      const data = await api.retryStorage()
+      install(null)
+      show(null)
+      setResetKey((n) => n + 1)
+      setNotifications([])
+      toast.dismiss()
+      await restore(data)
+      toast.success(lang.current('已恢复工作空间存储', 'Workspace storage restored'))
+    }, true)
+  }
+
+  useEffect(() => {
+    if (!native) return
+    const win = getCurrentWindow()
+    let pending: number | undefined
+    function saveGeometry() {
+      clearTimeout(pending)
+      pending = window.setTimeout(() => void api.saveWindow().catch(() => {}), 400)
+    }
+    const moved = win.onMoved(saveGeometry)
+    window.addEventListener('resize', saveGeometry)
+    const unsubscribe = win.onCloseRequested(async (e) => {
+      e.preventDefault()
+      if (running.current) {
+        toast(explain(lang.current, 'state_busy'))
+        return
+      }
+      running.current = true
+      setBusy(true)
+      try {
+        clearTimeout(pending)
+        await flush()
+        if (temporary.current) {
+          const drafts = await api.temporaryDrafts()
+          if (drafts.length) {
+            show({ kind: 'storage', drafts, exiting: true })
+            return
+          }
+        }
+        await api.saveWindow()
+        await win.destroy()
+      } catch {
+        show({ kind: 'exit' })
+      } finally {
+        running.current = false
+        setBusy(false)
+      }
+    })
+    return () => {
+      clearTimeout(pending)
+      window.removeEventListener('resize', saveGeometry)
+      void moved.then((fn) => fn())
+      void unsubscribe.then((fn) => fn())
+    }
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      '--code-size',
+      (settings.codeSize || settings.fontSize) + 'px',
+    )
+    document.documentElement.style.setProperty(
+      '--terminal-size',
+      (settings.terminalSize || settings.fontSize) + 'px',
+    )
+  }, [settings])
+
+  function select(id: string) {
+    const workspace = boot.catalog.workspaces.find((w) => w.id === id)
+    if (workspace && boot.catalog.unbound.includes(id)) {
+      show({ kind: 'locate', workspace })
+      return
+    }
+    void task(async () => {
+      await flush()
+      try {
+        install(await api.session(id), id !== active.current?.workspace.id)
+      } catch (error) {
+        if (['workspace_unavailable', 'workspace_changed', 'not_repository'].includes(String(error)))
+          setUnavailable((ids) => [...new Set([...ids, id])])
+        if (String(error) === 'workspace_changed' && workspace) {
+          show({ kind: 'replace', replacement: await api.replacement(workspace.root) })
+          return
+        }
+        throw error
+      }
+      show(null)
+    })
+  }
+  function replace(replacement: Replacement) {
+    void task(async () => {
+      await flush()
+      const next = await api.replace(replacement)
+      install(next)
+      setUnavailable((ids) => [...new Set([...ids, replacement.id])])
+      show(null)
+    }, true)
+  }
+  function repository(path: string, name: string, branch: string, url: string) {
+    void task(async () => {
+      await flush()
+      if (modal?.kind === 'locate') {
+        const location = await api.locate(modal.workspace.id, path)
+        show({ kind: 'relocate', location })
+        return
+      }
+      if (modal?.kind === 'open') {
+        try {
+          const loaded = await api.session(undefined, path)
+          install(loaded, loaded.workspace.id !== active.current?.workspace.id)
+          show(null)
+        } catch (e) {
+          if (String(e) !== 'workspace_changed') throw e
+          show({ kind: 'replace', replacement: await api.replacement(path) })
+        }
+        return
+      }
+      const next =
+        modal?.kind === 'clone'
+          ? await api.clone(path, name, url)
+          : modal?.kind === 'new'
+            ? await api.init(path, name, branch)
+            : await api.session(undefined, path)
+      install(next)
+      show(null)
+    }, true)
+  }
+  function relocate(location: Relocation) {
+    void task(async () => {
+      await flush()
+      install(await api.relocate(location))
+      show(null)
+    }, true)
+  }
+  function remove(space: Workspace, abandon?: string) {
+    const pending = boot.catalog.pendingOperations[space.id]
+    if (!abandon && pending && unavailable.includes(space.id)) {
+      show({ kind: 'abandon', workspace: space, operation: pending })
+      return
+    }
+    void task(async () => {
+      await flush()
+      const catalog = await api.remove(space.id, abandon)
+      controls.current.delete(space.id)
+      if (space.id === active.current?.workspace.id) install(null)
+      else if (active.current) {
+        active.current = { ...active.current, catalog }
+        setSession(active.current)
+      }
+      setBoot((v) => ({ ...v, catalog }))
+      setUnavailable((ids) => ids.filter((id) => id !== space.id))
+      show(null)
+    }, true)
+  }
+  function refresh(discard = false) {
+    const s = active.current
+    if (!s) return
+    void task(async () => {
+      if (!discard) await flush()
+      const next = await api.session(s.workspace.id, undefined, false)
+      install(next, discard || s.snapshot.base.branch !== next.snapshot.base.branch)
+      show(null)
+    })
+  }
+  async function apply(settings: Settings, reset: boolean, finish: boolean, edits?: PanelEdits) {
+    let success = false
+    await task(async () => {
+      const revision = await flush()
+      const id = active.current?.workspace.id
+      const panels = id && edits && Object.keys(edits).length ? { ...edits, id, revision } : undefined
+      await api.settings(settings, reset, panels)
+      if (edits?.details || edits?.stackedDetails) setTarget(null)
+      if (settings.uiLanguage !== boot.catalog.settings.uiLanguage) toast.dismiss()
+      setBoot((v) => ({ ...v, catalog: { ...v.catalog, settings } }))
+      const s = active.current
+      if (s) {
+        const refreshed = await api.session(s.workspace.id, undefined, false)
+        if (refreshed.saved.commit.lastMode === 'batch') setAmend(false)
+        install(refreshed, false)
+      }
+      success = true
+      if (finish) show(null)
+    }, modal?.kind === 'settings')
+    return success
+  }
+  function resetRecords() {
+    void task(async () => {
+      await flush()
+      const catalog = await api.resetRecords()
+      install(null)
+      setBoot((v) => ({ ...v, catalog }))
+      setUnavailable([])
+      setNotifications([])
+      setResetKey((n) => n + 1)
+      toast.dismiss()
+      show(null)
+    }, true)
+  }
+  function switchBranch(name: string) {
+    const s = active.current
+    if (!s || modal?.kind !== 'branch') return
+    void task(async () => {
+      const revision = await flush()
+      await api.branch(s.workspace.id, {
+        revision,
+        base: s.snapshot.base,
+        branch: name,
+        create: !modal.name,
+        start: modal.oid,
+        remote: modal.remote,
+      })
+      show(null)
+      install(await api.session(s.workspace.id, undefined, false))
+      note(['已切换到 ' + name, 'Switched to ' + name])
+    }, true)
+  }
+  function toggleAmend(restore = false) {
+    const s = active.current
+    if (!s || s.saved.commit.lastMode === 'batch') return
+    if (amend) {
+      setAmend(false)
+      return
+    }
+    if (restore && s.saved.commit.amendDraft !== null) {
+      setAmend(true)
+      return
+    }
+    void task(async () => {
+      const msg = await api.metadata(s.workspace.id, s.snapshot.base, 'amend')
+      edit({ commit: { amendDraft: msg } }, true)
+      setAmend(true)
+    })
+  }
+  function undo(id: string, token: string) {
+    if (active.current?.workspace.id !== id) {
+      toast.error(explain(t, 'expired'))
+      return
+    }
+    void task(async () => {
+      await flush()
+      await api.undo(id, token)
+      install(await api.session(id, undefined, false), false)
+      note(['已恢复文件和原勾选', 'Files and selection restored'])
+      toast.success(t('已恢复文件和原勾选', 'Files and selection restored'))
+    })
+  }
+  function batches() {
+    const prep = active.current?.saved.commit
+    if (!prep) return
+    if (!prep.plan) commit({ plan: manualPlan(prep) })
+    show({ kind: 'batches' })
+  }
+  function generate(request: GenerationRequest = {}) {
+    const s = active.current
+    if (!s) return
+    if (!s.saved.commit.selection.length) {
+      toast(explain(t, 'no_selection'))
+      return
+    }
+    if (missingProfile(settings, s.workspace.id)) {
+      show({ kind: 'settings', page: 'assistant' })
+      return
+    }
+    void task(async () => {
+      dismissAgentError()
+      if (modal?.kind === 'batches') show({ ...modal, partialError: null })
+      const result = await runGeneration(s.workspace.id, flush, t.locale === 'en', request, (plan) => {
+        if (active.current?.workspace.id === s.workspace.id) edit({ commit: { plan } }, true)
+      })
+      if ('grouping' in result) {
+        edit({ commit: { plan: result.grouping } }, true)
+        show({ kind: 'batches', proposal: result })
+        note(['已生成提交计划', 'Commit plan ready'])
+      } else if ('plan' in result) {
+        if (result.partialError) {
+          note(result.partialError)
+          show({
+            kind: 'batches',
+            proposal: modal?.kind === 'batches' ? modal.proposal : undefined,
+            partialError: result.partialError,
+          })
+        } else note(['已逐批生成提交说明', 'Batch messages ready'])
+      } else {
+        const plan = s.saved.commit.plan
+        if (request.batchId && plan) {
+          const batches = plan.batches.map((b) =>
+            b.id === request.batchId ? { ...b, message: result.draft, automatic: true } : b,
+          )
+          edit({ commit: { plan: { ...plan, batches } } }, true)
+        } else {
+          edit({ commit: amend ? { amendDraft: result.draft } : { draft: result.draft } }, true)
+        }
+        note(['已生成提交说明草稿', 'Commit draft ready'])
+      }
+    })
+  }
+  function review(kind: Approval['kind'], afterPush = false) {
+    const s = active.current
+    if (!s) return
+    const prep = s.saved.commit
+    if (kind === 'agent' && missingProfile(settings, s.workspace.id)) {
+      show({ kind: 'settings', page: 'assistant' })
+      return
+    }
+    if (
+      kind === 'commit' &&
+      prep.lastMode !== 'batch' &&
+      !(amend ? prep.amendDraft : prep.draft)?.split('\n')[0].trim()
+    ) {
+      toast(t('请输入提交说明。', 'Enter a commit message.'))
+      document.getElementById('commit-message')?.focus()
+      return
+    }
+    void task(async () => {
+      if (kind === 'commit' && signoff) {
+        const trailer = await api.metadata(s.workspace.id, s.snapshot.base, 'signoff')
+        const c = s.saved.commit
+        const part =
+          c.lastMode === 'batch' && c.plan
+            ? {
+                plan: {
+                  ...c.plan,
+                  batches: c.plan.batches.map((b) =>
+                    b.enabled ? { ...b, message: signedMessage(b.message, trailer) } : b,
+                  ),
+                },
+              }
+            : amend
+              ? { amendDraft: signedMessage(c.amendDraft ?? '', trailer) }
+              : { draft: signedMessage(c.draft, trailer) }
+        setSignoff(false)
+        if (JSON.stringify({ ...c, ...part }) !== JSON.stringify(c)) {
+          edit({ commit: part }, true)
+          toast(t('已添加签署行，请复核后再次提交。', 'Sign-off added. Review it and submit again.'))
+          return
+        }
+      }
+      const revision = await flush()
+      const approval = await api.review(
+        s.workspace.id,
+        revision,
+        kind === 'commit'
+          ? afterPush
+            ? amend
+              ? 'amend_push'
+              : 'commit_push'
+            : amend
+              ? 'amend'
+              : 'commit'
+          : kind,
+        undefined,
+        t.locale === 'en',
+      )
+      show({ kind: 'review', approval, afterPush })
+    })
+  }
+  function submit() {
+    if (modal?.kind !== 'review' || modal.approval.kind === 'agent') return
+    const { approval, afterPush } = modal
+    const { id, token, kind } = approval
+    void task(async () => {
+      let error: unknown
+      try {
+        await api.confirm(id, token)
+      } catch (e) {
+        error = e
+      }
+      show(null)
+      // Even after an error, reload the durable state. Earlier batches may
+      // have succeeded or a remote outcome may need explicit reconciliation.
+      const next = await api.session(id, undefined, false)
+      install(next, kind === 'commit' || kind === 'pull')
+      if (error) throw error
+      if (kind === 'rollback') {
+        note(['已回滚所选变更', 'Rolled back selected changes'])
+        setTarget(null)
+        const expire = () => void api.forgetUndo(token)
+        toast.success(t('已回滚 ', 'Restored ') + approval.data.files.length + t(' 个路径', ' paths'), {
+          duration: 15000,
+          action: { label: t('撤销', 'Undo'), onClick: () => undo(id, token) },
+          onAutoClose: expire,
+          onDismiss: expire,
+        })
+      } else if (kind === 'commit') {
+        note(
+          approval.data.amend
+            ? ['已修订最近一次提交', 'Amended the last commit']
+            : [
+                '已创建 ' + approval.data.batches.length + ' 条本地提交',
+                'Local commits created · ' + approval.data.batches.length,
+              ],
+        )
+        toast.success(t('已在本地提交', 'Committed locally'))
+        if (afterPush) {
+          const push = await api.review(id, next.saved.revision, 'push')
+          show({ kind: 'review', approval: push, afterPush: false })
+        }
+      } else if (kind === 'fetch') {
+        note(['已抓取上游分支', 'Fetched the upstream branch'])
+        toast.success(t('已抓取上游分支', 'Fetched the upstream branch'))
+      } else if (kind === 'pull') {
+        note(['已拉取上游分支', 'Pulled the upstream branch'])
+        toast.success(
+          next.snapshot.base.oid === approval.data.base.oid
+            ? t('已包含全部上游提交', 'Already up to date')
+            : t('已快进到上游最新提交', 'Fast-forwarded to the upstream tip'),
+        )
+      } else {
+        note(['推送成功', 'Pushed successfully'])
+        toast.success(t('推送成功', 'Pushed successfully'))
+      }
+    })
+  }
+  function reconcile(decision?: Decision) {
+    const s = active.current
+    if (!s) return
+    void task(async () => {
+      const result = await api.reconcile(s.workspace.id, decision)
+      if (result.applied === null) {
+        show({ kind: 'decision', result })
+        return
+      }
+      install(await api.session(s.workspace.id, undefined, false))
+      const message: [string, string] = result.applied
+        ? ['上次操作已生效', 'Previous operation confirmed']
+        : [
+            '上次操作未生效，已保留草稿和本地提交。',
+            'Previous operation did not take effect. Drafts and local commits were kept.',
+          ]
+      note(message)
+      toast(t(...message))
+      show(null)
+    }, true)
+  }
+  return {
+    setPreviewTheme,
+    notifications,
+    clearNotifications: () => setNotifications([]),
+    syncing: busy && modal?.kind === 'review' && ['push', 'fetch', 'pull'].includes(modal.approval.kind),
+    resetRecords,
+    retryStorage,
+    storageDialog,
+    resetKey,
+    amend,
+    toggleAmend,
+    signoff,
+    setSignoff,
+    session,
+    boot,
+    settings,
+    t,
+    busy,
+    saveError,
+    modal,
+    formError,
+    filter,
+    setFilter,
+    target,
+    setTarget,
+    unavailable,
+    show: (dialog: ModalState | null) => {
+      // Keep the inline stop button reachable until generation finishes.
+      if (!generation) show(dialog)
+    },
+    close,
+    view,
+    commit,
+    select,
+    repository,
+    relocate,
+    replace,
+    remove,
+    refresh,
+    apply,
+    switchBranch,
+    batches,
+    review,
+    generate,
+    generation,
+    filled,
+    cancelGeneration,
+    submit,
+    reconcile,
+    flush,
+  }
+}
+export type Workbench = ReturnType<typeof useDesktop>
