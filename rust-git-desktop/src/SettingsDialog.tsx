@@ -1,4 +1,7 @@
 import { useText } from './localeContext'
+import { LanguageSelect } from './LanguageMenu'
+import { localizedPrompt } from './aiPrompts'
+import { native } from './api'
 import { useLayoutEffect, useState, type ReactNode } from 'react'
 import fontLicense from '@fontsource-variable/jetbrains-mono/LICENSE?raw'
 import { Switch } from 'radix-ui'
@@ -26,6 +29,7 @@ import {
   defaultPreferences,
   fonts,
   fontStack,
+  settingsChanged,
   type SettingsValue,
   type Theme,
 } from './settings'
@@ -39,6 +43,7 @@ type Props = {
   value: SettingsValue
   width: number
   onApply: (value: SettingsValue, resetLayout: boolean, close: boolean) => Promise<boolean>
+  onLanguage: (language: SettingsValue['uiLanguage'], close: boolean) => Promise<boolean>
   error?: string
   onPreviewTheme: (theme?: Theme) => void
   onClose: () => void
@@ -111,6 +116,7 @@ export function SettingsDialog({
   value,
   width,
   onApply,
+  onLanguage,
   onPreviewTheme,
   onClose,
   onResetData,
@@ -150,28 +156,33 @@ export function SettingsDialog({
   }
   async function apply(close: boolean) {
     if (syncing) return
-    if (badDirectory || badBranch || proxyError(draft.proxy)) {
-      setInvalid(true)
-      nav.goTo(badDirectory || badBranch ? 'repository' : 'proxy')
+    if (!dirty) {
+      if (close) onClose()
       return
     }
-    if (dirty && needsRepair) {
-      nav.goTo('assistant')
-      return
-    }
-    const next = {
-      ...draft,
-      aiProfiles: appliedProfiles(draft),
-      directory: draft.directory.trim(),
-      initialBranch: draft.initialBranch.trim(),
-    }
-    if (dirty) {
+    if (!resetLayout && !settingsChanged(value, { ...draft, uiLanguage: value.uiLanguage })) {
+      if (!(await onLanguage(draft.uiLanguage, close))) return
+    } else {
+      if (badDirectory || badBranch || proxyError(draft.proxy)) {
+        setInvalid(true)
+        nav.goTo(badDirectory || badBranch ? 'repository' : 'proxy')
+        return
+      }
+      if (needsRepair) {
+        nav.goTo('assistant')
+        return
+      }
+      const next = {
+        ...draft,
+        aiProfiles: appliedProfiles(draft),
+        directory: draft.directory.trim(),
+        initialBranch: draft.initialBranch.trim(),
+      }
       if (!(await onApply(next, resetLayout, close))) return
-      setChanges({})
-      setResetLayout(false)
-      setApplied(true)
     }
-    if (close && !dirty) onClose()
+    setChanges({})
+    setResetLayout(false)
+    setApplied(true)
   }
   function restore(all: boolean) {
     const { left, right, details, compact, ...preferences } = changes
@@ -271,7 +282,7 @@ export function SettingsDialog({
               onClick={() => edit({ aiProfiles: appliedProfiles(draft) })}
             >
               {t('修复缺失引用', 'Repair missing references')} · {draft.aiClients[0]?.name} /{' '}
-              {draft.aiPrompts[0]?.name}
+              {draft.aiPrompts[0] && localizedPrompt(draft.aiPrompts[0], t.locale).name}
             </Button>
           </div>
         )}
@@ -310,19 +321,7 @@ export function SettingsDialog({
             'Your choice is remembered. Only Follow system switches languages automatically.',
           )}
         >
-          <select
-            aria-label={t('界面语言', 'Interface language')}
-            value={draft.uiLanguage}
-            onChange={(event) => edit({ uiLanguage: event.target.value as SettingsValue['uiLanguage'] })}
-          >
-            <option value="system">{t('跟随系统', 'Follow system')}</option>
-            <option value="zh" lang="zh-CN">
-              简体中文
-            </option>
-            <option value="en" lang="en">
-              English
-            </option>
-          </select>
+          <LanguageSelect value={draft.uiLanguage} onChange={(uiLanguage) => edit({ uiLanguage })} />
         </Row>
         <Row label={t('主题', 'Theme')}>
           <div className="settings-choice theme-choice" role="group" aria-label={t('主题', 'Theme')}>
@@ -559,7 +558,9 @@ export function SettingsDialog({
               ? t('更改尚未应用', 'Unapplied changes')
               : applied
                 ? t('已应用', 'Applied')
-                : t('设置保存在此电脑', 'Preferences are stored on this computer'))}
+                : native
+                  ? t('设置保存在此电脑', 'Preferences are stored on this computer')
+                  : t('预览仅保存界面语言', 'Preview saves only the interface language'))}
         </span>
         <div className="ml-auto flex gap-2">
           <DialogClose asChild>

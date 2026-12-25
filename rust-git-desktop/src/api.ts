@@ -30,6 +30,7 @@ import type { HistoryFilter, Facets } from './logFilter'
 export const native = isTauri()
 export const api = {
   saveWindow: () => invoke<void>('save_window'),
+  setLanguage: (language: Settings['uiLanguage']) => invoke<void>('set_ui_language', { language }),
   watch: (id?: string) => invoke<void>('watch_workspace', { id }),
   observe: (id: string, tabs: string[]) => invoke<Observation>('observe', { id, tabs }),
   bootstrap: () => invoke<Bootstrap>('bootstrap'),

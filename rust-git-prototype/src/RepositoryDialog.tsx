@@ -68,12 +68,12 @@ export function RepositoryDialog({
   const [parent, setParent] = useState(directory)
   const [customName, setCustomName] = useState<string>()
   const [branch, setBranch] = useState(initialBranch)
-  const [error, setError] = useState('')
+  const [invalid, setInvalid] = useState(false)
   const source = action === 'clone' ? cloneSource(address) : undefined
   const name = customName ?? source?.name ?? ''
   const { title, description, submit } = actions[action]
-  function choose() {
-    const result = resolveRepository(
+  function resolve() {
+    return resolveRepository(
       repos,
       action === 'open-repo'
         ? { action, path, directory }
@@ -82,7 +82,12 @@ export function RepositoryDialog({
           : { action, name, branch, directory: parent },
       t.locale,
     )
-    if ('error' in result) setError(result.error)
+  }
+  // Re-evaluate the message in the current language while the dialog stays open.
+  const result = invalid ? resolve() : null
+  function choose() {
+    const result = resolve()
+    if ('error' in result) setInvalid(true)
     else onChoose(result.repo)
   }
   return (
@@ -92,7 +97,7 @@ export function RepositoryDialog({
       <form
         className="mt-2 grid min-w-0 gap-3"
         autoComplete="off"
-        onChange={() => setError('')}
+        onChange={() => setInvalid(false)}
         onSubmit={(event) => {
           event.preventDefault()
           choose()
@@ -202,9 +207,9 @@ export function RepositoryDialog({
             )}
           </>
         )}
-        {error && (
+        {result && 'error' in result && (
           <p role="alert" className="text-destructive">
-            {error}
+            {result.error}
           </p>
         )}
         <DialogFooter className="mt-1 flex-row justify-end">

@@ -180,6 +180,11 @@ async fn save_workspace(
 }
 
 #[tauri::command]
+async fn set_ui_language(app: App<'_>, language: String) -> GitResult<()> {
+    blocking(&app, move |d| d.store()?.set_ui_language(&language)).await
+}
+
+#[tauri::command]
 async fn apply_settings(
     app: App<'_>,
     settings: Settings,
@@ -441,6 +446,7 @@ pub fn run() {
             check_replacement,
             replace_workspace,
             save_workspace,
+            set_ui_language,
             apply_settings,
             reset_records,
             history,

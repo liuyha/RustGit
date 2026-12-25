@@ -1,6 +1,32 @@
 export type Locale = 'zh' | 'en'
 export type LanguagePreference = 'system' | Locale
 
+// Browser preview only. The native desktop uses its SQLite preferences.
+const languageKey = 'rustgit.uiLanguage'
+
+export function readLanguagePreference(storage?: Pick<Storage, 'getItem'>): LanguagePreference {
+  try {
+    const value = (storage ?? window.localStorage).getItem(languageKey)
+    return value === 'zh' || value === 'en' ? value : 'system'
+  } catch {
+    // Some browsers block even the localStorage getter for local files.
+    return 'system'
+  }
+}
+
+export function saveLanguagePreference(
+  preference: LanguagePreference,
+  storage?: Pick<Storage, 'setItem'>,
+): boolean {
+  try {
+    const target = storage ?? window.localStorage
+    target.setItem(languageKey, preference)
+    return true
+  } catch {
+    return false
+  }
+}
+
 // Browsers expose preferred languages in priority order. All Chinese variants
 // share the Simplified Chinese UI until another translation is available.
 export function resolveLocale(preference: LanguagePreference, languages: readonly string[]): Locale {

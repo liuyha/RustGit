@@ -601,7 +601,10 @@ export function LogView({ s, toggleLog, filter, setFilter, update, open, onBranc
                 <span className="truncate pr-1" title={c.author}>
                   {c.author}
                 </span>
-                <span className="date truncate" title={date.toLocaleString()}>
+                <span
+                  className="date truncate"
+                  title={date.toLocaleString(t.locale === 'zh' ? 'zh-CN' : 'en-GB')}
+                >
                   {date
                     .toLocaleString('sv-SE')
                     .slice(0, 16)

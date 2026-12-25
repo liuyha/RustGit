@@ -1,4 +1,5 @@
 import { useText } from './localeContext'
+import { LanguageSelect } from './LanguageMenu'
 import { useLayoutEffect, useState, type ReactNode } from 'react'
 import fontLicense from '@fontsource-variable/jetbrains-mono/LICENSE?raw'
 import { Switch } from 'radix-ui'
@@ -273,19 +274,7 @@ export function SettingsDialog({
             'Your choice is remembered. Only Follow system switches languages automatically.',
           )}
         >
-          <select
-            aria-label={t('界面语言', 'Interface language')}
-            value={draft.uiLanguage}
-            onChange={(event) => edit({ uiLanguage: event.target.value as SettingsValue['uiLanguage'] })}
-          >
-            <option value="system">{t('跟随系统', 'Follow system')}</option>
-            <option value="zh" lang="zh-CN">
-              简体中文
-            </option>
-            <option value="en" lang="en">
-              English
-            </option>
-          </select>
+          <LanguageSelect value={draft.uiLanguage} onChange={(uiLanguage) => edit({ uiLanguage })} />
         </Row>
         <Row label={t('主题', 'Theme')}>
           <div className="settings-choice theme-choice" role="group" aria-label={t('主题', 'Theme')}>

@@ -243,6 +243,55 @@ fn malformed_settings_tabs_and_batches_are_rejected() {
 }
 
 #[test]
+fn ui_language_rejects_unsupported_values_without_replacing_the_last_choice() {
+    let store = Store::temporary().unwrap();
+    store.set_ui_language("zh").unwrap();
+    for invalid in ["", "ja", "English", "zh-CN", " en"] {
+        assert_eq!(
+            store.set_ui_language(invalid).unwrap_err(),
+            "invalid_settings"
+        );
+        assert_eq!(store.settings().unwrap().ui_language, "zh");
+    }
+    store.set_ui_language("system").unwrap();
+    assert_eq!(store.settings().unwrap().ui_language, "system");
+}
+
+#[test]
+fn ui_language_survives_restart_without_rewriting_unrelated_preferences_or_drafts() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("state.db");
+    let mut store = Store::open(&db).unwrap();
+    let id = store.activate(dir.path(), dir.path()).unwrap().id;
+    let mut state = store.load(&id).unwrap();
+    state.commit.draft = "保留草稿".into();
+    let revision = store.save(&id, &state).unwrap();
+    let prefs = r#"{"theme":"dark","aiClients":[],"outputLanguage":"ja","window":{"x":42}}"#;
+    store
+        .db
+        .execute("UPDATE app_state SET preferences_json=?1", [prefs])
+        .unwrap();
+    assert!(!store.settings().unwrap().valid());
+    store.set_ui_language("en").unwrap();
+    drop(store);
+
+    let store = Store::open(&db).unwrap();
+    assert_eq!(store.catalog().unwrap().settings.ui_language, "en");
+    let remaining: String = store
+        .db
+        .query_row(
+            "SELECT json_remove(preferences_json,'$.uiLanguage') FROM app_state",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(remaining, prefs);
+    let saved = store.load(&id).unwrap();
+    assert_eq!(saved.revision, revision);
+    assert_eq!(saved.commit.draft, "保留草稿");
+}
+
+#[test]
 fn typed_profiles_inherit_and_defaults_apply_atomically_across_restarts() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("state.db");

@@ -34,6 +34,8 @@ import {
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { native } from './api'
 import { Menu, Option, Tool, copy } from './ui'
+import { LanguageMenu } from './LanguageMenu'
+import type { LanguagePreference } from './locale'
 import { useText } from './localeContext'
 import { filename, shortRef, type Catalog, type Session } from './workspace'
 
@@ -117,6 +119,7 @@ type Props = {
   push: () => void
   sync: (kind: 'fetch' | 'pull') => void
   settings: () => void
+  changeLanguage: (language: LanguagePreference) => void
   help: (page: 'guide' | 'keys' | 'about') => void
   goLog: () => void
   focusCommit: () => void
@@ -139,6 +142,7 @@ export function Toolbar({
   push,
   sync,
   settings,
+  changeLanguage,
   help,
   goLog,
   focusCommit,
@@ -558,6 +562,7 @@ export function Toolbar({
                 />
               </>
             )}
+            <LanguageMenu value={catalog.settings.uiLanguage} onChange={changeLanguage} disabled={busy} />
             <Tool icon={Settings} label={t('设置', 'Settings') + ' (Ctrl+,)'} onClick={settings} />
           </div>
         </div>

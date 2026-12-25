@@ -171,7 +171,10 @@ function Status({ app: a }: { app: Workbench }) {
         </>
       )}
       {s?.lastFetch != null && (
-        <span className="fetch-time" title={new Date(s.lastFetch).toLocaleString()}>
+        <span
+          className="fetch-time"
+          title={new Date(s.lastFetch).toLocaleString(t.locale === 'zh' ? 'zh-CN' : 'en-GB')}
+        >
           {t('最近抓取 ', 'Last fetch ')}
           {new Date(s.lastFetch).toLocaleTimeString(t.locale === 'zh' ? 'zh-CN' : 'en-GB', {
             hour12: false,
@@ -448,11 +451,12 @@ export function App() {
   useEffect(() => setDrawer(null), [s?.workspace.id])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || a.modal || busy || !native) return
+      if (e.defaultPrevented || e.isComposing || a.modal || busy) return
       const meta = e.ctrlKey || e.metaKey
       const name = e.key.toLowerCase()
-      if (meta && name === 'o') open()
-      else if (meta && name === ',') settings()
+      if (meta && name === ',') settings()
+      else if (!native) return
+      else if (meta && name === 'o') open()
       else if (name === 'escape' && drawer) setDrawer(null)
       else if (name === 'escape' && a.target) a.setTarget(null)
       else if (!s) return
@@ -486,6 +490,7 @@ export function App() {
           push={() => a.review('push')}
           sync={(kind) => a.review(kind)}
           settings={settings}
+          changeLanguage={a.changeLanguage}
           help={(page) => show({ kind: 'help', page })}
           focusCommit={focusCommit}
           compact={() => void a.apply({ ...a.settings, compact: !a.settings.compact }, false, false)}
@@ -631,7 +636,11 @@ export function App() {
         position="bottom-center"
         closeButton
         theme={a.settings.theme}
-        toastOptions={{ style: { fontFamily: 'var(--app-font-family)' } }}
+        containerAriaLabel={t('通知', 'Notifications')}
+        toastOptions={{
+          closeButtonAriaLabel: t('关闭通知', 'Close notification'),
+          style: { fontFamily: 'var(--app-font-family)' },
+        }}
       />
     </TextContext.Provider>
   )

@@ -76,10 +76,27 @@ test('界面语言只标记外观与布局页，撤销不影响其他页或提�
 
 test('两种界面都能用中英文搜索设置，并显示相应的父级路径', () => {
   for (const locale of ['zh', 'en']) {
-    for (const query of ['界面语言', '外观与行为 → 英文', 'Interface language', 'i18n']) {
-      assert.deepEqual(settingsPages(filterSettingsTree(query, locale)), ['appearance'])
+    for (const query of [
+      '界面语言',
+      '外观与行为 → 英文',
+      '语言切换',
+      '切换语言',
+      '语言设置',
+      '国际化',
+      'Interface language',
+      'UI language',
+      'switch language',
+      'change language',
+      'language settings',
+      'languages',
+      'internationalization',
+      'i18n',
+    ]) {
+      assert.deepEqual(settingsPages(filterSettingsTree(query, locale)), ['appearance'], query)
     }
-    assert.deepEqual(settingsPages(filterSettingsTree('output language', locale)), ['assistant'])
+    for (const query of ['输出语言', 'output language']) {
+      assert.deepEqual(settingsPages(filterSettingsTree(query, locale)), ['assistant'], query)
+    }
     const tree = filterSettingsTree('commit', locale)
     assert.equal(selectedPage(tree, 'appearance', 'commit'), 'commit')
   }

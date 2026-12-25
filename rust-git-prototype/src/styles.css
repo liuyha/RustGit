@@ -228,6 +228,10 @@
 .git-actions {
   gap: 4px;
 }
+.language-switch {
+  flex: none;
+  gap: 5px;
+}
 .tool {
   width: 26px;
   height: 26px;
@@ -409,6 +413,14 @@
   }
 }
 @media (max-width: 1100px) {
+  .language-switch {
+    width: 29px;
+    padding: 0;
+  }
+  .language-switch span,
+  .language-switch svg:last-child {
+    display: none;
+  }
   .topbar {
     padding: 0 10px;
     gap: 2px;

@@ -57,6 +57,32 @@ test('只跟随首个支持的系统语言，手选英文和中文始终保持',
   }
 })
 
+test('中英文搜索语言切换直达外观设置，输出语言单独指向提交助手', () => {
+  for (const locale of ['zh', 'en']) {
+    for (const query of [
+      '界面语言',
+      '外观与行为 → 英文',
+      '语言切换',
+      '切换语言',
+      '语言设置',
+      '国际化',
+      'Interface language',
+      'UI language',
+      'switch language',
+      'change language',
+      'language settings',
+      'languages',
+      'internationalization',
+      'i18n',
+    ]) {
+      assert.deepEqual(settingsPages(filterSettingsTree(query, locale)), ['appearance'], query)
+    }
+    for (const query of ['输出语言', 'output language']) {
+      assert.deepEqual(settingsPages(filterSettingsTree(query, locale)), ['assistant'], query)
+    }
+  }
+})
+
 test('按父路径和关键词搜索全部 13 页，单页撤销保留其他更改', () => {
   assert.equal(settingsPages(settingsTree).length, 13)
   assert.deepEqual(settingsPages(filterSettingsTree('系统设置 SOCKS5')), ['proxy'])

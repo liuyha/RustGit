@@ -8,7 +8,13 @@ import type { SettingsPage } from './settingsTree'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { toast } from 'sonner'
 import { api, native } from './api'
-import { useInterfaceText } from './localeContext'
+import {
+  getText,
+  readLanguagePreference,
+  saveLanguagePreference,
+  type LanguagePreference,
+} from './locale'
+import { browserLocale, liveText, useInterfaceText } from './localeContext'
 import { explain } from './errors'
 import {
   defaults,
@@ -51,19 +57,19 @@ type ModalState =
   | { kind: 'storage'; drafts: [string, Preparation][]; exiting: boolean }
 
 export function useDesktop() {
-  const [boot, setBoot] = useState<Bootstrap>({
+  const [boot, setBoot] = useState<Bootstrap>(() => ({
     catalog: {
       workspaces: [],
       recency: [],
       unbound: [],
       pendingOperations: {},
       activeId: null,
-      settings: defaults,
+      settings: native ? defaults : { ...defaults, uiLanguage: readLanguagePreference() },
     },
     storageError: null,
     defaultDirectory: defaults.directory,
     agents: [],
-  })
+  }))
   const [session, setSession] = useState<Session | null>(null)
   const [notifications, setNotifications] = useState<
     { id: string; time: number; repo: string; message: [string, string] | string }[]
@@ -463,7 +469,40 @@ export function useDesktop() {
       show(null)
     })
   }
+  function applyPreview(next: Settings, finish: boolean) {
+    if (next.uiLanguage !== settings.uiLanguage && !saveLanguagePreference(next.uiLanguage)) {
+      const text = getText(browserLocale(next.uiLanguage))
+      toast.warning(
+        text(
+          '无法保存语言选择，仅在当前页面生效。',
+          'The browser could not save your language. It will apply only to this page.',
+        ),
+      )
+    }
+    setBoot((v) => ({ ...v, catalog: { ...v.catalog, settings: next } }))
+    if (finish) show(null)
+    return true
+  }
+  async function changeLanguage(uiLanguage: LanguagePreference, finish = false) {
+    const next = { ...settings, uiLanguage }
+    if (!native) return applyPreview(next, finish)
+    let success = false
+    await task(async () => {
+      await api.setLanguage(uiLanguage)
+      // Update both catalog readers without reopening Git or replacing pending edits.
+      const catalog = { ...boot.catalog, settings: next }
+      setBoot((v) => ({ ...v, catalog }))
+      if (active.current) {
+        active.current = { ...active.current, catalog }
+        setSession(active.current)
+      }
+      if (finish) show(null)
+      success = true
+    }, modal?.kind === 'settings')
+    return success
+  }
   async function apply(settings: Settings, reset: boolean, finish: boolean, edits?: PanelEdits) {
+    if (!native) return applyPreview(settings, finish)
     let success = false
     await task(async () => {
       const revision = await flush()
@@ -471,7 +510,6 @@ export function useDesktop() {
       const panels = id && edits && Object.keys(edits).length ? { ...edits, id, revision } : undefined
       await api.settings(settings, reset, panels)
       if (edits?.details || edits?.stackedDetails) setTarget(null)
-      if (settings.uiLanguage !== boot.catalog.settings.uiLanguage) toast.dismiss()
       setBoot((v) => ({ ...v, catalog: { ...v.catalog, settings } }))
       const s = active.current
       if (s) {
@@ -542,7 +580,7 @@ export function useDesktop() {
       await api.undo(id, token)
       install(await api.session(id, undefined, false), false)
       note(['已恢复文件和原勾选', 'Files and selection restored'])
-      toast.success(t('已恢复文件和原勾选', 'Files and selection restored'))
+      toast.success(liveText('已恢复文件和原勾选', 'Files and selection restored'))
     })
   }
   function batches() {
@@ -676,12 +714,16 @@ export function useDesktop() {
         note(['已回滚所选变更', 'Rolled back selected changes'])
         setTarget(null)
         const expire = () => void api.forgetUndo(token)
-        toast.success(t('已回滚 ', 'Restored ') + approval.data.files.length + t(' 个路径', ' paths'), {
-          duration: 15000,
-          action: { label: t('撤销', 'Undo'), onClick: () => undo(id, token) },
-          onAutoClose: expire,
-          onDismiss: expire,
-        })
+        const count = approval.data.files.length
+        toast.success(
+          liveText(`已回滚 ${count} 个路径`, `Restored ${count} ${count === 1 ? 'path' : 'paths'}`),
+          {
+            duration: 15000,
+            action: { label: liveText('撤销', 'Undo'), onClick: () => undo(id, token) },
+            onAutoClose: expire,
+            onDismiss: expire,
+          },
+        )
       } else if (kind === 'commit') {
         note(
           approval.data.amend
@@ -691,24 +733,24 @@ export function useDesktop() {
                 'Local commits created · ' + approval.data.batches.length,
               ],
         )
-        toast.success(t('已在本地提交', 'Committed locally'))
+        toast.success(liveText('已在本地提交', 'Committed locally'))
         if (afterPush) {
           const push = await api.review(id, next.saved.revision, 'push')
           show({ kind: 'review', approval: push, afterPush: false })
         }
       } else if (kind === 'fetch') {
         note(['已抓取上游分支', 'Fetched the upstream branch'])
-        toast.success(t('已抓取上游分支', 'Fetched the upstream branch'))
+        toast.success(liveText('已抓取上游分支', 'Fetched the upstream branch'))
       } else if (kind === 'pull') {
         note(['已拉取上游分支', 'Pulled the upstream branch'])
         toast.success(
           next.snapshot.base.oid === approval.data.base.oid
-            ? t('已包含全部上游提交', 'Already up to date')
-            : t('已快进到上游最新提交', 'Fast-forwarded to the upstream tip'),
+            ? liveText('已包含全部上游提交', 'Already up to date')
+            : liveText('已快进到上游最新提交', 'Fast-forwarded to the upstream tip'),
         )
       } else {
         note(['推送成功', 'Pushed successfully'])
-        toast.success(t('推送成功', 'Pushed successfully'))
+        toast.success(liveText('推送成功', 'Pushed successfully'))
       }
     })
   }
@@ -772,6 +814,7 @@ export function useDesktop() {
     replace,
     remove,
     refresh,
+    changeLanguage,
     apply,
     switchBranch,
     batches,

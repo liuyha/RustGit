@@ -31,6 +31,7 @@ import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { toast, Toaster } from 'sonner'
 import { MainMenu } from './MainMenu'
+import { LanguageMenu } from './LanguageMenu'
 import { RepositoryDialog, type RepositoryAction } from './RepositoryDialog'
 import { isValidBranchName } from './repositoryActions'
 import { SettingsDialog } from './SettingsDialog'
@@ -131,7 +132,7 @@ export function App() {
     editor.open(path)
   }
   const [notifications, setNotifications] = useState<{ zh: string; en: string; repo: string }[]>([])
-  const [error, setError] = useState('')
+  const [branchError, setBranchError] = useState<[string, string]>()
   const ahead = repo.outgoing[repo.branch] ?? 0
   const stacked = width >= 600 && width < 970
   const [stackedDetails, setStackedDetails] = useState(false)
@@ -147,7 +148,7 @@ export function App() {
   }
   function note(zh: string, en: string) {
     setNotifications((old) => [{ zh, en, repo: repo.name }, ...old].slice(0, 8))
-    toast.success(t(zh, en))
+    toast.success(<TextContext.Consumer>{(text) => text(zh, en)}</TextContext.Consumer>)
   }
   function resetView() {
     setFilter('')
@@ -209,7 +210,7 @@ export function App() {
     if (type === 'branch') {
       setValue('')
       setBase(hash || headOf(repo).hash)
-      setError('')
+      setBranchError(undefined)
     }
     setDialog(type)
   }
@@ -239,11 +240,13 @@ export function App() {
   }
   function createBranch() {
     const name = value.trim()
-    if (!isValidBranchName(name)) return setError(t('请输入有效的分支名。', 'Enter a valid branch name.'))
+    if (!isValidBranchName(name))
+      return setBranchError(['请输入有效的分支名。', 'Enter a valid branch name.'])
     if (name in repo.heads || name in repo.tags)
-      return setError(
-        t('已存在同名的本地分支或标签。', 'A local branch or tag with this name already exists.'),
-      )
+      return setBranchError([
+        '已存在同名的本地分支或标签。',
+        'A local branch or tag with this name already exists.',
+      ])
     newBranch(name, base)
     setDialog(null)
   }
@@ -316,6 +319,18 @@ export function App() {
     setTerminalPanels({})
     setCompact(false)
   }
+  function applyPreferences(options: typeof preferences) {
+    if (options.uiLanguage !== preferences.uiLanguage && !saveLanguagePreference(options.uiLanguage)) {
+      const nextText = getText(browserLocale(options.uiLanguage))
+      toast.warning(
+        nextText(
+          '已切换界面语言，但浏览器无法保存本次选择。下次打开时可能需要重新设置。',
+          'Language changed, but the browser could not save your choice. You may need to select it again next time.',
+        ),
+      )
+    }
+    setPreferences(options)
+  }
   function applySettings(next: SettingsValue, resetLayout: boolean) {
     const { compact, left, right, details, ...options } = next
     setRepos((rs) =>
@@ -327,16 +342,7 @@ export function App() {
         return { ...r, commitMode: undefined }
       }),
     )
-    if (options.uiLanguage !== preferences.uiLanguage && !saveLanguagePreference(options.uiLanguage)) {
-      const nextText = getText(browserLocale(options.uiLanguage))
-      toast.warning(
-        nextText(
-          '已切换界面语言，但浏览器无法保存本次选择。下次打开时可能需要重新设置。',
-          'Language changed, but the browser could not save your choice. You may need to select it again next time.',
-        ),
-      )
-    }
-    setPreferences(options)
+    applyPreferences(options)
     if (resetLayout) restoreLayout()
     setCompact(compact)
     if (leftFloat) setDrawer(left ? 'left' : right ? 'right' : null)
@@ -585,6 +591,10 @@ export function App() {
                   icon={Search}
                   onClick={search}
                 />
+                <LanguageMenu
+                  value={preferences.uiLanguage}
+                  onChange={(uiLanguage) => applyPreferences({ ...preferences, uiLanguage })}
+                />
                 <button
                   className="tool"
                   aria-label={t('设置', 'Settings')}
@@ -825,14 +835,14 @@ export function App() {
                     aria-label={t('分支名', 'Branch name')}
                     placeholder={t('分支名', 'Branch name')}
                     onChange={(e) => {
-                      setError('')
+                      setBranchError(undefined)
                       setValue(e.target.value)
                     }}
                     value={value}
                   />
-                  {error && (
+                  {branchError && (
                     <p role="alert" className="mt-1 text-red-600">
-                      {error}
+                      {t(...branchError)}
                     </p>
                   )}
                 </form>

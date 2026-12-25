@@ -8,7 +8,7 @@ import { BranchDialog, RepositoryDialog } from './Dialogs'
 import { SettingsDialog } from './SettingsDialog'
 import { Dialog } from '@/components/ui/dialog'
 import { InputPreview } from './InputPreview'
-import { previewInput } from './aiSettings'
+import { languageName, previewInput } from './aiSettings'
 import { previewRepo } from './preview'
 import { ReviewDialog } from './ReviewDialog'
 import { RecoveryDialogs } from './RecoveryDialogs'
@@ -192,6 +192,7 @@ export function AppDialogs({
             defaultDirectory={boot.defaultDirectory}
             agents={boot.agents}
             value={{ ...a.settings, ...panels }}
+            onLanguage={a.changeLanguage}
             error={error}
             width={width}
             onApply={async (draft, reset, finish) => {
@@ -215,7 +216,13 @@ export function AppDialogs({
         <Modal
           title={t('预览本次输入', 'Preview current input')}
           close={close}
-          description={data.client.name + ' · ' + data.client.model + ' · ' + data.profile.language}
+          description={
+            data.client.name +
+            ' · ' +
+            data.client.model +
+            ' · ' +
+            languageName(data.profile.language, t.locale)
+          }
           footer={
             <>
               <Button variant="outline" onClick={close}>

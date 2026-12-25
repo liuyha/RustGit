@@ -276,6 +276,10 @@ impl Profile {
     }
 }
 
+fn valid_ui_language(language: &str) -> bool {
+    matches!(language, "system" | "zh" | "en")
+}
+
 impl Settings {
     pub fn profile(&self, id: &str) -> &Profile {
         self.ai_profiles
@@ -291,7 +295,7 @@ impl Settings {
         let var = regex::Regex::new(r"\{\{\s*([^{}\s]+)\s*\}\}").unwrap();
         let branch = &self.initial_branch;
         let size = |s| matches!(s, 0 | 12 | 13 | 14 | 15 | 16 | 18 | 20);
-        matches!(self.ui_language.as_str(), "system" | "zh" | "en")
+        valid_ui_language(&self.ui_language)
             && matches!(self.theme.as_str(), "system" | "dark" | "light")
             && matches!(
                 self.font_family.as_str(),
@@ -373,6 +377,25 @@ pub struct PanelEdits {
 }
 
 impl Store {
+    pub fn set_ui_language(&self, language: &str) -> GitResult<()> {
+        if !valid_ui_language(language) {
+            return Err(BAD.into());
+        }
+        // A language switch must also work while unrelated preferences need repair.
+        let count = self
+            .db
+            .execute(
+                "UPDATE app_state SET preferences_json=json_set(preferences_json,'$.uiLanguage',?1)
+                 WHERE singleton=1",
+                [language],
+            )
+            .map_err(storage_error)?;
+        if count != 1 {
+            return Err(STORAGE_ERROR.into());
+        }
+        Ok(())
+    }
+
     pub fn settings(&self) -> GitResult<Settings> {
         let raw: String = self
             .db
@@ -389,7 +412,7 @@ impl Store {
                 *option = stored.clone()
             }
         }
-        if !matches!(values["uiLanguage"].as_str(), Some("system" | "zh" | "en")) {
+        if !values["uiLanguage"].as_str().is_some_and(valid_ui_language) {
             values["uiLanguage"] = json!("system");
         }
         if data.get("aiProfiles").is_none() {

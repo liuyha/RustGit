@@ -60,7 +60,12 @@ function makeSettingsTree(locale: Locale): SettingsNode[] {
           id: 'appearance',
           label: t('外观与布局', 'Appearance & Layout'),
           keywords:
-            '界面语言 简体中文 英文 英语 中英文 interface language English Chinese locale i18n light dark follow system default density compact workspace repository sidebar commit panel details restore layout 主题 亮色 浅色 深色 暗色 跟随系统 theme 界面密度 标准 紧凑模式 工作区面板 仓库侧栏 提交面板 提交详情 恢复默认布局',
+            '界面语言 语言切换 切换语言 语言设置 国际化 简体中文 英文 英语 中英文 ' +
+            'interface UI language settings switch change languages English Chinese locale i18n ' +
+            'internationalization theme light dark follow system default density compact ' +
+            'workspace repository sidebar commit panel details restore layout ' +
+            '主题 亮色 浅色 深色 暗色 跟随系统 界面密度 标准 紧凑模式 ' +
+            '工作区面板 仓库侧栏 提交面板 提交详情 恢复默认布局',
         },
         {
           id: 'font',

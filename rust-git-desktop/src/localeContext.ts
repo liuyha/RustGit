@@ -1,8 +1,13 @@
-import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from 'react'
+import { createContext, createElement, useContext, useLayoutEffect, useSyncExternalStore } from 'react'
 import { getText, resolveLocale, type LanguagePreference } from './locale.ts'
 
 export const TextContext = createContext(getText('zh'))
 export const useText = () => useContext(TextContext)
+
+// Toasts can outlive the language that was active when the operation started.
+export function liveText(zh: string, en: string) {
+  return createElement(TextContext.Consumer, { children: (t) => t(zh, en) })
+}
 
 function subscribe(onChange: () => void) {
   window.addEventListener('languagechange', onChange)
