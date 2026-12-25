@@ -109,7 +109,9 @@ export function FileViewer({ repo, path, fontSize, lineNumbers, onDiff }: Viewer
     function shortcut(e: KeyboardEvent) {
       if (
         e.defaultPrevented ||
+        e.isComposing ||
         !viewport.current?.getClientRects().length ||
+        viewport.current.closest('[inert]') ||
         document.querySelector('[role="dialog"], .source-menu')
       )
         return
@@ -131,13 +133,18 @@ export function FileViewer({ repo, path, fontSize, lineNumbers, onDiff }: Viewer
   }, [finding, query, source])
 
   useEffect(() => {
+    if (!matches.length || !CSS.highlights) return
+    CSS.highlights.set('source-matches', new Highlight(...matches))
+    return () => {
+      CSS.highlights.delete('source-matches')
+    }
+  }, [matches])
+
+  useEffect(() => {
     const active = matches[index]
     const view = viewport.current
     if (!active || !view) return
-    if (CSS.highlights) {
-      CSS.highlights.set('source-matches', new Highlight(...matches))
-      CSS.highlights.set('source-current', new Highlight(active))
-    }
+    if (CSS.highlights) CSS.highlights.set('source-current', new Highlight(active))
     const reveal = () => {
       const box = view.getBoundingClientRect()
       const hit = active.getBoundingClientRect()
@@ -155,7 +162,6 @@ export function FileViewer({ repo, path, fontSize, lineNumbers, onDiff }: Viewer
     if (code.current) observer.observe(code.current)
     return () => {
       observer.disconnect()
-      CSS.highlights?.delete('source-matches')
       CSS.highlights?.delete('source-current')
     }
   }, [index, matches, fontSize, lineNumbers])
@@ -195,6 +201,7 @@ export function FileViewer({ repo, path, fontSize, lineNumbers, onDiff }: Viewer
           <div className="flex h-[27px] min-w-0 flex-1 items-center gap-2 rounded border border-input px-2 focus-within:border-primary">
             <Search size={14} className="text-muted-foreground" />
             <input
+              ref={input}
               autoFocus
               onFocus={(e) => e.target.select()}
               className="min-w-0 flex-1 outline-none"

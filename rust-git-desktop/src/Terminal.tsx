@@ -1,5 +1,6 @@
-import { useEffect, useRef, type PointerEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Maximize2, Minimize2, Plus, SquareTerminal, Trash2, X } from 'lucide-react'
+import { PanelSplitter } from './PanelSplitter'
 import { api } from './api'
 import { explain } from './errors'
 import { useText } from './localeContext'
@@ -17,6 +18,7 @@ import {
 
 export type SaveTerminal = (change: (state?: TerminalState) => TerminalState | undefined) => void
 type Props = {
+  reserve: number
   s: Session
   update: (v: Partial<View>) => void
   session?: TerminalState
@@ -24,7 +26,7 @@ type Props = {
   onFile: (path: string) => void
   onSwitch: (name: string, create: boolean) => void
 }
-export function Terminal({ s, update, session, save, onFile, onSwitch }: Props) {
+export function Terminal({ reserve, s, update, session, save, onFile, onSwitch }: Props) {
   const t = useText()
   const field = useRef<HTMLInputElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -116,36 +118,26 @@ export function Terminal({ s, update, session, save, onFile, onSwitch }: Props) 
     }
     patch({ ...record(tab, entry), ...change })
   }
-  function resize(e: PointerEvent<HTMLDivElement>) {
-    if (!panel.current || e.button !== 0) return
-    const handle = e.currentTarget
-    handle.setPointerCapture(e.pointerId)
-    const start = e.clientY,
-      original = panel.current.clientHeight
-    const limit = Math.max(120, Math.min(1000, (panel.current.parentElement?.clientHeight ?? 800) - 130))
-    const move = (ev: globalThis.PointerEvent) =>
-      update({
-        terminalHeight: Math.min(limit, Math.max(120, Math.round(original + start - ev.clientY))),
-      })
-    handle.addEventListener('pointermove', move)
-    handle.addEventListener('lostpointercapture', () => handle.removeEventListener('pointermove', move), {
-      once: true,
-    })
-  }
+  const [limit, setLimit] = useState(1000)
+  useEffect(() => {
+    const editor = panel.current?.parentElement
+    if (!editor || max) return
+    const observer = new ResizeObserver(() => setLimit(Math.min(1000, editor.clientHeight - reserve)))
+    observer.observe(editor)
+    return () => observer.disconnect()
+  }, [max, reserve])
   return (
     <div
       ref={panel}
       className={'terminal-panel ' + (max ? 'flex-1' : '')}
       style={max ? undefined : { height }}
     >
-      {!max && (
-        <div
-          className="terminal-handle"
-          role="separator"
-          aria-orientation="horizontal"
-          aria-label={t('调节终端高度', 'Resize terminal')}
-          onPointerDown={resize}
-          onDoubleClick={() => update({ terminalHeight: 220 })}
+      {!max && limit > 120 && (
+        <PanelSplitter
+          side="bottom"
+          size={Math.min(height, limit)}
+          limit={limit}
+          resize={(terminalHeight) => update({ terminalHeight })}
         />
       )}
       <header className="terminal-header">
@@ -234,7 +226,9 @@ export function Terminal({ s, update, session, save, onFile, onSwitch }: Props) 
             </div>
           )}
           <div className="terminal-line">
-            <span className="terminal-prompt">{prompt}</span>
+            <span className="terminal-prompt" title={prompt}>
+              <bdi dir="ltr">{prompt}</bdi>
+            </span>
             <input
               ref={field}
               spellCheck={false}

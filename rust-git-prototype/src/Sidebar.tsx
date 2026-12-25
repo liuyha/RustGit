@@ -111,10 +111,12 @@ function Branches({
       {!query && (
         <button
           className="tree-row head-row pl-[25px]"
+          title={t('HEAD（当前分支）', 'HEAD (Current branch)')}
           aria-pressed={filter === 'HEAD'}
           onClick={() => onFilter(filter === 'HEAD' ? '' : 'HEAD')}
         >
-          HEAD <span className="text-muted-foreground">{t('（当前分支）', '(Current branch)')}</span>
+          HEAD{' '}
+          <span className="truncate text-muted-foreground">{t('（当前分支）', '(Current branch)')}</span>
         </button>
       )}
       {!!local.length && group('Local', t('本地', 'Local'))}
@@ -163,7 +165,11 @@ export function Sidebar({
     setRepoQuery('')
   }
   return (
-    <aside className="sidebar flex min-h-0 min-w-0 flex-col border-r">
+    <aside
+      tabIndex={-1}
+      aria-label={t('仓库侧栏', 'Repository sidebar')}
+      className="sidebar flex min-h-0 min-w-0 flex-col border-r"
+    >
       <div className="panel-title">
         <h2>{t('仓库', 'Repositories')}</h2>
         <div className="ml-auto flex">
@@ -217,26 +223,30 @@ export function Sidebar({
         ))}
         {results.length === 0 && <div className="empty">{t('未找到仓库', 'No repositories found')}</div>}
       </div>
-      <div className="panel-title border-y">
+      <div className="panel-title sidebar-tabs border-y">
         <button
           className="tab"
+          title={t('分支', 'Branches')}
           aria-pressed={!project}
           onClick={() => {
             setProject(false)
             closeSearch()
           }}
         >
-          {t('分支', 'Branches')}
+          <GitBranch size={15} aria-hidden />
+          <span>{t('分支', 'Branches')}</span>
         </button>
         <button
           className="tab"
+          title={t('项目', 'Project')}
           aria-pressed={project}
           onClick={() => {
             setProject(true)
             closeSearch()
           }}
         >
-          {t('项目', 'Project')}
+          <Folder size={15} aria-hidden />
+          <span>{t('项目', 'Project')}</span>
         </button>
         <div className="ml-auto flex">
           <Tool

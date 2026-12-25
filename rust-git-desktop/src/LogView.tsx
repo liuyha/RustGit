@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEventCallback } from './useEventCallback'
+import { useRowWindow } from './useRowWindow'
 import {
   ArrowDownWideNarrow,
   ArrowUpWideNarrow,
@@ -36,54 +38,52 @@ import {
 } from './workspace'
 
 const palette = ['#55ac47', '#4189ed', '#9661d6', '#e6a039', '#28aeaa']
-function Graph({
+const Graph = memo(function Graph({
+  indices,
   rows,
   head,
   height,
 }: {
+  indices: number[]
   rows: ReturnType<typeof graphLanes>
   head: string | null
   height: number
 }) {
-  const positions = new Map(
-    rows.map((c, i) => [c.oid, { x: 14 + Math.min(4, c.lane) * 9, y: (i + 0.5) * height }]),
-  )
+  // Keep the connectors stable while scrolling, drawing one path per lane colour.
+  const { positions, connectors } = useMemo(() => {
+    const positions = new Map(
+      rows.map((c, i) => [c.oid, { x: 14 + Math.min(4, c.lane) * 9, y: (i + 0.5) * height }]),
+    )
+    const paths = palette.map(() => '')
+    for (const c of rows) {
+      const { x, y } = positions.get(c.oid)!
+      for (const oid of c.parents) {
+        const p = positions.get(oid)
+        if (!p) continue
+        const d = Math.sign(p.y - y) * height
+        const start = c.lane ? p.y - d : y
+        const bend = start + d / 2
+        paths[c.lane % palette.length] +=
+          x === p.x
+            ? `M${x} ${y}V${p.y}`
+            : `M${x} ${y}V${start}C${x} ${bend} ${p.x} ${bend} ${p.x} ${start + d}V${p.y}`
+      }
+    }
+    const connectors = paths.map(
+      (path, i) => path && <path key={i} d={path} fill="none" strokeWidth="1.6" stroke={palette[i]} />,
+    )
+    return { positions, connectors }
+  }, [rows, height])
   return (
     <svg
       width="54"
       height={rows.length * height}
-      className="pointer-events-none absolute top-0 left-0"
+      className="pointer-events-none absolute top-0 left-0 z-1"
       aria-hidden
     >
-      {rows.map((c) => {
-        const { x, y } = positions.get(c.oid)!
-        return (
-          <g key={c.oid}>
-            {c.parents.map((oid) => {
-              const p = positions.get(oid)
-              if (!p) return null
-              const d = Math.sign(p.y - y) * height
-              const start = c.lane ? p.y - d : y
-              const bend = start + d / 2
-              const path =
-                'M' +
-                x +
-                ' ' +
-                y +
-                'V' +
-                start +
-                'C' +
-                [x, bend, p.x, bend, p.x, start + d].join(' ') +
-                'V' +
-                p.y
-              return (
-                <path key={oid} d={path} fill="none" strokeWidth="1.6" stroke={palette[c.lane % 5]} />
-              )
-            })}
-          </g>
-        )
-      })}
-      {rows.map((c) => {
+      {connectors}
+      {indices.map((index) => {
+        const c = rows[index]
         const { x, y } = positions.get(c.oid)!
         return (
           <circle
@@ -91,17 +91,17 @@ function Graph({
             cx={x}
             cy={y}
             r={c.oid === head ? 5 : 3.2}
-            fill={c.oid === head ? 'var(--color-background)' : palette[c.lane % 5]}
-            stroke={palette[c.lane % 5]}
+            fill={c.oid === head ? 'var(--color-background)' : palette[c.lane % palette.length]}
+            stroke={palette[c.lane % palette.length]}
             strokeWidth="2"
           />
         )
       })}
     </svg>
   )
-}
+})
 
-function Details({
+const Details = memo(function Details({
   id,
   commit,
   open,
@@ -113,6 +113,13 @@ function Details({
   branch: () => void
 }) {
   const t = useText()
+  const time = new Date(commit.timestamp * 1000)
+  const stamp = [time.getMonth() + 1, time.getDate()]
+    .map((part) => String(part).padStart(2, '0'))
+    .join('-')
+  const date = time.toLocaleString(t.locale === 'zh' ? 'zh-CN' : 'en-GB', {
+    hour12: false,
+  })
   const [files, setFiles] = useState<FileInfo[]>()
   const [error, setError] = useState('')
   useEffect(() => {
@@ -137,10 +144,9 @@ function Details({
           <span className="truncate font-medium" title={commit.author}>
             {commit.author}
           </span>
-          <span className="truncate text-xs text-muted-foreground">
-            {new Date(commit.timestamp * 1000).toLocaleString(t.locale === 'zh' ? 'zh-CN' : 'en-GB', {
-              hour12: false,
-            })}
+          <span className="commit-time truncate text-xs text-muted-foreground" title={date}>
+            <span className="long-stamp">{date}</span>
+            <span className="short-stamp">{stamp}</span>
           </span>
           <Menu
             trigger={
@@ -161,7 +167,6 @@ function Details({
           </Menu>
           <Tool
             icon={GitBranchPlus}
-
             label={t('从此处新建分支', 'New branch from here')}
             onClick={branch}
           />
@@ -180,11 +185,13 @@ function Details({
         </button>
       </section>
       <section className="changed min-h-0 overflow-auto border-l">
-        <div className="mb-2 flex items-center gap-2 px-2 font-medium">
+        <div className="changed-heading mb-2 flex items-center gap-2 px-2 font-medium">
           {t('变更文件', 'Changed files')}
           <span className="text-xs text-muted-foreground">{files?.length}</span>
           {commit.parents.length > 1 && (
-            <span className="text-xs text-muted-foreground">{t('与第一父提交比较', 'First parent')}</span>
+            <span title={t('与第一父提交比较', 'First parent')} className="text-xs text-muted-foreground">
+              {t('与第一父提交比较', 'First parent')}
+            </span>
           )}
         </div>
         {error ? (
@@ -211,9 +218,12 @@ function Details({
       </section>
     </div>
   )
-}
+})
 
 type Props = {
+  rowHeight: number
+  hidden: boolean
+  children: ReactNode
   toggleLog: (option: 'showHash' | 'showLabels') => void
   s: Session
   filter: string | null
@@ -222,7 +232,18 @@ type Props = {
   open: (path: string, oid: string) => void
   onBranch: (oid: string) => void
 }
-export function LogView({ s, toggleLog, filter, setFilter, update, open, onBranch }: Props) {
+export function LogView({
+  rowHeight,
+  s,
+  toggleLog,
+  filter,
+  setFilter,
+  update,
+  open,
+  onBranch,
+  children,
+  hidden,
+}: Props) {
   const t = useText()
   const { id } = s.workspace
   const { base, references } = s.snapshot
@@ -239,15 +260,18 @@ export function LogView({ s, toggleLog, filter, setFilter, update, open, onBranc
   const [ascending, setAscending] = useState(false)
   const [selected, setSelected] = useState('')
   const request = useRef(0)
-  const list = useRef<HTMLDivElement>(null)
+  const revealHead = useRef(false)
+  const focusSelection = useRef(false)
+  const showSelected = useEventCallback(() => update({ details: true, terminal: 'hidden' }))
+  const openFile = useEventCallback(open)
   const [matchCase, setMatchCase] = useState(false)
   const [regex, setRegex] = useState(false)
   const [directory, setDirectory] = useState('')
   const [facets, setFacets] = useState<Facets>()
   const [facetsError, setFacetsError] = useState('')
   const facetRequest = useRef(0)
-  const { showLabels, showHash, compact } = s.catalog.settings
-  const rowHeight = compact ? 24 : 28
+  const loadingFacets = useRef(false)
+  const { showLabels, showHash } = s.catalog.settings
   const filtered = !!(query || author || directory || days || filter)
   const dateOptions = new Map([
     [0, t('全部日期', 'All dates')],
@@ -258,16 +282,18 @@ export function LogView({ s, toggleLog, filter, setFilter, update, open, onBranc
     [90, t('近 3 个月', 'Last 3 months')],
   ])
   // Changes to draft text or a worktree file do not invalidate the commit list.
-  const historyKey = JSON.stringify([id, base, references])
+  const historyKey = useMemo(() => JSON.stringify([id, base, references]), [id, base, references])
   useEffect(() => {
     setFacets(undefined)
     setFacetsError('')
     return () => {
       facetRequest.current++
+      loadingFacets.current = false
     }
   }, [historyKey])
   function loadFacets(open: boolean) {
-    if (!open || facets) return
+    if (!open || facets || loadingFacets.current) return
+    loadingFacets.current = true
     const token = ++facetRequest.current
     setFacetsError('')
     void api
@@ -277,6 +303,9 @@ export function LogView({ s, toggleLog, filter, setFilter, update, open, onBranc
       })
       .catch((e) => {
         if (token === facetRequest.current) setFacetsError(String(e))
+      })
+      .finally(() => {
+        if (token === facetRequest.current) loadingFacets.current = false
       })
   }
   const waiting = (
@@ -300,6 +329,7 @@ export function LogView({ s, toggleLog, filter, setFilter, update, open, onBranc
         ...bounds(days),
       })
       if (token !== request.current) return
+      revealHead.current = direction === 'initial' && !filtered && !ascending
       setPage((p) =>
         direction === 'initial'
           ? next.commits
@@ -347,7 +377,24 @@ export function LogView({ s, toggleLog, filter, setFilter, update, open, onBranc
     () => (ascending ? graphLanes([...page].reverse()).reverse() : graphLanes(page)),
     [page, ascending],
   )
-  const active = rows.find((c) => c.oid === selected) ?? rows[0]
+  const activeIndex = useMemo(
+    () =>
+      Math.max(
+        0,
+        rows.findIndex((c) => c.oid === selected),
+      ),
+    [rows, selected],
+  )
+  const active = rows[activeIndex]
+  const branchFromActive = useEventCallback(() => onBranch(active.oid))
+  const { viewport: list, indices } = useRowWindow(rows.length, rowHeight, activeIndex)
+  useLayoutEffect(() => {
+    if (!focusSelection.current) return
+    focusSelection.current = false
+    const row = list.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')
+    row?.focus({ preventScroll: true })
+    row?.scrollIntoView({ block: 'nearest' })
+  }, [activeIndex, list])
   const refs = useMemo(() => {
     const map = new Map<string, string[]>()
     for (const r of references) {
@@ -376,271 +423,328 @@ export function LogView({ s, toggleLog, filter, setFilter, update, open, onBranc
     )
   }
   useEffect(() => {
-    if (rows.length && !loading && !filtered && !ascending && selected === base.oid)
+    if (!revealHead.current || loading) return
+    revealHead.current = false
+    if (selected === base.oid)
       list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' })
-  }, [loading, selected, base.oid, filtered, ascending, rows])
+  }, [loading, selected, base.oid, rows, list])
+  const dateFormat = useMemo(
+    () =>
+      new Intl.DateTimeFormat(t.locale === 'zh' ? 'zh-CN' : 'en-GB', {
+        dateStyle: 'medium',
+        timeStyle: 'medium',
+        hour12: false,
+      }),
+    [t.locale],
+  )
+  const shortDate = useMemo(
+    () =>
+      new Intl.DateTimeFormat('sv-SE', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    [],
+  )
   const toggleDetails = () => update({ details: !details || terminal !== 'hidden', terminal: 'hidden' })
   const showDetails = details && terminal === 'hidden'
+  const year = new Date().getFullYear()
+  const entries = useMemo(
+    () =>
+      indices.map((index) => {
+        const c = rows[index]
+        const labels = refs.get(c.oid) ?? []
+        const name = labels[0]
+        const current = name === 'refs/heads/' + base.branch
+        const tag = name?.startsWith('refs/tags/')
+        const date = new Date(c.timestamp * 1000)
+        const stamp = shortDate.format(date)
+        return (
+          <button
+            key={c.oid}
+            role="option"
+            className={'log-row entry' + (c.parents.length > 1 ? ' merge' : '')}
+            aria-posinset={index + 1}
+            aria-setsize={rows.length}
+            style={{ height: rowHeight, position: 'absolute', top: rowHeight * index }}
+            aria-selected={active === c}
+            title={c.title + '\n' + c.oid}
+            tabIndex={active === c ? 0 : -1}
+            onClick={() => setSelected(c.oid)}
+            onDoubleClick={showSelected}
+            onKeyDown={(e) => {
+              if (['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'].includes(e.key)) {
+                e.preventDefault()
+                const jump = Math.max(1, Math.floor((list.current?.clientHeight ?? 0) / rowHeight) - 1)
+                const destinations: Record<string, number> = {
+                  ArrowDown: index + 1,
+                  ArrowUp: index - 1,
+                  Home: 0,
+                  End: rows.length - 1,
+                  PageDown: index + jump,
+                  PageUp: index - jump,
+                }
+                const next = Math.max(0, Math.min(rows.length - 1, destinations[e.key]))
+                if (index !== next) {
+                  focusSelection.current = true
+                  setSelected(rows[next].oid)
+                }
+              } else if (e.key === 'Enter') {
+                e.preventDefault()
+                showSelected()
+              } else if ((e.ctrlKey || e.metaKey) && e.key === 'c')
+                void copy(c.oid, t('提交号', 'Commit hash'), t)
+            }}
+          >
+            <span />
+            <span className="flex min-w-0 items-center gap-2 pr-2">
+              <span className="truncate">{c.title}</span>
+              {name && showLabels && (
+                <span
+                  title={labels.join('\n')}
+                  className={'ref-mark ' + (current ? 'current' : tag ? 'tag' : 'feature')}
+                >
+                  {current ? <Check size={12} /> : tag ? <Tag size={12} /> : <GitBranch size={12} />}
+                  <span className="truncate">{shortRef(name)}</span>
+                  {labels.length > 1 ? '+' + (labels.length - 1) : ''}
+                </span>
+              )}
+            </span>
+            <span className="truncate pr-1" title={c.author}>
+              {c.author}
+            </span>
+            <span className="date truncate" title={dateFormat.format(date)}>
+              <span className="full-date">{stamp.slice(date.getFullYear() === year ? 5 : 0)}</span>
+              <span className="short-date">{stamp.slice(5, 10)}</span>
+            </span>
+            <span className="hash">{shortId(c.oid)}</span>
+          </button>
+        )
+      }),
+    [
+      indices,
+      rows,
+      active,
+      refs,
+      base.branch,
+      rowHeight,
+      showSelected,
+      showLabels,
+      dateFormat,
+      shortDate,
+      t,
+      year,
+      list,
+    ],
+  )
   return (
     <>
-      <div className="filters">
-        <label className={'log-search' + (error === 'invalid_regex' ? ' error' : '')}>
-          <Search size={15} />
-          <input
-            aria-invalid={error === 'invalid_regex'}
-            maxLength={4096}
-            id="log-search"
-            aria-label={t('文本或哈希', 'Text or hash')}
-            placeholder={t('文本或哈希', 'Text or hash')}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setQuery('')
-            }}
-          />
-          {query && <Tool label={t('清空搜索', 'Clear')} icon={X} onClick={() => setQuery('')} />}
-          <Tool
-            className="mode"
-            icon={CaseSensitive}
-            label={t('区分大小写', 'Match case')}
-            aria-pressed={matchCase}
-            onClick={() => setMatchCase(!matchCase)}
-          />
-          <Tool
-            className="mode"
-            icon={Regex}
-            label={t('正则表达式', 'Regular expression')}
-            aria-pressed={regex}
-            onClick={() => setRegex(!regex)}
-          />
-        </label>
-        <Menu
-          trigger={
-            <button className="filter" aria-pressed={!!filter}>
-              <span className="truncate">{filter ? shortRef(filter) : t('分支', 'Branch')}</span>
-              <ChevronDown size={12} />
-            </button>
-          }
-        >
-          <Option onClick={() => setFilter(null)} chosen={!filter}>
-            {t('全部引用', 'All refs')}
-          </Option>
-          {['HEAD', ...references.map((r) => r.name)].map((r) => (
-            <Option key={r} chosen={filter === r} onClick={() => setFilter(r)}>
-              {shortRef(r)}
-            </Option>
-          ))}
-        </Menu>
-        <Menu
-          onOpenChange={loadFacets}
-          trigger={
-            <button className="filter" aria-label={t('作者', 'Author')} aria-pressed={!!author}>
-              <span className="truncate">{author || t('作者', 'Author')}</span>
-              <ChevronDown size={12} />
-            </button>
-          }
-        >
-          <Option onClick={() => setAuthor('')} chosen={!author}>
-            {t('所有作者', 'All authors')}
-          </Option>
-          {!facets
-            ? waiting
-            : facets.authors.map((a) => (
-                <Option key={a} chosen={a === author} onClick={() => setAuthor(a)}>
-                  {a}
-                </Option>
-              ))}
-        </Menu>
-        <Menu
-          trigger={
-            <button className="filter" aria-pressed={!!days}>
-              <span className="truncate">{days ? dateOptions.get(days) : t('日期', 'Date')}</span>
-              <ChevronDown size={12} />
-            </button>
-          }
-        >
-          {[...dateOptions].map(([n, label]) => (
-            <Option key={n} chosen={days === n} onClick={() => setDays(n)}>
-              {label}
-            </Option>
-          ))}
-        </Menu>
-        <Menu
-          onOpenChange={loadFacets}
-          trigger={
-            <button
-              className="filter"
-              aria-label={t('路径', 'Path')}
-              aria-pressed={!!directory}
-              title={directory || undefined}
+      <div className="panel-title workspace-title border-b">
+        {children}
+        {!hidden && (
+          <div className="log-actions flex items-center gap-1">
+            <Tool label={t('定位到 HEAD', 'Go to HEAD')} icon={LocateFixed} onClick={locate} />
+            <Tool
+              label={t('切换提交顺序', 'Toggle order')}
+              icon={ascending ? ArrowUpWideNarrow : ArrowDownWideNarrow}
+              onClick={() => setAscending(!ascending)}
+            />
+            <Tool
+              label={t('提交详情', 'Commit details')}
+              icon={PanelBottom}
+              aria-pressed={showDetails}
+              onClick={toggleDetails}
+            />
+            <Menu
+              trigger={
+                <button className="tool" aria-label={t('日志选项', 'Log options')}>
+                  <Ellipsis size={16} />
+                </button>
+              }
             >
-              <span className="truncate">{directory || t('路径', 'Path')}</span>
-              <ChevronDown size={12} />
-            </button>
-          }
-        >
-          <Option chosen={!directory} onClick={() => setDirectory('')}>
-            {t('所有路径', 'All paths')}
-          </Option>
-          {!facets
-            ? waiting
-            : facets.directories.map((path) => (
-                <Option key={path} chosen={path === directory} onClick={() => setDirectory(path)}>
-                  {path}
-                </Option>
-              ))}
-        </Menu>
-        <Tool
-          icon={RotateCcw}
-          label={t('重置筛选', 'Reset filters')}
-          disabled={!filtered && !ascending && !matchCase && !regex}
-          onClick={locate}
-        />
-        <Tool label={t('定位到 HEAD', 'Go to HEAD')} icon={LocateFixed} onClick={locate} />
-        <Tool
-          label={t('切换提交顺序', 'Toggle order')}
-          icon={ascending ? ArrowUpWideNarrow : ArrowDownWideNarrow}
-          onClick={() => setAscending(!ascending)}
-        />
-        <Tool
-          label={t('提交详情', 'Commit details')}
-          icon={PanelBottom}
-          aria-pressed={showDetails}
-          onClick={toggleDetails}
-        />
-        <Menu
-          trigger={
-            <button className="tool" aria-label={t('日志选项', 'Log options')}>
-              <Ellipsis size={16} />
-            </button>
-          }
-        >
-          <Option chosen={showLabels} onClick={() => toggleLog('showLabels')}>
-            {t('显示引用标签', 'Show ref labels')}
-          </Option>
-          <Option chosen={showHash} onClick={() => toggleLog('showHash')}>
-            {t('显示哈希列', 'Show hash column')}
-          </Option>
-          <Option chosen={showDetails} onClick={toggleDetails}>
-            {t('显示提交详情', 'Show commit details')}
-          </Option>
-          <Option chosen={matchCase} onClick={() => setMatchCase(!matchCase)}>
-            {t('区分大小写', 'Match case')}
-          </Option>
-          <Option chosen={regex} onClick={() => setRegex(!regex)}>
-            {t('正则表达式', 'Regular expression')}
-          </Option>
-        </Menu>
-      </div>
-      <div className="log-row column-labels">
-        <GitCommitHorizontal className="ml-3" size={16} />
-        <span>{t('提交说明', 'Message')}</span>
-        <span>{t('作者', 'Author')}</span>
-        <span className="date">{t('日期', 'Date')}</span>
-        <span className="hash">{t('哈希', 'Hash')}</span>
+              <Option chosen={showLabels} onClick={() => toggleLog('showLabels')}>
+                {t('显示引用标签', 'Show ref labels')}
+              </Option>
+              <Option chosen={showHash} onClick={() => toggleLog('showHash')}>
+                {t('显示哈希列', 'Show hash column')}
+              </Option>
+              <Option chosen={showDetails} onClick={toggleDetails}>
+                {t('显示提交详情', 'Show commit details')}
+              </Option>
+              <Option chosen={matchCase} onClick={() => setMatchCase(!matchCase)}>
+                {t('区分大小写', 'Match case')}
+              </Option>
+              <Option chosen={regex} onClick={() => setRegex(!regex)}>
+                {t('正则表达式', 'Regular expression')}
+              </Option>
+            </Menu>
+          </div>
+        )}
       </div>
       <div
-        ref={list}
-        className="log-scroll min-h-0 flex-1 overflow-auto"
-        role="listbox"
-        aria-label={t('提交日志', 'Commit history')}
+        className="log-history min-h-0 min-w-0 flex-1 flex-col"
+        style={{ display: hidden ? 'none' : 'flex' }}
       >
-        {previous !== null && (
-          <button disabled={loading} className="load-more" onClick={() => void load(previous, 'newer')}>
-            {t('还有 ' + start + ' 条更新的记录 · 向前加载', start + ' newer commits · Load previous')}
-          </button>
-        )}
-        <div className="relative">
-          <Graph rows={rows} head={base.oid} height={rowHeight} />
-          {rows.map((c, index) => {
-            const labels = refs.get(c.oid) ?? []
-            const name = labels[0]
-            const current = name === 'refs/heads/' + base.branch
-            const tag = name?.startsWith('refs/tags/')
-            const date = new Date(c.timestamp * 1000)
-            return (
-              <button
-                key={c.oid}
-                role="option"
-                className={'log-row entry' + (c.parents.length > 1 ? ' merge' : '')}
-                style={{ height: rowHeight }}
-                aria-selected={active === c}
-                title={c.title + '\n' + c.oid}
-                tabIndex={active === c ? 0 : -1}
-                onClick={() => setSelected(c.oid)}
-                onDoubleClick={() => update({ details: true, terminal: 'hidden' })}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                    e.preventDefault()
-                    const n = e.key === 'ArrowDown' ? index + 1 : index - 1
-                    if (rows[n]) {
-                      setSelected(rows[n].oid)
-                      list.current?.querySelectorAll<HTMLButtonElement>('[role=option]')[n]?.focus()
-                    }
-                  } else if (e.key === 'Enter') {
-                    e.preventDefault()
-                    update({ details: true, terminal: 'hidden' })
-                  } else if ((e.ctrlKey || e.metaKey) && e.key === 'c')
-                    void copy(c.oid, t('提交号', 'Commit hash'), t)
-                }}
-              >
-                <span />
-                <span className="flex min-w-0 items-center gap-2 pr-2">
-                  <span className="truncate">{c.title}</span>
-                  {name && showLabels && (
-                    <span
-                      title={labels.join('\n')}
-                      className={'ref-mark ' + (current ? 'current' : tag ? 'tag' : 'feature')}
-                    >
-                      {current ? <Check size={12} /> : tag ? <Tag size={12} /> : <GitBranch size={12} />}
-                      <span className="truncate">{shortRef(name)}</span>
-                      {labels.length > 1 ? '+' + (labels.length - 1) : ''}
-                    </span>
-                  )}
-                </span>
-                <span className="truncate pr-1" title={c.author}>
-                  {c.author}
-                </span>
-                <span
-                  className="date truncate"
-                  title={date.toLocaleString(t.locale === 'zh' ? 'zh-CN' : 'en-GB')}
-                >
-                  {date
-                    .toLocaleString('sv-SE')
-                    .slice(0, 16)
-                    .slice(date.getFullYear() === new Date().getFullYear() ? 5 : 0)}
-                </span>
-                <span className="hash">{shortId(c.oid)}</span>
+        <div className="filters">
+          <label className={'log-search' + (error === 'invalid_regex' ? ' error' : '')}>
+            <Search size={15} />
+            <input
+              aria-invalid={error === 'invalid_regex'}
+              maxLength={4096}
+              id="log-search"
+              aria-label={t('文本或哈希', 'Text or hash')}
+              placeholder={t('文本或哈希', 'Text or hash')}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && !e.nativeEvent.isComposing) setQuery('')
+              }}
+            />
+            {query && <Tool label={t('清空搜索', 'Clear')} icon={X} onClick={() => setQuery('')} />}
+            <Tool
+              className="mode"
+              icon={CaseSensitive}
+              label={t('区分大小写', 'Match case')}
+              aria-pressed={matchCase}
+              onClick={() => setMatchCase(!matchCase)}
+            />
+            <Tool
+              className="mode"
+              icon={Regex}
+              label={t('正则表达式', 'Regular expression')}
+              aria-pressed={regex}
+              onClick={() => setRegex(!regex)}
+            />
+          </label>
+          <Menu
+            trigger={
+              <button className="filter" aria-pressed={!!filter}>
+                <span className="truncate">{filter ? shortRef(filter) : t('分支', 'Branch')}</span>
+                <ChevronDown size={12} />
               </button>
-            )
-          })}
+            }
+          >
+            <Option onClick={() => setFilter(null)} chosen={!filter}>
+              {t('全部引用', 'All refs')}
+            </Option>
+            {['HEAD', ...references.map((r) => r.name)].map((r) => (
+              <Option key={r} chosen={filter === r} onClick={() => setFilter(r)}>
+                {shortRef(r)}
+              </Option>
+            ))}
+          </Menu>
+          <Menu
+            onOpenChange={loadFacets}
+            trigger={
+              <button className="filter" aria-label={t('作者', 'Author')} aria-pressed={!!author}>
+                <span className="truncate">{author || t('作者', 'Author')}</span>
+                <ChevronDown size={12} />
+              </button>
+            }
+          >
+            <Option onClick={() => setAuthor('')} chosen={!author}>
+              {t('所有作者', 'All authors')}
+            </Option>
+            {!facets
+              ? waiting
+              : facets.authors.map((a) => (
+                  <Option key={a} chosen={a === author} onClick={() => setAuthor(a)}>
+                    {a}
+                  </Option>
+                ))}
+          </Menu>
+          <Menu
+            trigger={
+              <button className="filter" aria-pressed={!!days}>
+                <span className="truncate">{days ? dateOptions.get(days) : t('日期', 'Date')}</span>
+                <ChevronDown size={12} />
+              </button>
+            }
+          >
+            {[...dateOptions].map(([n, label]) => (
+              <Option key={n} chosen={days === n} onClick={() => setDays(n)}>
+                {label}
+              </Option>
+            ))}
+          </Menu>
+          <Menu
+            onOpenChange={loadFacets}
+            trigger={
+              <button
+                className="filter"
+                aria-label={t('路径', 'Path')}
+                aria-pressed={!!directory}
+                title={directory || undefined}
+              >
+                <span className="truncate">{directory || t('路径', 'Path')}</span>
+                <ChevronDown size={12} />
+              </button>
+            }
+          >
+            <Option chosen={!directory} onClick={() => setDirectory('')}>
+              {t('所有路径', 'All paths')}
+            </Option>
+            {!facets
+              ? waiting
+              : facets.directories.map((path) => (
+                  <Option key={path} chosen={path === directory} onClick={() => setDirectory(path)}>
+                    {path}
+                  </Option>
+                ))}
+          </Menu>
+          <Tool
+            icon={RotateCcw}
+            label={t('重置筛选', 'Reset filters')}
+            disabled={!filtered && !ascending && !matchCase && !regex}
+            onClick={locate}
+          />
         </div>
-        {loading ? (
-          <p className="empty">{t('正在读取日志…', 'Reading history…')}</p>
-        ) : error ? (
-          <p className="empty">{explain(t, error)}</p>
-        ) : !rows.length ? (
-          <p className="empty">
-            {filtered
-              ? t('未找到符合筛选条件的提交', 'No matching commits')
-              : t('暂无提交', 'No commits yet')}
-          </p>
-        ) : null}
-        {more && !loading && !error && (
-          <button className="load-more" onClick={() => void load(start + page.length, 'older')}>
-            {t('已载入 ' + page.length + ' 条 · 加载更多', 'Loaded ' + page.length + ' · Load more')}
-          </button>
+        <div className="log-row column-labels">
+          <GitCommitHorizontal className="ml-3" size={16} />
+          <span>{t('提交说明', 'Message')}</span>
+          <span>{t('作者', 'Author')}</span>
+          <span className="date">{t('日期', 'Date')}</span>
+          <span className="hash">{t('哈希', 'Hash')}</span>
+        </div>
+        <div
+          ref={list}
+          aria-busy={loading}
+          className="log-scroll min-h-0 flex-1 overflow-auto"
+          role="listbox"
+          aria-label={t('提交日志', 'Commit history')}
+        >
+          {previous !== null && (
+            <button disabled={loading} className="load-more" onClick={() => void load(previous, 'newer')}>
+              {t('还有 ' + start + ' 条更新的记录 · 向前加载', start + ' newer commits · Load previous')}
+            </button>
+          )}
+          <div className="relative" style={{ height: rows.length * rowHeight }}>
+            <Graph indices={indices} rows={rows} head={base.oid} height={rowHeight} />
+            {entries}
+          </div>
+          {loading ? (
+            <p className="empty">{t('正在读取日志…', 'Reading history…')}</p>
+          ) : error ? (
+            <p className="empty">{explain(t, error)}</p>
+          ) : !rows.length ? (
+            <p className="empty">
+              {filtered
+                ? t('未找到符合筛选条件的提交', 'No matching commits')
+                : t('暂无提交', 'No commits yet')}
+            </p>
+          ) : null}
+          {more && !loading && !error && (
+            <button className="load-more" onClick={() => void load(start + page.length, 'older')}>
+              {t('已载入 ' + page.length + ' 条 · 加载更多', 'Loaded ' + page.length + ' · Load more')}
+            </button>
+          )}
+        </div>
+        {showDetails && active && (
+          <Details key={active.oid} id={id} commit={active} open={openFile} branch={branchFromActive} />
         )}
       </div>
-      {showDetails && active && (
-        <Details
-          key={active.oid}
-          id={id}
-          commit={active}
-          open={open}
-          branch={() => onBranch(active.oid)}
-        />
-      )}
     </>
   )
 }

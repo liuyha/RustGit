@@ -1,6 +1,15 @@
 import { getText, readLanguagePreference, saveLanguagePreference } from './locale'
 import { browserLocale, TextContext, useInterfaceText } from './localeContext'
-import { useEffect, useState, type PointerEvent } from 'react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react'
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -34,7 +43,6 @@ import { MainMenu } from './MainMenu'
 import { LanguageMenu } from './LanguageMenu'
 import { RepositoryDialog, type RepositoryAction } from './RepositoryDialog'
 import { isValidBranchName } from './repositoryActions'
-import { SettingsDialog } from './SettingsDialog'
 import { defaultPreferences, type SettingsValue, type Theme } from './settings'
 import { useAppearance } from './useAppearance'
 import { detectPlatform } from './platform'
@@ -46,7 +54,6 @@ import { executePlan } from './commitPlan'
 import { resolveProfile } from './aiSettings'
 import { LogView } from './LogView'
 import { FileTabs, useEditor } from './FileTabs'
-import { FileViewer } from './FileViewer'
 import { Terminal } from './Terminal'
 import {
   terminalModeFor,
@@ -65,6 +72,11 @@ import {
   type Change,
   type Repo,
 } from './model'
+
+const FileViewer = lazy(() => import('./FileViewer').then(({ FileViewer }) => ({ default: FileViewer })))
+const SettingsDialog = lazy(() =>
+  import('./SettingsDialog').then(({ SettingsDialog }) => ({ default: SettingsDialog })),
+)
 
 type Modal =
   | 'branch'
@@ -95,6 +107,8 @@ export function App() {
   const [previewTheme, setPreviewTheme] = useState<Theme>()
   useAppearance({ ...preferences, theme: previewTheme ?? preferences.theme })
   const codeSize = preferences.codeSize || preferences.fontSize
+  const minRowHeight = Math.ceil(preferences.fontSize * preferences.lineHeight) + 3
+  const reserve = 96 + 2 * Math.max(30, minRowHeight)
   const [active, setActive] = useState(repos[0].path)
   const repo = repos.find((r) => r.path === active)!
   const [filter, setFilter] = useState('')
@@ -361,15 +375,22 @@ export function App() {
   }, [repo.name])
   useEffect(() => {
     const resize = () => {
-      setWidth(viewportWidth())
-      setDrawer(null)
+      const width = viewportWidth()
+      setWidth(width)
+      if (width >= 600) setDrawer(null)
     }
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [])
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (dialog || e.defaultPrevented || document.querySelector('[role="dialog"]')) return
+      if (dialog || e.isComposing || document.querySelector('[role="dialog"]')) return
+      const inDrawer =
+        drawer &&
+        e.key === 'Escape' &&
+        e.target instanceof Element &&
+        e.target.closest('.sidebar, .commit-panel')
+      if (e.defaultPrevented && !inDrawer) return
       if ((e.altKey && e.key === 'F12') || ((e.ctrlKey || e.metaKey) && e.code === 'Backquote')) {
         e.preventDefault()
         toggleTerminal()
@@ -395,13 +416,31 @@ export function App() {
     return () => window.removeEventListener('keydown', key)
   })
 
+  const previousDrawer = useRef<typeof drawer>(null)
+  useLayoutEffect(() => {
+    const previous = previousDrawer.current
+    previousDrawer.current = drawer
+    if (drawer) {
+      document
+        .querySelector<HTMLElement>(drawer === 'left' ? '.sidebar' : '.commit-panel')
+        ?.focus({ preventScroll: true })
+    } else if (previous && width < 600) {
+      document
+        .querySelector<HTMLElement>('[data-panel="' + previous + '"]')
+        ?.focus({ preventScroll: true })
+    }
+  }, [drawer])
+
   function resizePanel(e: PointerEvent, side: 'left' | 'right') {
+    if (e.button !== 0) return
     e.preventDefault()
     const divider = e.currentTarget
+    const start = e.clientX
+    const initial = actualSize(side)
     divider.setPointerCapture(e.pointerId)
     const move = (ev: Event) => {
       const x = (ev as globalThis.PointerEvent).clientX
-      setSizes((s) => ({ ...s, [side]: side === 'left' ? x : width - x }))
+      resize(side, initial + (side === 'left' ? x - start : start - x))
     }
     divider.addEventListener('pointermove', move)
     divider.addEventListener(
@@ -410,24 +449,67 @@ export function App() {
       { once: true },
     )
   }
-  const splitter = (side: 'left' | 'right') => (
+  type Side = 'left' | 'right'
+  const minimum = (side: Side) => (side === 'left' ? 205 : 255)
+  const maximum = (side: Side) => Math.round(width * (side === 'left' ? 0.26 : 0.32))
+  const clamp = (side: Side, n: number) => Math.max(minimum(side), Math.min(maximum(side), Math.round(n)))
+  function actualSize(side: Side) {
+    const fallback =
+      side === 'left'
+        ? Math.max(208, Math.min(width * 0.185, 305))
+        : Math.max(262, Math.min(width * 0.227, 384))
+    return clamp(side, sizes[side] ?? fallback)
+  }
+  function resize(side: Side, value?: number) {
+    setSizes((s) => ({ ...s, [side]: value === undefined ? undefined : clamp(side, value) }))
+  }
+  const splitter = (side: Side) => (
     <div
       role="separator"
+      tabIndex={0}
       aria-orientation="vertical"
+      aria-label={
+        side === 'left'
+          ? t('调整仓库侧栏宽度', 'Resize repository sidebar')
+          : t('调整提交面板宽度', 'Resize commit panel')
+      }
+      aria-valuenow={actualSize(side)}
+      aria-valuemin={minimum(side)}
+      aria-valuemax={maximum(side)}
       className="splitter"
-      title={t('拖动调整宽度，双击恢复默认宽度', 'Drag to resize · Double-click to reset')}
-      onDoubleClick={() => setSizes((s) => ({ ...s, [side]: undefined }))}
+      title={t(
+        '拖动或按左右键调整宽度，双击或按回车复位',
+        'Drag or use Left/Right to resize. Double-click or press Enter to reset.',
+      )}
+      onDoubleClick={() => resize(side)}
       onPointerDown={(e) => resizePanel(e, side)}
+      onKeyDown={(e) => {
+        const step = (side === 'left' ? 1 : -1) * (e.shiftKey ? 48 : 16)
+        switch (e.key) {
+          case 'ArrowLeft':
+            resize(side, actualSize(side) - step)
+            break
+          case 'ArrowRight':
+            resize(side, actualSize(side) + step)
+            break
+          case 'Home':
+            resize(side, minimum(side))
+            break
+          case 'End':
+            resize(side, maximum(side))
+            break
+          case 'Enter':
+            resize(side)
+            break
+          default:
+            return
+        }
+        e.preventDefault()
+      }}
     />
   )
-  const leftSize = stacked
-    ? 'clamp(170px,27vw,220px)'
-    : sizes.left
-      ? 'clamp(205px, ' + sizes.left + 'px, 26vw)'
-      : 'clamp(208px, 18.5vw, 305px)'
-  const rightSize = sizes.right
-    ? 'clamp(255px, ' + sizes.right + 'px, 32vw)'
-    : 'clamp(262px, 22.7vw, 384px)'
+  const leftSize = stacked ? 'clamp(170px,27vw,220px)' : actualSize('left') + 'px'
+  const rightSize = actualSize('right') + 'px'
   const push = dialog === 'push' || dialog === 'commit-push' || dialog === 'batch-push'
   const controls = <WindowControls platform={platform} onHide={setDialog} />
 
@@ -607,12 +689,14 @@ export function App() {
                 <Tool
                   label={t('显示或隐藏仓库侧栏', 'Toggle repository sidebar')}
                   onClick={toggleLeft}
+                  data-panel="left"
                   icon={PanelLeft}
                   aria-pressed={showLeft}
                 />
                 <Tool
                   label={t('显示或隐藏提交面板 (Ctrl+K)', 'Toggle commit panel (Ctrl+K)')}
                   onClick={toggleRight}
+                  data-panel="right"
                   icon={PanelRight}
                   aria-pressed={showRight}
                 />
@@ -624,7 +708,10 @@ export function App() {
         <div
           className={'workspace ' + (stacked ? 'stacked' : '')}
           style={{
-            gridTemplateRows: stacked && showRight ? 'minmax(0,1fr) clamp(218px,38dvh,315px)' : undefined,
+            gridTemplateRows:
+              stacked && showRight
+                ? 'minmax(0,1fr) clamp(162px,min(38dvh,100% - 254px),315px)'
+                : undefined,
             gridTemplateColumns:
               (showLeft && !leftFloat ? leftSize : '0px') +
               ' 0 minmax(0,1fr) 0 ' +
@@ -657,6 +744,8 @@ export function App() {
           )}
           {showLeft && !leftFloat && !stacked && splitter('left')}
           <main
+            inert={!!drawer}
+            style={{ '--history-min': reserve + 'px' } as CSSProperties}
             className={'log flex min-h-0 min-w-0 flex-col ' + (maximized ? 'terminal-maximized' : '')}
           >
             <LogView
@@ -667,7 +756,7 @@ export function App() {
               filter={filter}
               onFilter={setFilter}
               compact={compact}
-              minRowHeight={Math.ceil(preferences.fontSize * preferences.lineHeight) + 3}
+              minRowHeight={minRowHeight}
               showHash={preferences.showHash}
               setShowHash={(showHash) => setPreferences({ ...preferences, showHash })}
               showLabels={preferences.showLabels}
@@ -679,17 +768,26 @@ export function App() {
               onDiff={openDiff}
             />
             {editor.active && (
-              <FileViewer
-                key={repo.path + '|' + editor.active}
-                repo={repo}
-                path={editor.active}
-                lineNumbers={preferences.lineNumbers}
-                fontSize={codeSize}
-                onDiff={openDiff}
-              />
+              <Suspense
+                fallback={
+                  <p className="empty m-auto" role="status">
+                    {t('正在读取…', 'Loading…')}
+                  </p>
+                }
+              >
+                <FileViewer
+                  key={repo.path + '|' + editor.active}
+                  repo={repo}
+                  path={editor.active}
+                  lineNumbers={preferences.lineNumbers}
+                  fontSize={codeSize}
+                  onDiff={openDiff}
+                />
+              </Suspense>
             )}
             <Terminal
               key={'shell-' + sessionKey}
+              reserve={reserve}
               visible={terminalVisible}
               fontSize={preferences.terminalSize || preferences.fontSize}
               repo={repo}
@@ -765,17 +863,32 @@ export function App() {
         </footer>
         <Dialog open={dialog !== null} onOpenChange={(v) => !v && setDialog(null)}>
           {(dialog === 'settings' || dialog === 'ai-settings') && (
-            <SettingsDialog
-              repo={repo}
-              initialPage={dialog === 'ai-settings' ? 'assistant' : 'appearance'}
-              width={width}
-              value={{ ...preferences, compact, left: showLeft, right: showRight, details: showDetails }}
-              onApply={applySettings}
-              onPreviewTheme={setPreviewTheme}
-              onClose={() => setDialog(null)}
-              onResetData={resetData}
-              syncing={!!syncing}
-            />
+            <Suspense
+              fallback={
+                <DialogContent aria-describedby={undefined}>
+                  <DialogTitle>{t('设置', 'Settings')}</DialogTitle>
+                  <p role="status">{t('正在加载设置…', 'Loading settings…')}</p>
+                </DialogContent>
+              }
+            >
+              <SettingsDialog
+                repo={repo}
+                initialPage={dialog === 'ai-settings' ? 'assistant' : 'appearance'}
+                width={width}
+                value={{
+                  ...preferences,
+                  compact,
+                  left: showLeft,
+                  right: showRight,
+                  details: showDetails,
+                }}
+                onApply={applySettings}
+                onPreviewTheme={setPreviewTheme}
+                onClose={() => setDialog(null)}
+                onResetData={resetData}
+                syncing={!!syncing}
+              />
+            </Suspense>
           )}
           {(dialog === 'new-repo' || dialog === 'clone' || dialog === 'open-repo') && (
             <RepositoryDialog

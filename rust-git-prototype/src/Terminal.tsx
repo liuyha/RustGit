@@ -14,6 +14,7 @@ import { useText } from './localeContext'
 import './workspace.css'
 
 type TerminalProps = {
+  reserve: number
   visible: boolean
   fontSize: number
   repo: Repo
@@ -57,6 +58,7 @@ function Output({ value, error }: { value: string; error?: boolean }) {
 
 export function Terminal({
   repo,
+  reserve,
   visible,
   fontSize,
   onHide,
@@ -105,6 +107,19 @@ export function Terminal({
     if (input.current) observer.observe(input.current)
     return () => observer.disconnect()
   }, [visible])
+  const panelRef = useRef<HTMLElement>(null)
+  const [bounds, setBounds] = useState({ current: 0, max: 0 })
+  useLayoutEffect(() => {
+    const panel = panelRef.current
+    const editor = panel?.parentElement
+    if (!panel || !editor || maximized) return
+    const observer = new ResizeObserver(() => {
+      setBounds({ current: panel.offsetHeight, max: editor.clientHeight - reserve })
+    })
+    observer.observe(panel)
+    observer.observe(editor)
+    return () => observer.disconnect()
+  }, [visible, maximized, reserve])
   if (!visible) return null
 
   function addSession() {
@@ -200,10 +215,10 @@ export function Terminal({
     const handle = e.currentTarget
     const panel = handle.parentElement!
     const bottom = panel.getBoundingClientRect().bottom
-    const max = panel.parentElement!.clientHeight - 125
+    const max = bounds.max
     handle.setPointerCapture(e.pointerId)
     function move(event: globalThis.PointerEvent) {
-      setHeight(Math.max(114, Math.min(max, bottom - event.clientY)))
+      setHeight(Math.max(104, Math.min(max, bottom - event.clientY)))
     }
     handle.addEventListener('pointermove', move)
     handle.addEventListener('lostpointercapture', () => handle.removeEventListener('pointermove', move), {
@@ -213,16 +228,48 @@ export function Terminal({
 
   return (
     <section
+      ref={panelRef}
       className="terminal-panel"
       aria-label={t('终端面板', 'Terminal panel')}
       style={{ height: maximized ? '100%' : height }}
     >
-      {!maximized && (
+      {!maximized && bounds.max > 104 && (
         <div
           role="separator"
+          tabIndex={0}
+          aria-label={t('调节终端高度', 'Resize terminal')}
+          aria-valuemin={104}
+          aria-valuemax={bounds.max}
+          aria-valuenow={bounds.current}
           aria-orientation="horizontal"
           className="terminal-handle"
-          title={t('拖动调整大小，双击重置', 'Drag to resize · Double-click to reset')}
+          title={t(
+            '拖动或按上下键调整高度，双击或按回车复位',
+            'Drag or use Up/Down to resize. Double-click or press Enter to reset.',
+          )}
+          onKeyDown={(e) => {
+            const step = e.shiftKey ? 48 : 16
+            switch (e.key) {
+              case 'ArrowUp':
+                setHeight(Math.min(bounds.max, bounds.current + step))
+                break
+              case 'ArrowDown':
+                setHeight(Math.max(104, bounds.current - step))
+                break
+              case 'Home':
+                setHeight(104)
+                break
+              case 'End':
+                setHeight(bounds.max)
+                break
+              case 'Enter':
+                setHeight(undefined)
+                break
+              default:
+                return
+            }
+            e.preventDefault()
+          }}
           onPointerDown={resize}
           onDoubleClick={() => setHeight(undefined)}
         />
@@ -326,7 +373,9 @@ export function Terminal({
           </div>
         )}
         <div className="terminal-line">
-          <span className="terminal-prompt">{prompt}</span>
+          <span className="terminal-prompt" title={prompt}>
+            <bdi dir="ltr">{prompt}</bdi>
+          </span>
           <input
             ref={input}
             aria-label={t('终端命令', 'Terminal command')}
@@ -334,7 +383,7 @@ export function Terminal({
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
-            placeholder={session.lines.length ? '' : t('输入 help 查看命令', 'Type help for commands')}
+            placeholder={session.lines.length ? '' : t('输入 help 查看命令', 'Type help')}
             value={session.input}
             onChange={(e) => edit(e.target.value)}
             onKeyDown={key}

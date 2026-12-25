@@ -6,7 +6,7 @@ import { once } from 'node:events'
 import { existsSync, mkdtempSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { resolve, join } from 'node:path'
+import { resolve, join, delimiter, dirname } from 'node:path'
 import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
@@ -24,17 +24,55 @@ const gitEnv = {
   GIT_CONFIG_GLOBAL: 'NUL',
   GIT_TERMINAL_PROMPT: '0',
 }
+// Match the desktop app on Git for Windows. The cmd launcher can return 1
+// when the actual process never started, indistinguishable from a Git result.
+function fixtureGit() {
+  if (process.platform !== 'win32') return 'git'
+  const bin = process.env.PATH.split(delimiter).find((dir) => dir && existsSync(join(dir, 'git.exe')))
+  if (!bin || !existsSync(join(dirname(bin), 'usr/bin/sh.exe'))) return 'git'
+  const root = dirname(bin)
+  for (const arch of ['ucrt64', 'mingw64', 'mingw32', 'clangarm64']) {
+    const native = join(root, arch, 'bin', 'git.exe')
+    if (!existsSync(native) || !existsSync(join(root, arch, 'libexec/git-core'))) continue
+    const pathKey = Object.keys(gitEnv).find((key) => key.toLowerCase() === 'path')
+    gitEnv[pathKey] = [dirname(native), join(root, 'usr/bin'), gitEnv[pathKey]].join(delimiter)
+    return native
+  }
+  return 'git'
+}
+const executable = fixtureGit()
 function git(...args) {
   return gitInput(undefined, ...args)
 }
 function gitInput(input, ...args) {
-  return execFileSync('git', ['-C', repo, '-c', 'core.hooksPath=/dev/null', ...args], {
+  const options = {
     windowsHide: true,
     encoding: 'utf8',
     env: gitEnv,
     input,
     stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
-  }).trimEnd()
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return execFileSync(
+        executable,
+        ['-C', repo, '-c', 'core.hooksPath=/dev/null', ...args],
+        options,
+      ).trimEnd()
+    } catch (e) {
+      // Retry only a failed CreateProcess. A child with a PID may already have
+      // written to the fixture, even if it eventually exited with an error.
+      if (
+        process.platform !== 'win32' ||
+        attempt >= 2 ||
+        e.pid !== 0 ||
+        e.status !== null ||
+        !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)
+      )
+        throw e
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40 << attempt)
+    }
+  }
 }
 function save(file, text) {
   writeFileSync(join(repo, file), text)

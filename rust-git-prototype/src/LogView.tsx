@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef, useEffect, type ReactNode } from 'react'
+import { memo, useMemo, useState, useRef, useEffect, type ReactNode } from 'react'
 import {
   ArrowDownWideNarrow,
   CaseSensitive,
@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FileIcon } from './FileIcon'
-import { Graph } from './Graph'
+import { Graph as CommitGraph } from './Graph'
 import { Menu, Option, Tool, copy } from './ui'
 import { useText } from './localeContext'
 import {
@@ -97,6 +97,8 @@ function Filter({
     </Menu>
   )
 }
+
+const Graph = memo(CommitGraph)
 
 function RefLabel({ repo, hash }: { repo: Repo; hash: string }) {
   const local = Object.keys(repo.heads).filter((n) => repo.heads[n] === hash)
@@ -243,8 +245,11 @@ export function LogView({
   }
   const active = !!(filter || query || user || path || date)
   const { history } = repo
-  const users = [...new Set(history.map((c) => c.author))]
-  const paths = [...new Set(history.flatMap((c) => c.files.map((f) => directory(f.path) || '/')))].sort()
+  const users = useMemo(() => [...new Set(history.map((c) => c.author))], [history])
+  const paths = useMemo(
+    () => [...new Set(history.flatMap((c) => c.files.map((f) => directory(f.path) || '/')))].sort(),
+    [history],
+  )
   const target = filter === 'HEAD' ? head : refsOf(repo)[filter]
   const { commits, error } = useMemo(() => {
     let test: (text: string) => boolean
@@ -292,7 +297,7 @@ export function LogView({
     if (!commits[i]) return
     setSelected(commits[i].hash)
     const row = viewport.current?.querySelectorAll<HTMLButtonElement>('.entry')[i]
-    row?.focus()
+    row?.focus({ preventScroll: true })
     row?.scrollIntoView({ block: 'nearest' })
   }
 
@@ -329,6 +334,12 @@ export function LogView({
               <Option chosen={showDetails} onClick={() => setDetails(!showDetails)}>
                 {t('显示提交详情', 'Show Commit Details')}
               </Option>
+              <Option chosen={exact} onClick={() => set({ exact: !exact })}>
+                {t('区分大小写', 'Match case')}
+              </Option>
+              <Option chosen={regex} onClick={() => set({ regex: !regex })}>
+                {t('正则表达式', 'Regex')}
+              </Option>
               <DropdownMenuSeparator />
               <Option icon={ListFilter} onClick={reset}>
                 {resetFilters}
@@ -349,7 +360,7 @@ export function LogView({
               spellCheck={false}
               onChange={(e) => set({ query: e.target.value })}
               onKeyDown={(e) => {
-                if (e.key === 'Escape') set({ query: '' })
+                if (e.key === 'Escape' && !e.nativeEvent.isComposing) set({ query: '' })
               }}
             />
             {query && (
@@ -451,9 +462,21 @@ export function LogView({
                     onClick={() => setSelected(commit.hash)}
                     onDoubleClick={() => setDetails(true)}
                     onKeyDown={(e) => {
-                      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) {
                         e.preventDefault()
-                        navigate(i + (e.key === 'ArrowDown' ? 1 : -1))
+                        const page = Math.max(
+                          1,
+                          Math.floor((viewport.current?.clientHeight ?? 0) / rowHeight) - 1,
+                        )
+                        const steps: Record<string, number> = {
+                          ArrowDown: i + 1,
+                          ArrowUp: i - 1,
+                          PageUp: i - page,
+                          PageDown: i + page,
+                          Home: 0,
+                          End: commits.length - 1,
+                        }
+                        navigate(Math.max(0, Math.min(commits.length - 1, steps[e.key])))
                       }
                       if (e.key === 'Enter') setDetails(true)
                       if (e.ctrlKey && e.key === 'c') {

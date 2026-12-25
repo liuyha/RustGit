@@ -71,9 +71,9 @@
   flex-direction: column;
   flex-shrink: 0;
   border-top: 1px solid var(--line);
-  min-height: 104px;
+  min-height: min(104px, max(76px, 100cqh - var(--history-min)));
   height: clamp(160px, 26vh, 340px);
-  max-height: calc(100% - 130px);
+  max-height: max(76px, 100cqh - var(--history-min));
   background: #fff;
 }
 .terminal-maximized .terminal-panel {
@@ -90,6 +90,7 @@
   touch-action: none;
   z-index: 3;
 }
+.terminal-handle:focus-visible,
 .terminal-handle:hover,
 .terminal-handle:active {
   border-block: 2px solid transparent;
@@ -141,8 +142,16 @@
 }
 .terminal-line {
   display: flex;
-  flex-wrap: wrap;
   column-gap: 1ch;
+}
+/* Keep the current directory and prompt visible beside the input. */
+.terminal-line .terminal-prompt {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+  direction: rtl;
 }
 .terminal-prompt {
   color: #245eac;
@@ -150,7 +159,7 @@
 }
 .terminal-line input {
   outline: none;
-  flex: 1 0 16ch;
+  flex: 1;
   min-width: 0;
   background: none;
   border: none;
@@ -201,9 +210,6 @@
   }
   .terminal-body {
     padding: 8px;
-  }
-  .terminal-line input {
-    flex-basis: 12ch;
   }
 }
 @container (max-width:410px) {

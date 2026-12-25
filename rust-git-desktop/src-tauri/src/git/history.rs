@@ -112,13 +112,14 @@ impl Repository {
     }
 
     fn scope(&self, cmd: &mut Command, reference: Option<&str>) -> GitResult<bool> {
-        let has_head = !output(
-            self.git()
-                .args(["rev-parse", "--verify", "--quiet", "HEAD"]),
-            128,
-            true,
-        )?
-        .is_empty();
+        let has_head = matches!(reference, None | Some("HEAD"))
+            && !output(
+                self.git()
+                    .args(["rev-parse", "--verify", "--quiet", "HEAD"]),
+                128,
+                true,
+            )?
+            .is_empty();
         match reference {
             Some("HEAD") if !has_head => return Ok(false),
             Some("HEAD") => {
@@ -181,25 +182,19 @@ impl Repository {
         if !valid_oid(oid) {
             return Err("invalid_ref".into());
         }
-        let parents = self.run(&[
-            "show",
-            "-s",
-            "--no-show-signature",
-            "--format=%P",
-            oid,
-            "--",
-        ])?;
+        // Let Git resolve the first parent in this invocation, including for
+        // merges. --root keeps the initial commit comparable to an empty tree.
         let mut cmd = self.git();
-        cmd.args(["diff-tree", "--root", "-r", "--no-commit-id"])
-            .args(DIFF)
-            .args(mode);
-        if let Some(parent) = parents.split_whitespace().next() {
-            if !valid_oid(parent) {
-                return Err("invalid_ref".into());
-            }
-            cmd.arg(parent);
-        }
-        cmd.args([oid, "--"]);
+        cmd.args([
+            "diff-tree",
+            "--root",
+            "--diff-merges=first-parent",
+            "-r",
+            "--no-commit-id",
+        ])
+        .args(DIFF)
+        .args(mode)
+        .args([oid, "--"]);
         Ok(cmd)
     }
 

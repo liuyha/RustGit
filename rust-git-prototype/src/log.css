@@ -99,6 +99,10 @@
 }
 .entry[aria-selected='true'] {
   background: #dce9ff;
+  box-shadow: inset 3px 0 var(--blue);
+}
+.entry.merge[aria-selected='true'] {
+  color: var(--color-foreground);
 }
 .entry[aria-selected='true'] .date,
 .entry[aria-selected='true'] .hash {
@@ -330,7 +334,7 @@
 }
 @container (min-width:410px) and (max-width:540px) {
   .stacked .log .log-row {
-    grid-template-columns: 54px minmax(0, 1fr) 48px 49px;
+    grid-template-columns: 54px minmax(0, 1fr) 62px 49px;
   }
   .stacked .entry .date,
   .stacked .column-labels .date,

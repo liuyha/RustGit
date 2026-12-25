@@ -534,6 +534,7 @@ export function Toolbar({
               <>
                 <button
                   className="top-button terminal-toggle"
+                  aria-label={t('终端', 'Terminal')}
                   title={t('终端', 'Terminal') + ' (Alt+F12)'}
                   aria-pressed={view.terminal !== 'hidden'}
                   onClick={() => toggle('terminal')}
@@ -549,12 +550,14 @@ export function Toolbar({
                   onClick={focusLog}
                 />
                 <Tool
+                  data-panel="left"
                   icon={PanelLeft}
                   label={t('仓库侧栏', 'Repository sidebar')}
                   aria-pressed={view.showLeft}
                   onClick={() => toggle('left')}
                 />
                 <Tool
+                  data-panel="right"
                   icon={PanelRight}
                   label={t('提交面板', 'Commit panel')}
                   aria-pressed={view.showRight}

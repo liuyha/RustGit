@@ -90,6 +90,21 @@ export function sortByName(samples: Sample[]) {
     ) < 2,
   )
   await snap('file-history-narrow')
+  // An explicit refresh and a second Find shortcut must retain the search and
+  // the relevant source position without tearing down the viewer.
+  await page.keyboard.press('F5')
+  await app.waitIdle()
+  await header.filter({ hasText: title }).waitFor()
+  await blame.filter({ hasText: '未提交' }).waitFor()
+  assert.equal(await find.inputValue(), 'sample.archived')
+  assert.ok(await viewport.evaluate((el) => el.scrollLeft > 0))
+  await viewport.press('Control+f')
+  assert.ok(
+    await find.evaluate(
+      (el) =>
+        el === document.activeElement && el.selectionStart === 0 && el.selectionEnd === el.value.length,
+    ),
+  )
   await find.press('Escape')
   await page.setViewportSize({ width: 1380, height: 880 })
   await page.locator('.source-viewport').press('Control+a')

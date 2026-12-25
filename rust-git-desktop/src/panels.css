@@ -125,8 +125,14 @@
 .group-check:hover {
   background: #eaf0fa;
 }
+.change-rows {
+  position: relative;
+  --change-height: max(var(--row) + 1px, 1lh + 2px);
+}
 .change-row {
-  height: max(var(--row) + 1px, 1lh + 2px);
+  width: 100%;
+  position: absolute;
+  height: var(--change-height);
   border-radius: 4px;
   padding: 0 8px 0 42px;
 }

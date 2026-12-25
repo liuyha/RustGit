@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useEventCallback } from './useEventCallback'
 import {
   Check,
   Star,
@@ -195,6 +196,8 @@ export function Sidebar({
   const [search, setSearch] = useState(false)
   const [query, setQuery] = useState('')
   const [closed, setClosed] = useState<string[]>([])
+  const setExpanded = useEventCallback((expanded: string[]) => update({ expanded }))
+  const openFile = useEventCallback(onFile)
   const toggleTree = () => {
     if (view.expanded.length) {
       update({ expanded: [] })
@@ -217,7 +220,11 @@ export function Sidebar({
   ] as const
   const filtered = references.filter((r) => shortRef(r.name).toLowerCase().includes(query.toLowerCase()))
   return (
-    <aside className="sidebar flex min-h-0 flex-col border-r">
+    <aside
+      tabIndex={-1}
+      aria-label={t('仓库侧栏', 'Repository sidebar')}
+      className="sidebar flex min-h-0 flex-col border-r"
+    >
       <RepositoryList
         active={s.workspace.id}
         branch={base.branch}
@@ -229,11 +236,12 @@ export function Sidebar({
         locate={locate}
         unavailable={unavailable}
       />
-      <div className="panel-title border-y">
+      <div className="panel-title sidebar-tabs border-y">
         {(['branches', 'project'] as const).map((tab, i) => (
           <button
             key={tab}
             className="tab"
+            title={i ? t('项目', 'Project') : t('分支', 'Branches')}
             aria-pressed={view.sidebar === tab}
             onClick={() => {
               setQuery('')
@@ -242,7 +250,7 @@ export function Sidebar({
             }}
           >
             {i ? <Folder size={15} /> : <GitFork size={15} />}
-            {i ? t('项目', 'Project') : t('分支', 'Branches')}
+            <span>{i ? t('项目', 'Project') : t('分支', 'Branches')}</span>
           </button>
         ))}
         <div className="ml-auto flex">
@@ -256,6 +264,7 @@ export function Sidebar({
             }}
           />
           <Tool
+            className="toggle-tree"
             label={t('折叠或展开', 'Collapse or expand')}
             icon={ChevronsDownUp}
             onClick={() =>
@@ -285,14 +294,14 @@ export function Sidebar({
             files={s.project}
             query={query}
             expanded={view.expanded}
-            setExpanded={(expanded) => update({ expanded })}
-            onOpen={onFile}
+            setExpanded={setExpanded}
+            onOpen={openFile}
           />
         ) : (
           <div className="tree px-2">
             {!query && (
               <button
-                className="tree-row pl-2"
+                className="tree-row head-row pl-2"
                 aria-pressed={filter === 'HEAD'}
                 onClick={() => onFilter(filter === 'HEAD' ? null : 'HEAD')}
               >

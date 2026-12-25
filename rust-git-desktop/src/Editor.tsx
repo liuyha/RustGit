@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { api } from './api'
 import { explain } from './errors'
 import { useText } from './localeContext'
 import { FileTabs } from './FileTabs'
-import { FileViewer } from './FileViewer'
 import { DiffView } from './DiffView'
 import { LogView } from './LogView'
 import { Terminal, type SaveTerminal } from './Terminal'
@@ -22,7 +21,10 @@ import {
   type DiffTarget,
 } from './workspace'
 
+const FileViewer = lazy(() => import('./FileViewer').then(({ FileViewer }) => ({ default: FileViewer })))
+
 type Props = {
+  inert: boolean
   toggleLog: (option: 'showHash' | 'showLabels') => void
   commit: (part: Partial<Preparation>, hunk?: { path: string; stats: [number, number] }) => void
   s: Session
@@ -57,24 +59,37 @@ function FileContent({
   const [all, setAll] = useState(false)
   const [annotated, setAnnotated] = useState(false)
   const full = staged && all
-  const [value, setValue] = useState<string>()
+  // A refresh still re-reads this file, but unrelated repository events must
+  // not discard the current search, scroll position or diff mode.
+  const snapshot = target?.oid ? undefined : s.snapshot
+  const version =
+    target?.oid ?? JSON.stringify([snapshot?.base.oid, f?.status, f?.fingerprint, f?.reason, full])
+  const [loaded, setLoaded] = useState<{ version: string; text: string; revision: number }>()
+  const value = loaded?.version === version ? loaded.text : undefined
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    setValue(undefined)
     setError('')
     const request = target ? api.patch(id, path, target.oid, full) : api.source(id, path)
     request
       .then((result) => {
-        if (active) setValue(result)
+        if (active)
+          setLoaded((previous) =>
+            previous?.version === version && previous.text === result
+              ? previous
+              : { version, text: result, revision: (previous?.revision ?? 0) + 1 },
+          )
       })
       .catch((e) => {
-        if (active) setError(String(e))
+        if (active) {
+          setLoaded(undefined)
+          setError(String(e))
+        }
       })
     return () => {
       active = false
     }
-  }, [target, path, id, s.snapshot, full])
+  }, [target, path, id, snapshot, version, full])
   if (error)
     return (
       <div className="empty m-auto">
@@ -124,6 +139,7 @@ function FileContent({
     )
   return (
     <FileViewer
+      key={loaded?.revision}
       repo={{ id, name: filename(root), changes: s.snapshot.changes }}
       annotated={annotated}
       setAnnotated={setAnnotated}
@@ -141,15 +157,31 @@ export function Editor(p: Props) {
   const { s, update, target, setTarget, filter, setFilter, terminal, saveTerminal } = p
   const view = s.saved.view
   const showFile = !!target || !!view.activeFile
+  const { fontSize, lineHeight, compact } = s.catalog.settings
+  const rowHeight = Math.max(compact ? 24 : 28, Math.ceil(fontSize * lineHeight) + 2)
+  // Keep room for the tabs, filter bar, column labels and two complete rows.
+  const reserve = 100 + 2 * Math.max(28, rowHeight)
   return (
     <main
+      inert={p.inert}
+      style={{ '--history-min': reserve + 'px' } as CSSProperties}
       className={
         'log flex min-h-0 min-w-0 flex-col ' +
         (s.catalog.settings.showHash ? '' : 'hide-hash ') +
         (view.terminal === 'maximized' ? 'terminal-maximized' : '')
       }
     >
-      <div className="panel-title workspace-title border-b">
+      <LogView
+        rowHeight={rowHeight}
+        hidden={showFile}
+        toggleLog={p.toggleLog}
+        s={s}
+        update={update}
+        filter={filter}
+        setFilter={setFilter}
+        open={(path, oid) => setTarget({ path, oid })}
+        onBranch={p.onBranch}
+      >
         <FileTabs
           editor={{
             active: view.activeFile ?? '',
@@ -165,29 +197,21 @@ export function Editor(p: Props) {
           icon={RefreshCw}
           onClick={p.refresh}
         />
-      </div>
-      <div className="min-h-0 min-w-0 flex-1 flex-col" style={{ display: showFile ? 'none' : 'flex' }}>
-        <LogView
-          toggleLog={p.toggleLog}
-          s={s}
-          update={update}
-          filter={filter}
-          setFilter={setFilter}
-          open={(path, oid) => setTarget({ path, oid })}
-          onBranch={p.onBranch}
-        />
-      </div>
+      </LogView>
       {showFile && (
-        <FileContent
-          commit={p.commit}
-          key={JSON.stringify([s.workspace.id, target?.path, target?.oid, view.activeFile])}
-          s={s}
-          target={target}
-          setTarget={setTarget}
-        />
+        <Suspense fallback={<p className="empty m-auto">{t('正在读取…', 'Loading…')}</p>}>
+          <FileContent
+            commit={p.commit}
+            key={JSON.stringify([s.workspace.id, target?.path, target?.oid, view.activeFile])}
+            s={s}
+            target={target}
+            setTarget={setTarget}
+          />
+        </Suspense>
       )}
       {view.terminal !== 'hidden' && (
         <Terminal
+          reserve={reserve}
           key={s.workspace.id}
           onFile={p.onFile}
           onSwitch={p.onSwitch}

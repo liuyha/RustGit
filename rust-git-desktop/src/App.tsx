@@ -1,4 +1,5 @@
-import { useEffect, useState, type PointerEvent } from 'react'
+import { useEffect, useState, useLayoutEffect, useRef } from 'react'
+import { PanelSplitter } from './PanelSplitter'
 import {
   Check,
   Bell,
@@ -365,6 +366,7 @@ export function App() {
         const next = newTerminal()
         setTerminals((all) => ({ ...all, [s.workspace.id]: next }))
       }
+      setDrawer(null)
       view({ terminal: v.terminal === 'hidden' ? 'docked' : 'hidden' })
     } else if (narrow) setDrawer(drawer === side ? null : side)
     else view(side === 'left' ? { showLeft: !left } : { showRight: !right })
@@ -419,27 +421,19 @@ export function App() {
       document.querySelector<HTMLElement>('#commit-message,#edit-plan')?.focus(),
     )
   }
-  function split(e: PointerEvent, side: 'left' | 'right') {
-    if (!v || narrow || e.button !== 0) return
-    const start = e.clientX
-    const original = side === 'left' ? v.leftWidth : v.rightWidth
-    const move = (e: globalThis.PointerEvent) => {
-      const delta = Math.round(e.clientX - start)
-      view(
-        side === 'left'
-          ? { leftWidth: Math.max(160, Math.min(600, original + delta)) }
-          : { rightWidth: Math.max(240, Math.min(720, original - delta)) },
-      )
+  const previousDrawer = useRef<typeof drawer>(null)
+  useLayoutEffect(() => {
+    const previous = previousDrawer.current
+    previousDrawer.current = drawer
+    if (drawer) {
+      const panel = document.querySelector<HTMLElement>(drawer === 'left' ? '.sidebar' : '.commit-panel')
+      panel?.focus({ preventScroll: true })
+    } else if (previous && narrow) {
+      document
+        .querySelector<HTMLElement>('[data-panel="' + previous + '"]')
+        ?.focus({ preventScroll: true })
     }
-    function stop() {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', stop)
-      window.removeEventListener('pointercancel', stop)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', stop)
-    window.addEventListener('pointercancel', stop)
-  }
+  }, [drawer, narrow])
   useEffect(() => {
     const resize = () => {
       setWidth(window.innerWidth)
@@ -451,7 +445,15 @@ export function App() {
   useEffect(() => setDrawer(null), [s?.workspace.id])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || a.modal || busy) return
+      if (e.isComposing || a.modal || busy) return
+      // A transient tooltip can consume Escape while focus moves between
+      // drawer controls. Inline searches stop propagation, menus use portals.
+      const inDrawer =
+        drawer &&
+        e.key === 'Escape' &&
+        e.target instanceof Element &&
+        e.target.closest('.sidebar, .commit-panel')
+      if (e.defaultPrevented && !inDrawer) return
       const meta = e.ctrlKey || e.metaKey
       const name = e.key.toLowerCase()
       if (meta && name === ',') settings()
@@ -471,9 +473,10 @@ export function App() {
     return () => document.removeEventListener('keydown', key)
   })
   const id = s?.workspace.id
-  const leftSize =
-    left && !narrow ? Math.min(v!.leftWidth, Math.floor(width * (stacked ? 0.32 : 0.25))) : 0
-  const rightSize = right && !narrow && !stacked ? Math.min(v!.rightWidth, Math.floor(width * 0.33)) : 0
+  const leftLimit = Math.min(600, Math.floor(width * (stacked ? 0.32 : 0.25)))
+  const rightLimit = Math.min(720, Math.floor(width * 0.33))
+  const leftSize = left && !narrow ? Math.min(v!.leftWidth, leftLimit) : 0
+  const rightSize = right && !narrow && !stacked ? Math.min(v!.rightWidth, rightLimit) : 0
   return (
     <TextContext.Provider value={t}>
       <div className={a.settings.compact ? 'app compact' : 'app'}>
@@ -516,7 +519,10 @@ export function App() {
               aria-busy={busy}
               style={{
                 gridTemplateColumns: leftSize + 'px 0 minmax(0,1fr) 0 ' + rightSize + 'px',
-                gridTemplateRows: stacked && right ? 'minmax(0,1fr) clamp(218px,38dvh,315px)' : undefined,
+                gridTemplateRows:
+                  stacked && right
+                    ? 'minmax(0,1fr) clamp(162px,min(38dvh,100% - 254px),315px)'
+                    : undefined,
               }}
             >
               {drawer && (
@@ -546,13 +552,15 @@ export function App() {
                 />
               )}
               {left && !narrow && (
-                <div
-                  className="splitter"
-                  onPointerDown={(e) => split(e, 'left')}
-                  onDoubleClick={() => view({ leftWidth: 248 })}
+                <PanelSplitter
+                  side="left"
+                  size={leftSize}
+                  limit={leftLimit}
+                  resize={(leftWidth) => view({ leftWidth })}
                 />
               )}
               <Editor
+                inert={!!drawer}
                 toggleLog={(option) =>
                   void a.apply({ ...a.settings, [option]: !a.settings[option] }, false, false)
                 }
@@ -581,10 +589,11 @@ export function App() {
                 }
               />
               {right && !narrow && !stacked && (
-                <div
-                  className="splitter"
-                  onPointerDown={(e) => split(e, 'right')}
-                  onDoubleClick={() => view({ rightWidth: 346 })}
+                <PanelSplitter
+                  side="right"
+                  size={rightSize}
+                  limit={rightLimit}
+                  resize={(rightWidth) => view({ rightWidth })}
                 />
               )}
               {right && (

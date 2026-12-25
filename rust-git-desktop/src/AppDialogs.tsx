@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { explain } from './errors'
 import { copy } from './ui'
 import { BranchDialog, RepositoryDialog } from './Dialogs'
-import { SettingsDialog } from './SettingsDialog'
+import { lazy, Suspense } from 'react'
 import { Dialog } from '@/components/ui/dialog'
 import { InputPreview } from './InputPreview'
 import { languageName, previewInput } from './aiSettings'
@@ -15,6 +15,10 @@ import { RecoveryDialogs } from './RecoveryDialogs'
 import { BatchDialog } from './BatchDialog'
 import { Confirm, Modal } from './Modal'
 import type { Workbench } from './useDesktop'
+
+const SettingsDialog = lazy(() =>
+  import('./SettingsDialog').then(({ SettingsDialog }) => ({ default: SettingsDialog })),
+)
 
 export function AppDialogs({
   app: a,
@@ -186,26 +190,34 @@ export function AppDialogs({
             if (!open) close()
           }}
         >
-          <SettingsDialog
-            repo={previewRepo(s)}
-            initialPage={m.page}
-            defaultDirectory={boot.defaultDirectory}
-            agents={boot.agents}
-            value={{ ...a.settings, ...panels }}
-            onLanguage={a.changeLanguage}
-            error={error}
-            width={width}
-            onApply={async (draft, reset, finish) => {
-              const { next, edits, drawer } = applyPanelSettings(a.settings, panels, draft, width, reset)
-              const ok = await a.apply(next, reset, finish, edits)
-              if (ok && s && width < 600) setDrawer(drawer)
-              return ok
-            }}
-            onClose={close}
-            syncing={busy || !!s?.pending}
-            onPreviewTheme={a.setPreviewTheme}
-            onResetData={a.resetRecords}
-          />
+          <Suspense fallback={null}>
+            <SettingsDialog
+              repo={previewRepo(s)}
+              initialPage={m.page}
+              defaultDirectory={boot.defaultDirectory}
+              agents={boot.agents}
+              value={{ ...a.settings, ...panels }}
+              onLanguage={a.changeLanguage}
+              error={error}
+              width={width}
+              onApply={async (draft, reset, finish) => {
+                const { next, edits, drawer } = applyPanelSettings(
+                  a.settings,
+                  panels,
+                  draft,
+                  width,
+                  reset,
+                )
+                const ok = await a.apply(next, reset, finish, edits)
+                if (ok && s && width < 600) setDrawer(drawer)
+                return ok
+              }}
+              onClose={close}
+              syncing={busy || !!s?.pending}
+              onPreviewTheme={a.setPreviewTheme}
+              onResetData={a.resetRecords}
+            />
+          </Suspense>
         </Dialog>
       )
     case 'input': {

@@ -46,6 +46,9 @@ npm run package:windows
 | --- | --- |
 | [主流程](../rust-git-desktop/tests/desktop.e2e.mjs) | F10、方向键、970 / 969 / 599 px 布局、分支筛选与检出、日志和差异、源码查找、终端补全和历史、切仓及重启。克隆、抓取、快进拉取、移动仓库、文件监听和外部切换。模拟 CLI 取消、超时、失败、直接回填和可选预览。验证生成图标晃动遵循系统减少动态效果设置。 |
 | [history](../rust-git-desktop/tests/history.flow.mjs) | 超过 300 条记录时定位 HEAD，向前和向后翻页，组合筛选不局限于当前页，从选中历史提交检出新分支。 |
+| [layout](../rust-git-desktop/tests/layout.flow.mjs) | 在中英文、不同窗口与字号下检查工具栏溢出、按钮遮挡和日志可见行数。验证抽屉焦点、分隔条键盘操作、筛选范围、终端字号及长路径下的输入空间。 |
+| [change-list](../rust-git-desktop/tests/change-list.flow.mjs) | 1,005 个变更中跨屏勾选、折叠分组、键盘进入列表，按路径批量勾选后再单独取消一项，核对剩余勾选和暂存区。 |
+| [performance](../rust-git-desktop/tests/performance.flow.mjs) | 加载 616 条历史、展开含 1,500 个文件的目录并打开 1,400 行差异。验证列表渲染数量、翻页位置与首尾键，并记录四种场景的草稿输入耗时。见[评测方法与数据](RustGit-体验与性能评测.md)。 |
 | [file-history](../rust-git-desktop/tests/file-history.flow.mjs) | 打开文件时显示该文件的最近提交。右键开启、隐藏逐行追溯，区分不同作者、未提交行和未跟踪文件。检查窄窗口、关闭行号、查找及全选源码，确认工作树和暂存状态保持不变。 |
 | [modes](../rust-git-desktop/tests/modes.flow.mjs) | 在三个独立仓库选择相同的 6 个文件。普通及聚合各写入 1 条，聚合保留手改的 3 条明细。拆出接口后单批输入为 3 项、+36 / −2，建议预览仍为 4 项、+42 / −4。合并回原批，取消预览，再执行 3 批，确认父子顺序和文件范围。 |
 | [advanced](../rust-git-desktop/tests/advanced.flow.mjs) | 普通与聚合直接回填，智能分批列表在启用批次均有标题后才显示两个提交按钮，清空标题恢复一键生成。检查空选择、回滚和撤销、单批重新生成与取消、合并及调序、签署行、只改说明的修订、已有及拟推记录、部分代码块、仅提交暂存版本、失败后只重推。 |

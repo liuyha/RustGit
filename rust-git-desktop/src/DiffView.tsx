@@ -4,7 +4,10 @@ import { FileIcon } from './FileIcon'
 import { alignDiff, parseDiff, selectedDiffStats, type DiffLine } from './diff'
 import { useText } from './localeContext'
 import { Tool } from './ui'
+import { useEventCallback } from './useEventCallback'
 import './diff-view.css'
+
+const noHunks: number[] = []
 
 function Row({ line, side }: { line?: DiffLine; side?: 'before' | 'after' }) {
   const t = useText()
@@ -54,12 +57,44 @@ export function DiffView({
   const parsed = useMemo(() => parseDiff(patch), [patch])
   const rows = useMemo(() => (paired ? alignDiff(parsed.lines) : parsed.lines), [paired, parsed])
   const long = rows.length > 5000
-  const hunkLines = parsed.lines.filter((l) => l.mark === 'hunk')
-  const indices = hunkLines.map((_, i) => i)
-  const picks = chunks?.chosen ? (chunks.selected ?? indices) : []
-  const selectable = chunks && hunkLines.length > 1 && !long
-  const choose = (selected: number[], total: number) =>
-    chunks?.change(selected, total, selectedDiffStats(parsed.lines, selected))
+  const indices = useMemo(() => parsed.lines.filter((l) => l.mark === 'hunk').map((_, i) => i), [parsed])
+  const picks = chunks?.chosen ? (chunks.selected ?? indices) : noHunks
+  const selectable = !!chunks && indices.length > 1 && !long
+  const choose = useEventCallback((selected: number[], total: number) =>
+    chunks?.change(selected, total, selectedDiffStats(parsed.lines, selected)),
+  )
+  const content = useMemo(() => {
+    if (long) return <pre className="p-3">{patch}</pre>
+    const included = new Set(picks)
+    let hunk = 0
+    return rows.map((line, i) => {
+      if (Array.isArray(line))
+        return (
+          <div key={i} className="diff-pair">
+            <Row line={line[0]} side="before" />
+            <Row line={line[1]} side="after" />
+          </div>
+        )
+      if (!selectable || line.mark !== 'hunk') return <Row key={i} line={line} />
+      const n = hunk++
+      return (
+        <label
+          key={i}
+          className="flex items-center gap-2 bg-muted px-3 py-1 cursor-pointer font-mono text-primary"
+        >
+          <input
+            type="checkbox"
+            aria-label={t('提交代码块 ', 'Include hunk ') + (n + 1)}
+            checked={included.has(n)}
+            onChange={(e) =>
+              choose(e.target.checked ? [...picks, n] : picks.filter((x) => x !== n), indices.length)
+            }
+          />
+          {line.text}
+        </label>
+      )
+    })
+  }, [long, patch, rows, selectable, picks, indices, choose, t])
   return (
     <section className="git-diff">
       <div className="flex min-w-0 shrink-0 items-center gap-2 border-b px-3 py-2">
@@ -126,43 +161,7 @@ export function DiffView({
         </div>
       )}
       <div className="diff-body select-text" tabIndex={0} key={String(paired)}>
-        {long ? (
-          <pre className="p-3">{patch}</pre>
-        ) : (
-          rows.map((line, i) =>
-            Array.isArray(line) ? (
-              <div key={i} className="diff-pair">
-                <Row line={line[0]} side="before" />
-                <Row line={line[1]} side="after" />
-              </div>
-            ) : selectable && line.mark === 'hunk' ? (
-              (() => {
-                const n = hunkLines.indexOf(line)
-                return (
-                  <label
-                    key={i}
-                    className="flex items-center gap-2 bg-muted px-3 py-1 cursor-pointer font-mono text-primary"
-                  >
-                    <input
-                      type="checkbox"
-                      aria-label={t('提交代码块 ', 'Include hunk ') + (n + 1)}
-                      checked={picks.includes(n)}
-                      onChange={(e) =>
-                        choose(
-                          e.target.checked ? [...picks, n] : picks.filter((x) => x !== n),
-                          indices.length,
-                        )
-                      }
-                    />
-                    {line.text}
-                  </label>
-                )
-              })()
-            ) : (
-              <Row key={i} line={line} />
-            ),
-          )
-        )}
+        {content}
         {!rows.length && (
           <p className="empty">
             {t('与基准版本没有内容差异', 'No content changes from the base version')}

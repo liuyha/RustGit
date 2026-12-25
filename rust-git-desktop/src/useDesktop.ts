@@ -223,10 +223,10 @@ export function useDesktop() {
     if (!s || (running.current && !internal)) return
     const saved = {
       ...s.saved,
-      view: { ...s.saved.view, ...change.view },
-      commit: { ...s.saved.commit, ...change.commit },
+      view: change.view ? { ...s.saved.view, ...change.view } : s.saved.view,
+      commit: change.commit ? { ...s.saved.commit, ...change.commit } : s.saved.commit,
     }
-    if (change.commit?.selection) {
+    if (change.commit?.selection && Object.keys(saved.commit.hunks).length) {
       const paths = new Set(change.commit.selection.map((item) => item.path))
       saved.commit.hunks = Object.fromEntries(
         Object.entries(saved.commit.hunks).filter(([path]) => paths.has(path)),

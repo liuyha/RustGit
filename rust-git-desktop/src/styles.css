@@ -128,7 +128,8 @@
 }
 .log {
   grid-area: 1 / 3;
-  container-type: inline-size;
+  container: editor / size;
+  overflow: hidden;
 }
 .commit-panel {
   grid-area: 1 / 5;
@@ -155,6 +156,7 @@
   width: 3px;
   transition: background 0.15s;
 }
+.splitter:focus-visible::after,
 .splitter:hover::after,
 .splitter:active::after {
   background: #689aff99;
@@ -395,9 +397,6 @@
     --title: 32px;
     grid-template-rows: 40px minmax(0, 1fr) 23px;
   }
-  .app .change-tools {
-    height: 34px;
-  }
   .app .details {
     height: 132px;
   }
@@ -554,15 +553,10 @@
   padding-inline: 10px 5px;
   border-bottom: 0;
 }
-.stacked .change-tools {
-  grid-area: 1/1;
-  margin-left: 69px;
-  width: max-content;
-  padding: 0;
-  height: 34px;
+.stacked .commit-file-list {
+  grid-area: 2 / 1;
 }
 .stacked .commit-changes {
-  grid-area: 2/1;
   padding: 0 6px;
   --row: clamp(20px, 3.28vh, 27px);
 }
@@ -645,12 +639,6 @@
   }
 }
 @container (max-width:550px) {
-  .stacked .change-tools .tool:nth-last-child(-n + 2),
-  .stacked .change-tools .separator,
-  .stacked .commit-actions .tool,
-  .stacked .selected-word {
-    display: none;
-  }
   .stacked .commit-actions [data-slot='button'] {
     padding-inline: 6px;
     font-size: 12px;
@@ -663,9 +651,6 @@
   .stacked .commit-changes {
     font-size: 12.5px;
   }
-  .stacked .commit-panel .tool {
-    width: 22px;
-  }
   .stacked .change-row {
     padding-left: 24px;
   }
@@ -674,8 +659,12 @@
   }
 }
 @container (max-width:190px) {
-  .sidebar .panel-title .toggle-tree {
-    display: none;
+  .sidebar .sidebar-tabs {
+    gap: 5px;
+    padding-inline: 6px 3px;
+  }
+  .sidebar .sidebar-tabs .tool {
+    width: 21px;
   }
   .head-row {
     padding-left: 9px;
@@ -705,22 +694,5 @@
 @media (max-width: 420px) {
   .status .fetch-time {
     display: none;
-  }
-}
-@container (min-width:410px) and (max-width:465px) {
-  .stacked .log-search {
-    flex: 1 1 0;
-  }
-  .stacked .log-search .mode {
-    display: none;
-  }
-  .stacked .filters {
-    flex-wrap: nowrap;
-    font-size: 12px;
-    gap: 1px;
-  }
-  .stacked .filter {
-    padding-inline: 2px;
-    gap: 1px;
   }
 }

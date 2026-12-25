@@ -162,6 +162,33 @@
 .untracked {
   color: #bf3935;
 }
+.commit-panel .commit-header {
+  container: change-header / inline-size;
+  gap: 2px;
+  padding-inline: 11px 6px;
+}
+.commit-header h2 {
+  white-space: nowrap;
+}
+@container change-header (width < 300px) {
+  .commit-header .extra-action {
+    display: none;
+  }
+}
+@container change-header (width < 225px) {
+  .commit-header .clear-changes {
+    display: none;
+  }
+  .commit-header .tool {
+    width: 22px;
+  }
+  .commit-header h2 {
+    font-size: 12px;
+  }
+}
+.commit-file-list {
+  padding-top: 7px;
+}
 .commit-form {
   padding: 10px 13px 13px;
 }
@@ -297,5 +324,36 @@
   }
   .commit-form {
     padding-block: 5px;
+  }
+}
+.amend-short {
+  display: none;
+}
+@container (max-width: 550px) {
+  .stacked .commit-form .amend-full,
+  .stacked .commit-form .mode-picker svg:first-child {
+    display: none;
+  }
+  .stacked .commit-form .amend-short {
+    display: inline;
+  }
+  .stacked .commit-mode-row,
+  .stacked .commit-totals {
+    margin-bottom: 3px;
+  }
+  .stacked .commit-form .message-box textarea {
+    padding: 4px 7px;
+  }
+  .stacked .commit-form .commit-actions {
+    margin-top: 5px;
+  }
+}
+@media (max-height: 565px) {
+  .stacked .commit-mode-row,
+  .stacked .commit-totals {
+    margin-bottom: 3px;
+  }
+  .stacked .commit-form .message-box textarea {
+    padding: 4px 7px;
   }
 }

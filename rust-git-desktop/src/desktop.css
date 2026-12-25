@@ -437,12 +437,6 @@
     padding: 20px 0;
     width: 100%;
   }
-  .stacked .commit-panel .panel-title > .tool {
-    display: none;
-  }
-  .stacked .change-tools {
-    margin-left: 76px;
-  }
   .stacked .log .details {
     height: clamp(110px, 15vh, 138px);
   }
@@ -477,9 +471,6 @@
   .stacked .commit-actions [data-slot='button']:lang(en) {
     font-size: 11px;
     padding-inline: 4px;
-  }
-  .stacked .change-tools button:nth-child(3) {
-    display: none;
   }
 }
 @media (max-width: 599px) {
@@ -519,18 +510,14 @@
   }
 }
 
-.terminal,
-.terminal input,
-.terminal pre {
+.terminal-body,
+.terminal-body input,
+.terminal-body pre {
   font-size: var(--terminal-size, var(--app-font-size));
 }
 .commit-form .mode-picker {
   min-width: 0;
 }
-.commit-actions {
-  flex-wrap: wrap;
-}
-
 .planned-push {
   flex-shrink: 0;
   max-height: min(18vh, 156px);
@@ -538,4 +525,160 @@
 }
 .review-stack:has(.planned-push) .review-grid {
   min-height: 190px;
+}
+
+/* Keep the current repository and branch readable before displaying optional labels. */
+@media (max-width: 1230px) {
+  .git-actions:lang(en) span {
+    display: none;
+  }
+}
+@media (max-width: 699px) {
+  .topbar .git-actions .top-button:first-child {
+    display: none;
+  }
+  .topbar .separator.after-branch {
+    margin: 0 1px;
+  }
+}
+@container (width < 256px) {
+  .sidebar .sidebar-tabs:lang(en) .tab svg {
+    display: none;
+  }
+}
+@container (width < 235px) {
+  .sidebar .sidebar-tabs .tab {
+    white-space: nowrap;
+  }
+  .sidebar .sidebar-tabs .tab > svg {
+    display: none;
+  }
+  .sidebar .sidebar-tabs:lang(en) {
+    padding-inline: 6px 2px;
+    gap: 5px;
+  }
+  .sidebar .sidebar-tabs:lang(en) .tab {
+    font-size: 12px;
+  }
+}
+@container (width < 190px) {
+  .sidebar .sidebar-tabs:lang(en) .tab {
+    width: 26px;
+    justify-content: center;
+  }
+  .sidebar .sidebar-tabs:lang(en) .tab > svg {
+    display: block;
+  }
+  .sidebar .sidebar-tabs:lang(en) .tab span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+}
+
+.commit-panel .commit-header,
+.stacked .commit-panel .commit-header {
+  container: change-header / inline-size;
+  gap: 2px;
+  padding-inline: 11px 6px;
+}
+.commit-header h2 {
+  white-space: nowrap;
+}
+.commit-header .change-tools {
+  gap: 1px;
+}
+.commit-header .separator {
+  margin-inline: 4px;
+}
+.commit-file-list {
+  padding-top: 7px;
+}
+.stacked .commit-file-list {
+  padding-top: 0;
+}
+.change-results {
+  color: var(--muted);
+  margin: 2px 10px 6px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.commit-panel .change-row:has([aria-current='true']) {
+  background: var(--select);
+  box-shadow: inset 3px 0 var(--blue);
+}
+.commit-mode-row > label,
+.generate {
+  white-space: nowrap;
+}
+.commit-form {
+  overflow: auto;
+  max-height: calc(100% - var(--title) - 64px);
+}
+.stacked .commit-form {
+  max-height: none;
+}
+@container change-header (width < 314px) {
+  .commit-header .tool {
+    width: 24px;
+  }
+}
+@container change-header (width < 298px) {
+  .commit-header .separator,
+  .commit-header .extra-action {
+    display: none;
+  }
+}
+@container change-header (width < 220px) {
+  .commit-header .clear-changes {
+    display: none;
+  }
+}
+@container change-header (width < 194px) {
+  .commit-header .tool {
+    width: 22px;
+  }
+  .commit-header h2 {
+    font-size: 12px;
+  }
+}
+@container (width <= 690px) {
+  .stacked .selected-word {
+    display: none;
+  }
+}
+@container (width <= 550px) {
+  .commit-form .generation-tools {
+    gap: 3px;
+    padding-inline: 4px;
+  }
+  .generation-tools .generate {
+    gap: 3px;
+    padding-inline: 2px;
+  }
+  .stacked .commit-mode-row {
+    gap: 4px;
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+  .stacked .commit-mode-row .mode-picker {
+    font-size: 12px;
+  }
+  .stacked .generation-tools {
+    font-size: 11px;
+  }
+}
+@container (width < 470px) {
+  .stacked .commit-mode-row .mode-picker svg:first-child,
+  .stacked .generation-tools:lang(en) svg.lucide-sparkles {
+    display: none;
+  }
+  .stacked .generation-tools:lang(en) .tool {
+    width: 18px;
+  }
+  .stacked .generation-tools:has(.cancel-generation) {
+    flex-wrap: wrap;
+  }
 }

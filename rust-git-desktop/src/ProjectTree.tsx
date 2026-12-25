@@ -1,7 +1,8 @@
-import { useMemo, useState, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
+import { memo, useMemo, useState, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 import { ChevronDown, ChevronRight, Folder } from 'lucide-react'
 import { FileIcon } from '@/FileIcon'
 import { useText } from './localeContext'
+import { useRowWindow } from './useRowWindow'
 
 type ProjectTreeProps = {
   repo: string
@@ -34,8 +35,17 @@ function buildTree(repo: string, files: string[], query: string) {
   return root
 }
 
-export function ProjectTree(props: ProjectTreeProps) {
-  return <Tree key={`${props.location}:${props.query}`} {...props} />
+export const ProjectTree = memo(function ProjectTree(props: ProjectTreeProps) {
+  return <Tree key={JSON.stringify([props.location, props.query])} {...props} />
+})
+
+type TreeRow = {
+  entry: Entry
+  parent: number
+  depth: number
+  expanded: boolean
+  position: number
+  siblings: number
 }
 
 function Tree({
@@ -58,7 +68,34 @@ function Tree({
   const [searchClosed, setSearchClosed] = useState(() => new Set<string>())
   const opened = useMemo(() => new Set(expanded), [expanded])
   const [selected, setSelected] = useState('')
+  const rows = useMemo(() => {
+    const result: TreeRow[] = []
+    function visit(entry: Entry, parent: number, depth: number, position: number, siblings: number) {
+      const expanded =
+        !!entry.children && (search ? !searchClosed.has(entry.path) : opened.has(entry.path))
+      const index = result.length
+      result.push({ entry, parent, depth, expanded, position, siblings })
+      if (expanded && entry.children) {
+        const children = [...entry.children.values()].sort(
+          (a, b) => Number(!!b.children) - Number(!!a.children) || byName.compare(a.name, b.name),
+        )
+        children.forEach((child, i) => visit(child, index, depth + 1, i + 1, children.length))
+      }
+    }
+    visit(root, -1, 0, 1, 1)
+    return result
+  }, [byName, root, search, searchClosed, opened])
+  const selectedIndex = useMemo(
+    () =>
+      Math.max(
+        0,
+        rows.findIndex((row) => row.entry.path === selected),
+      ),
+    [rows, selected],
+  )
+  const { viewport, indices } = useRowWindow(rows.length, 27, selectedIndex)
   const selectedRow = useRef<HTMLButtonElement>(null)
+  const focusRequested = useRef(false)
   const lastPath = useRef('')
   useLayoutEffect(() => {
     if (activeFile === lastPath.current) return
@@ -75,8 +112,13 @@ function Tree({
     }
   }, [activeFile, search, opened, setExpanded])
   useLayoutEffect(() => {
-    if (selected && selected === activeFile) selectedRow.current?.scrollIntoView({ block: 'nearest' })
-  }, [activeFile, selected, opened])
+    if (focusRequested.current) {
+      focusRequested.current = false
+      selectedRow.current?.focus({ preventScroll: true })
+      selectedRow.current?.scrollIntoView({ block: 'nearest' })
+    } else if (selected && selected === activeFile)
+      selectedRow.current?.scrollIntoView({ block: 'nearest' })
+  }, [activeFile, selected, selectedIndex, opened])
 
   function toggle(path: string) {
     const next = new Set(search ? searchClosed : opened)
@@ -86,96 +128,100 @@ function Tree({
     else setExpanded([...next].slice(-100000))
   }
 
-  function navigate(event: KeyboardEvent<HTMLButtonElement>, node: Entry, open: boolean) {
-    const button = event.currentTarget
-    const rows = Array.from(
-      button.closest('[role="tree"]')!.querySelectorAll<HTMLButtonElement>('button'),
-    )
-    const index = rows.indexOf(button)
+  function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const { entry, expanded, parent } = rows[index]
+    const jump = Math.max(1, Math.floor((viewport.current?.clientHeight ?? 0) / 27) - 1)
+    let next = index
     switch (event.key) {
       case 'ArrowUp':
-        rows[index - 1]?.focus()
+        next--
         break
       case 'ArrowDown':
-        rows[index + 1]?.focus()
+        next++
         break
       case 'Home':
-        rows[0]?.focus()
+        next = 0
         break
       case 'End':
-        rows[rows.length - 1]?.focus()
+        next = rows.length - 1
+        break
+      case 'PageUp':
+        next = Math.max(0, index - jump)
+        break
+      case 'PageDown':
+        next = Math.min(rows.length - 1, index + jump)
         break
       case 'ArrowRight':
-        if (open) rows[index + 1]?.focus()
-        else if (node.children) toggle(node.path)
+        if (expanded && rows[index + 1]?.parent === index) next++
+        else if (entry.children) toggle(entry.path)
         break
       case 'ArrowLeft':
-        if (open) toggle(node.path)
-        else
-          rows
-            .slice(0, index)
-            .reverse()
-            .find((row) => row.ariaLevel === String(Number(button.ariaLevel) - 1))
-            ?.focus()
+        if (expanded) toggle(entry.path)
+        else next = parent
         break
       default:
         return
     }
     event.preventDefault()
+    if (next !== index && rows[next]) {
+      focusRequested.current = true
+      setSelected(rows[next].entry.path)
+    }
   }
 
-  function render(node: Entry, depth: number): React.ReactNode {
-    const { path, name, children } = node
-    const open = !!children && (search ? !searchClosed.has(path) : opened.has(path))
+  function render(index: number) {
+    const {
+      entry: { path, name, children },
+      depth,
+      expanded: open,
+      position,
+      siblings,
+    } = rows[index]
     const Arrow = open ? ChevronDown : ChevronRight
     return (
-      <div key={path} role="none">
-        <button
-          type="button"
-          role="treeitem"
-          aria-level={depth + 1}
-          ref={selected === path ? selectedRow : undefined}
-          aria-selected={selected === path}
-          aria-expanded={children ? open : undefined}
-          tabIndex={selected === path ? 0 : -1}
-          title={path || location}
-          className="flex h-[27px] w-full items-center gap-1 rounded-[4px] pr-1.5 text-left hover:bg-[#eef1f5] aria-selected:bg-[#dce9ff]"
-          style={{ paddingLeft: 4 + depth * 16 }}
-          onKeyDown={(event) => navigate(event, node, open)}
-          onFocus={() => setSelected(path)}
-          onClick={() => {
-            setSelected(path)
-            if (!children) onOpen(path)
-            else toggle(path)
-          }}
-        >
-          {children ? (
-            <>
-              <Arrow size={13} className="shrink-0 text-[#788293]" />
-              <Folder size={15} strokeWidth={1.6} className="shrink-0 fill-[#e6e9ef] text-[#667284]" />
-            </>
-          ) : (
-            <span className="ml-[17px] flex w-[15px] shrink-0 justify-center">
-              <FileIcon path={path} />
-            </span>
-          )}
-          <span
-            className={`truncate ${!path ? 'max-w-[85%] shrink-0 font-semibold' : name === 'node_modules' ? 'text-[#ad581a]' : ''}`}
-          >
-            {name}
+      <button
+        key={path}
+        aria-posinset={position}
+        aria-setsize={siblings}
+        type="button"
+        role="treeitem"
+        aria-level={depth + 1}
+        ref={selectedIndex === index ? selectedRow : undefined}
+        aria-selected={selectedIndex === index}
+        aria-expanded={children ? open : undefined}
+        tabIndex={selectedIndex === index ? 0 : -1}
+        title={path || location}
+        className="flex h-[27px] w-full items-center gap-1 rounded-[4px] pr-1.5 text-left hover:bg-[#eef1f5] aria-selected:bg-[#dce9ff]"
+        style={{
+          position: 'absolute',
+          top: index * 27,
+          paddingLeft: 'min(' + (4 + depth * 16) + 'px, 55%)',
+        }}
+        onKeyDown={(event) => navigate(event, index)}
+        onFocus={() => setSelected(path)}
+        onClick={() => {
+          setSelected(path)
+          if (!children) onOpen(path)
+          else toggle(path)
+        }}
+      >
+        {children ? (
+          <>
+            <Arrow size={13} className="shrink-0 text-[#788293]" />
+            <Folder size={15} strokeWidth={1.6} className="shrink-0 fill-[#e6e9ef] text-[#667284]" />
+          </>
+        ) : (
+          <span className="ml-[17px] flex w-[15px] shrink-0 justify-center">
+            <FileIcon path={path} />
           </span>
-          {!path && <span className="truncate text-xs text-[#68758b]">{location}</span>}
-        </button>
-        {open && children && (
-          <div role="group">
-            {Array.from(children.values())
-              .sort(
-                (a, b) => Number(!!b.children) - Number(!!a.children) || byName.compare(a.name, b.name),
-              )
-              .map((child) => render(child, depth + 1))}
-          </div>
         )}
-      </div>
+        <span
+          className={`truncate ${!path ? 'max-w-[85%] shrink-0 font-semibold' : name === 'node_modules' ? 'text-[#ad581a]' : ''}`}
+        >
+          {name}
+        </span>
+        {!path && <span className="truncate text-xs text-[#68758b]">{location}</span>}
+      </button>
     )
   }
 
@@ -184,8 +230,15 @@ function Tree({
       <div className="p-3 text-center text-[#68758b]">{t('未找到匹配的文件', 'No matching files')}</div>
     )
   return (
-    <div role="tree" aria-label={t('项目', 'Project')} className="px-1.5 py-1">
-      {render(root, 0)}
+    <div
+      ref={viewport}
+      role="tree"
+      aria-label={t('项目', 'Project')}
+      className="h-full overflow-auto px-1.5 py-1"
+    >
+      <div className="relative" role="none" style={{ height: rows.length * 27 }}>
+        {indices.map(render)}
+      </div>
     </div>
   )
 }

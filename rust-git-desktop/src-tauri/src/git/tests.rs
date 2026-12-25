@@ -86,6 +86,32 @@ fn commit(repo: &Repository, paths: &[&str]) {
 }
 
 #[test]
+fn merge_history_compares_to_first_parent_only() {
+    let (_temp, repo) = fixture();
+    let root = &repo.root;
+    git(root, &["switch", "-c", "feature"]);
+    fs::write(root.join("b.txt"), "one\ntwo\nfrom feature\n").unwrap();
+    git(root, &["commit", "-am", "feature file"]);
+    git(root, &["switch", "main"]);
+    fs::write(root.join("a.txt"), "main only\n").unwrap();
+    git(root, &["commit", "-am", "main file"]);
+    git(root, &["merge", "--no-ff", "-m", "merge", "feature"]);
+
+    let oid = git(root, &["rev-parse", "HEAD"]);
+    let files = repo.detail(&oid).unwrap().files;
+    assert_eq!(files.len(), 1);
+    assert_eq!(
+        serde_json::to_value(&files[0]).unwrap(),
+        serde_json::json!({"path": "b.txt", "status": "M", "added": 1, "removed": 0})
+    );
+    assert!(repo
+        .historical_patch(&oid, "b.txt")
+        .unwrap()
+        .contains("+from feature"));
+    assert!(repo.historical_patch(&oid, "a.txt").unwrap().is_empty());
+}
+
+#[test]
 fn discovery_history_patches_and_paths() {
     let (temp, repo) = fixture();
     let nested = repo.root.join("nested");

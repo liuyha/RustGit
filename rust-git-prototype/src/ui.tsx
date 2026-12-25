@@ -100,7 +100,11 @@ export function SearchField({
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') onClose()
+          if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            e.stopPropagation()
+            onClose()
+          }
         }}
       />
       <Tool label={t('关闭搜索', 'Close search')} icon={X} onClick={onClose} />

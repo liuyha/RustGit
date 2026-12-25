@@ -142,6 +142,21 @@ test('合并后的两个父提交占用不同的图谱列', () => {
   )
 })
 
+test('筛选后的不连续提交复用空列，已排队的父提交保留原列', () => {
+  const rows = graphLanes([
+    { oid: 'a', parents: ['left', 'right', 'later'] },
+    { oid: 'left', parents: [] },
+    { oid: 'right', parents: ['later', 'side'] },
+    { oid: 'other', parents: ['missing'] },
+    { oid: 'side', parents: ['later'] },
+    { oid: 'later', parents: [] },
+  ])
+  assert.deepEqual(
+    rows.map((r) => r.lane),
+    [0, 0, 1, 1, 0, 2],
+  )
+})
+
 test('文件监听只清除失效勾选和已删除标签，保留最新草稿、分组与可用的代码块', () => {
   const base = { branch: 'main', oid: '123' }
   const changes = [

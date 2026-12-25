@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
+import { useRowWindow } from './useRowWindow'
+import { useEventCallback } from './useEventCallback'
 import { generationHint, missingProfile, resolveProfile } from './aiSettings'
 import { selectedStats } from './preview'
 import {
@@ -20,11 +22,12 @@ import {
   RefreshCw,
   Sparkles,
   Square,
+  Search,
   SquarePen,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Menu, Option, Tool } from './ui'
+import { Menu, Option, SearchField, Tool } from './ui'
 import { FileIcon } from './FileIcon'
 import { useText } from './localeContext'
 import { explain } from './errors'
@@ -48,9 +51,98 @@ export const modeOptions = (t: Text) =>
     ['batch', t('智能分批模式', 'Smart batches'), ListChecks],
   ] as const
 
-function ChangeGroup({
+type ChangeActions = {
+  toggle: (paths: string[], v: boolean) => void
+  open: (path: string) => void
+  showPath: boolean
+  locked: boolean
+}
+
+const ChangeRow = memo(function ChangeRow({
+  f,
+  index,
+  total,
+  checked,
+  current,
+  hunks,
+  showPath,
+  locked,
+  toggle,
+  open,
+  focus,
+}: ChangeActions & {
+  f: Change
+  index: number
+  total: number
+  checked: boolean
+  current: boolean
+  hunks?: number
+  focus: (path: string) => void
+}) {
+  const t = useText()
+  const untracked = f.status === '??'
+  const staged = indexOnly(f)
+  const label = untracked ? '?' : staged ? f.status[0] : f.status.replaceAll('.', '')
+  const hint = f.reason
+    ? explain(t, f.reason)
+    : staged
+      ? t('只提交已暂存内容，保留未暂存改动', 'Commit the staged version and keep unstaged changes')
+      : untracked
+        ? t('未跟踪文件', 'Untracked')
+        : f.status[0] !== '.'
+          ? t('已暂存', 'Staged')
+          : t('未暂存', 'Unstaged')
+  return (
+    <div
+      role="listitem"
+      aria-posinset={index + 1}
+      aria-setsize={total}
+      style={{ top: 'calc(var(--change-height) * ' + index + ')' }}
+      onFocus={() => focus(f.path)}
+      className="change-row"
+      title={(f.original ? f.original + ' → ' : '') + f.path + '\n' + hint}
+    >
+      <Checkbox
+        checked={checked}
+        aria-label={t('勾选 ', 'Select ') + f.path}
+        disabled={locked || !f.fingerprint}
+        onCheckedChange={(v) => toggle([f.path], v === true)}
+      />
+      <button
+        className="file-button"
+        aria-current={current ? 'true' : undefined}
+        onClick={() => open(f.path)}
+        aria-label={t('查看差异 ', 'View diff ') + f.path}
+      >
+        <FileIcon path={f.path} />
+        <span className={'file-name ' + (untracked || label === 'D' ? 'untracked' : '')}>
+          {filename(f.path)}
+        </span>
+        {staged && <span className="shrink-0 text-xs text-primary">{t('仅暂存', 'Index only')}</span>}
+        {hunks !== undefined && (
+          <span className="shrink-0 text-xs text-primary">
+            {hunks}
+            {t(' 块', ' hunks')}
+          </span>
+        )}
+        {showPath && (
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+            {f.original ? '← ' + f.original : parent(f.path)}
+          </span>
+        )}
+        <span className={'file-status ' + (untracked ? 'untracked' : '')} aria-label={hint}>
+          {!untracked && f.status[0] !== '.' && <i className="staged-dot" />}
+          {label}
+        </span>
+      </button>
+    </div>
+  )
+})
+
+const ChangeGroup = memo(function ChangeGroup({
   title,
   allFolded,
+  activePath,
   partial,
   items,
   chosen,
@@ -58,22 +150,22 @@ function ChangeGroup({
   open,
   showPath,
   locked,
-}: {
+}: ChangeActions & {
   title: string
   allFolded: boolean
+  activePath?: string
   partial: Record<string, number[]>
   items: Change[]
   chosen: Set<string>
-  toggle: (paths: string[], v: boolean) => void
-  open: (p: string) => void
-  showPath: boolean
-  locked: boolean
 }) {
   const t = useText()
   const [fold, setFold] = useState(allFolded)
+  const [focused, setFocused] = useState('')
+  const selected = useMemo(() => items.findIndex((f) => f.path === focused), [items, focused])
+  const { viewport, indices } = useRowWindow(fold ? 0 : items.length, 'group', selected)
+  const paths = useMemo(() => items.filter((f) => f.fingerprint).map((f) => f.path), [items])
+  const count = useMemo(() => paths.filter((p) => chosen.has(p)).length, [paths, chosen])
   if (!items.length) return null
-  const paths = items.filter((f) => f.fingerprint).map((f) => f.path)
-  const count = paths.filter((p) => chosen.has(p)).length
   const state = !count ? false : count === paths.length ? true : 'indeterminate'
   return (
     <section className="mb-3">
@@ -95,69 +187,38 @@ function ChangeGroup({
           <span className="text-xs text-muted-foreground">{items.length}</span>
         </button>
       </div>
-      {!fold &&
-        items.map((f, i) => {
-          const untracked = f.status === '??'
-          const staged = indexOnly(f)
-          const label = untracked ? '?' : staged ? f.status[0] : f.status.replaceAll('.', '')
-          const hint = f.reason
-            ? explain(t, f.reason)
-            : staged
-              ? t(
-                  '只提交已暂存内容，保留未暂存改动',
-                  'Commit the staged version and keep unstaged changes',
-                )
-              : untracked
-                ? t('未跟踪文件', 'Untracked')
-                : f.status[0] !== '.'
-                  ? t('已暂存', 'Staged')
-                  : t('未暂存', 'Unstaged')
-          return (
-            <div
-              key={f.path + i}
-              className="change-row"
-              title={(f.original ? f.original + ' → ' : '') + f.path + '\n' + hint}
-            >
-              <Checkbox
+      {!fold && (
+        <div
+          className="change-rows"
+          role="list"
+          aria-label={title}
+          ref={viewport}
+          style={{ height: 'calc(var(--change-height) * ' + items.length + ')' }}
+        >
+          {indices.map((index) => {
+            const f = items[index]
+            return (
+              <ChangeRow
+                key={f.path}
+                f={f}
+                index={index}
+                total={items.length}
                 checked={chosen.has(f.path)}
-                aria-label={t('勾选 ', 'Select ') + f.path}
-                disabled={locked || !f.fingerprint}
-                onCheckedChange={(v) => toggle([f.path], v === true)}
+                current={activePath === f.path}
+                hunks={Object.hasOwn(partial, f.path) ? partial[f.path].length : undefined}
+                showPath={showPath}
+                locked={locked}
+                toggle={toggle}
+                open={open}
+                focus={setFocused}
               />
-              <button
-                className="file-button"
-                onClick={() => open(f.path)}
-                aria-label={t('查看差异 ', 'View diff ') + f.path}
-              >
-                <FileIcon path={f.path} />
-                <span className={'file-name ' + (untracked || label === 'D' ? 'untracked' : '')}>
-                  {filename(f.path)}
-                </span>
-                {staged && (
-                  <span className="shrink-0 text-xs text-primary">{t('仅暂存', 'Index only')}</span>
-                )}
-                {Object.hasOwn(partial, f.path) && (
-                  <span className="shrink-0 text-xs text-primary">
-                    {partial[f.path].length}
-                    {t(' 块', ' hunks')}
-                  </span>
-                )}
-                {showPath && (
-                  <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                    {f.original ? '← ' + f.original : parent(f.path)}
-                  </span>
-                )}
-                <span className={'file-status ' + (untracked ? 'untracked' : '')} aria-label={hint}>
-                  {!untracked && f.status[0] !== '.' && <i className="staged-dot" />}
-                  {label}
-                </span>
-              </button>
-            </div>
-          )
-        })}
+            )
+          })}
+        </div>
+      )}
     </section>
   )
-}
+})
 
 export function CommitPanel({
   workbench: a,
@@ -190,37 +251,165 @@ export function CommitPanel({
   const prep = s.saved.commit
   const { selection, lastMode, plan } = prep
   const [allFolded, foldAll] = useState(false)
+  const list = useRef<HTMLDivElement>(null)
+  const searchButton = useRef<HTMLButtonElement>(null)
+  const [search, setSearch] = useState(false)
+  const [query, setQuery] = useState('')
+  const term = query.trim().toLowerCase()
+  const visible = useMemo(
+    () =>
+      term
+        ? changes.filter(
+            (f) => f.path.toLowerCase().includes(term) || f.original?.toLowerCase().includes(term),
+          )
+        : changes,
+    [changes, term],
+  )
+  const tracked = useMemo(() => visible.filter((f) => f.status !== '??'), [visible])
+  const untracked = useMemo(() => visible.filter((f) => f.status === '??'), [visible])
   const draft = a.amend ? (prep.amendDraft ?? '') : prep.draft
   const partial = Object.keys(prep.hunks).length > 0
-  const chosen = new Set(selection?.map((f) => f.path) ?? [])
-  const selected = changes.filter((f) => chosen.has(f.path))
-  const toggle = (paths: string[], v: boolean) =>
-    update({ selection: togglePaths(changes, selection ?? [], paths, v) })
+  const chosen = useMemo(() => new Set(selection.map((f) => f.path)), [selection])
+  const selected = useMemo(() => changes.filter((f) => chosen.has(f.path)), [changes, chosen])
+  const toggle = useEventCallback((paths: string[], v: boolean) =>
+    update({ selection: togglePaths(changes, selection, paths, v) }),
+  )
+  const openChange = useEventCallback(open)
   const mode = modeOptions(t).find((o) => o[0] === lastMode)!
   const ModeIcon = mode[2]
-  const titleLength = Array.from(draft.split('\n')[0]).length
+  const titleLength = Array.from(draft.split('\n', 1)[0]).length
   const batch = lastMode === 'batch'
   const generating = a.generation && !a.modal ? a.generation : undefined
   const hint = generationHint(resolveProfile(a.settings, s.workspace.id).client, t.locale)
   const disabled = locked || !!blocked || readOnly || (!chosen.size && !a.amend)
-  const totals = selected.reduce(
-    (acc, c) => {
-      const [added, removed] = selectedStats(s, c)
-      return [acc[0] + added, acc[1] + removed]
-    },
-    [0, 0],
+  const totals = useMemo(
+    () =>
+      selected.reduce(
+        (acc, c) => {
+          const [added, removed] = selectedStats(s, c)
+          return [acc[0] + added, acc[1] + removed]
+        },
+        [0, 0],
+      ),
+    [selected, prep.hunks, s.hunkStats],
+  )
+  const selectedVisible = useMemo(
+    () => visible.filter((f) => chosen.has(f.path)).length,
+    [visible, chosen],
   )
   const selectAll = () =>
     toggle(
-      changes.map((f) => f.path),
+      visible.map((f) => f.path),
       true,
     )
-  const clearSelection = () => update({ selection: [] })
-  const selectionTools = { chosen, toggle, open, showPath, locked, allFolded, partial: prep.hunks }
+  const clearSelection = () =>
+    term
+      ? toggle(
+          visible.map((f) => f.path),
+          false,
+        )
+      : update({ selection: [] })
+  const selectLabel = term ? t('全选匹配项', 'Select matches') : t('全选', 'Select all')
+  const clearLabel = term ? t('取消勾选匹配项', 'Deselect matches') : t('取消全选', 'Clear selection')
+  const canSelect = visible.some((f) => f.fingerprint && !chosen.has(f.path))
+  const hiddenSelection = chosen.size - selectedVisible
+  const rollbackHint =
+    hiddenSelection > 0
+      ? t(
+          '清除筛选后可核对全部已选项再回滚',
+          'Clear the filter to review all selected changes before rollback',
+        )
+      : undefined
+  const rollbackDisabled =
+    hiddenSelection > 0 ||
+    readOnly ||
+    locked ||
+    !!blocked ||
+    !chosen.size ||
+    partial ||
+    selected.some(indexOnly)
+  const foldLabel = allFolded ? t('全部展开', 'Expand all') : t('全部折叠', 'Collapse all')
+  const foldIcon = allFolded ? ChevronsUpDown : ChevronsDownUp
+  const toggleSearch = () => {
+    setQuery('')
+    setSearch(!search)
+    if (search) searchButton.current?.focus({ preventScroll: true })
+  }
+  const filterChanges = (text: string) => {
+    setQuery(text)
+    if (text.trim()) foldAll(false)
+    if (list.current) list.current.scrollTop = 0
+  }
+  const selectionTools = {
+    chosen,
+    toggle,
+    open: openChange,
+    showPath,
+    locked,
+    allFolded,
+    partial: prep.hunks,
+    activePath: a.target?.oid ? undefined : a.target?.path,
+  }
   return (
-    <aside className="commit-panel flex min-h-0 min-w-0 flex-col border-l" data-generating={!!generating}>
-      <div className="panel-title border-b">
+    <aside
+      tabIndex={-1}
+      aria-label={t('提交面板', 'Commit panel')}
+      className="commit-panel flex min-h-0 min-w-0 flex-col border-l"
+      data-generating={!!generating}
+    >
+      <div className="panel-title commit-header border-b">
         <h2 className="flex-1">{t('提交', 'Commit')}</h2>
+        <div className="change-tools flex items-center">
+          <Tool
+            ref={searchButton}
+            icon={Search}
+            label={t('筛选变更', 'Filter changes')}
+            aria-pressed={search}
+            onClick={toggleSearch}
+          />
+          <Tool
+            icon={RefreshCw}
+            label={t('刷新变更', 'Refresh changes')}
+            onClick={refresh}
+            disabled={locked}
+          />
+          <Tool
+            icon={CheckCheck}
+            label={selectLabel}
+            disabled={locked || !canSelect}
+            onClick={selectAll}
+          />
+          <Tool
+            className="clear-changes"
+            icon={Square}
+            label={clearLabel}
+            disabled={locked || !selectedVisible}
+            onClick={clearSelection}
+          />
+          <div className="separator" />
+          <Tool
+            className="extra-action"
+            icon={Files}
+            aria-pressed={showPath}
+            label={t('显示文件目录', 'Show directories')}
+            onClick={() => setShowPath(!showPath)}
+          />
+          <Tool
+            className="extra-action"
+            icon={foldIcon}
+            disabled={!changes.length}
+            label={foldLabel}
+            onClick={() => foldAll(!allFolded)}
+          />
+          <Tool
+            className="extra-action"
+            icon={Undo2}
+            label={t('回滚所选变更', 'Roll back selected changes')}
+            title={rollbackHint}
+            disabled={rollbackDisabled}
+            onClick={() => review('rollback')}
+          />
+        </div>
         <Menu
           trigger={
             <button className="tool" disabled={locked} aria-label={t('提交选项', 'Commit options')}>
@@ -228,11 +417,19 @@ export function CommitPanel({
             </button>
           }
         >
-          <Option icon={CheckCheck} disabled={!changes.length} onClick={selectAll}>
-            {t('全选', 'Select all')}
+          <Option icon={CheckCheck} disabled={!canSelect} onClick={selectAll}>
+            {selectLabel}
           </Option>
-          <Option icon={Square} disabled={!chosen.size} onClick={clearSelection}>
-            {t('取消全选', 'Clear selection')}
+          <Option icon={Square} disabled={!selectedVisible} onClick={clearSelection}>
+            {clearLabel}
+          </Option>
+          <Option icon={foldIcon} disabled={!changes.length} onClick={() => foldAll(!allFolded)}>
+            {foldLabel}
+          </Option>
+          <Option icon={Undo2} disabled={rollbackDisabled} onClick={() => review('rollback')}>
+            {hiddenSelection > 0
+              ? t('回滚前请清除筛选', 'Clear filter before rollback')
+              : t('回滚所选变更…', 'Roll back selected changes…')}
           </Option>
           <Option
             icon={RotateCcw}
@@ -267,77 +464,58 @@ export function CommitPanel({
           onClick={close}
         />
       </div>
-      <div className="change-tools flex h-10 shrink-0 items-center gap-1 px-3">
-        <Tool
-          icon={RefreshCw}
-          label={t('刷新变更', 'Refresh changes')}
-          onClick={refresh}
-          disabled={locked}
-        />
-        <Tool
-          icon={CheckCheck}
-          label={t('全选', 'Select all')}
-          disabled={locked || !changes.length}
-          onClick={selectAll}
-        />
-        <Tool
-          icon={Square}
-          label={t('取消全选', 'Clear selection')}
-          disabled={locked || !chosen.size}
-          onClick={clearSelection}
-        />
-        <div className="separator" />
-        <Tool
-          icon={Files}
-          aria-pressed={showPath}
-          label={t('显示文件目录', 'Show directories')}
-          onClick={() => setShowPath(!showPath)}
-        />
-        <Tool
-          icon={allFolded ? ChevronsUpDown : ChevronsDownUp}
-          disabled={!changes.length}
-          label={allFolded ? t('全部展开', 'Expand all') : t('全部折叠', 'Collapse all')}
-          onClick={() => foldAll(!allFolded)}
-        />
-        <Tool
-          icon={Undo2}
-          label={t('回滚所选变更', 'Roll back selected changes')}
-          disabled={
-            readOnly || locked || !!blocked || !chosen.size || partial || selected.some(indexOnly)
-          }
-          onClick={() => review('rollback')}
-        />
-      </div>
-      <div className="commit-changes min-h-0 flex-1 overflow-auto px-2.5">
-        {!changes.length ? (
-          <div className="empty mt-4 flex flex-col items-center gap-3">
-            <CheckCheck size={26} className="text-green-600" />
-            {t('没有本地变更', 'No local changes')}
-          </div>
-        ) : (
-          <>
-            <ChangeGroup
-              key={'tracked' + String(allFolded)}
-              {...selectionTools}
-              title={t('变更', 'Changes')}
-              items={changes.filter((f) => f.status !== '??')}
-            />
-            <ChangeGroup
-              key={String(allFolded)}
-              {...selectionTools}
-              title={t('未跟踪文件', 'Untracked files')}
-              items={changes.filter((f) => f.status === '??')}
-            />
-            {changes.some((f) => f.reason) && (
-              <p className="mx-2 mt-2 text-xs leading-relaxed text-muted-foreground">
-                {t(
-                  '不可勾选的文件请在 Git 中核对，悬停查看原因。',
-                  'Hover over unavailable files for details. Review them in Git.',
-                )}
-              </p>
-            )}
-          </>
+      <div className="commit-file-list min-h-0 flex flex-1 flex-col">
+        {search && (
+          <SearchField
+            value={query}
+            setValue={filterChanges}
+            onClose={toggleSearch}
+            placeholder={t('筛选变更', 'Filter changes')}
+          />
         )}
+        {term && (
+          <p className="change-results" role="status" title={rollbackHint}>
+            {t('匹配 ' + visible.length + ' 项', visible.length + ' matches')}
+            {hiddenSelection > 0 &&
+              t(
+                ' · 另有 ' + hiddenSelection + ' 项已选',
+                ' · ' + hiddenSelection + ' selected outside filter',
+              )}
+          </p>
+        )}
+        <div data-row-viewport className="commit-changes min-h-0 flex-1 overflow-auto px-2.5" ref={list}>
+          {term && !visible.length ? (
+            <div className="empty">{t('未找到匹配的变更', 'No matching changes')}</div>
+          ) : !changes.length ? (
+            <div className="empty mt-4 flex flex-col items-center gap-3">
+              <CheckCheck size={26} className="text-green-600" />
+              {t('没有本地变更', 'No local changes')}
+            </div>
+          ) : (
+            <>
+              <ChangeGroup
+                key={'tracked' + String(allFolded) + !!term}
+                {...selectionTools}
+                title={t('变更', 'Changes')}
+                items={tracked}
+              />
+              <ChangeGroup
+                key={String(allFolded) + !!term}
+                {...selectionTools}
+                title={t('未跟踪文件', 'Untracked files')}
+                items={untracked}
+              />
+              {visible.some((f) => f.reason) && (
+                <p className="mx-2 mt-2 text-xs leading-relaxed text-muted-foreground">
+                  {t(
+                    '不可勾选的文件请在 Git 中核对，悬停查看原因。',
+                    'Hover over unavailable files for details. Review them in Git.',
+                  )}
+                </p>
+              )}
+            </>
+          )}
+        </div>
       </div>
       <div className="commit-form shrink-0 border-t">
         {needsRepair && (
@@ -354,7 +532,7 @@ export function CommitPanel({
         {blocked && (
           <div className="mb-2 text-xs leading-relaxed text-amber-700">{explain(t, blocked)}</div>
         )}
-        <div className="mb-2 flex items-center gap-2">
+        <div className="commit-mode-row mb-2 flex items-center gap-2">
           <Menu
             align="start"
             trigger={
@@ -442,7 +620,7 @@ export function CommitPanel({
               }}
             />
           )}
-          <div className="flex items-center gap-2 px-2 pb-1.5 text-xs text-muted-foreground">
+          <div className="generation-tools flex items-center gap-2 px-2 pb-1.5 text-xs text-muted-foreground">
             {generating ? (
               <>
                 <span role="status" className="generate generate-action" data-generating="true">
@@ -462,9 +640,9 @@ export function CommitPanel({
                 <button
                   className="generate generate-action"
                   data-generating="false"
-                  disabled={locked || needsRepair || (batch && !chosen.size)}
+                  disabled={locked || needsRepair || !chosen.size}
                   onClick={() => a.generate()}
-                  title={hint}
+                  title={chosen.size ? hint : t('请先勾选变更', 'Select changes first')}
                 >
                   <Sparkles size={15} />
                   {batch ? t('生成提交计划', 'Suggest batches') : t('生成提交说明', 'Generate message')}

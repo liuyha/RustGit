@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   CheckCheck,
   ChevronDown,
@@ -9,7 +9,9 @@ import {
   GitCommitHorizontal,
   ListChecks,
   ListTree,
-  Minus,
+  PanelRightClose,
+  Search,
+  Square,
   RefreshCw,
   Settings,
   Sparkles,
@@ -29,7 +31,7 @@ import { toast } from 'sonner'
 import { useText } from './localeContext'
 import { FileIcon } from './FileIcon'
 import { directory, filename, headOf, type Change, type Repo } from './model'
-import { countText, Menu, Option, Tool } from './ui'
+import { countText, Menu, Option, SearchField, Tool } from './ui'
 import {
   languageName,
   previewInput,
@@ -165,7 +167,28 @@ export function CommitPanel({
   const [warnEmpty, setWarnEmpty] = useState(false)
   const [signOff, setSignOff] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
-  const selected = changes.filter((f) => checked.includes(f.path))
+  const [search, setSearch] = useState(false)
+  const [query, setQuery] = useState('')
+  const searchButton = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const term = query.trim().toLowerCase()
+  const visible = useMemo(
+    () => (term ? changes.filter((f) => f.path.toLowerCase().includes(term)) : changes),
+    [changes, term],
+  )
+  const chosen = useMemo(() => new Set(checked), [checked])
+  const selected = useMemo(() => changes.filter((f) => chosen.has(f.path)), [changes, chosen])
+  const matches = visible.filter((f) => chosen.has(f.path)).length
+  const hiddenSelection = selected.length - matches
+  const rollbackDisabled = !selected.length || hiddenSelection > 0
+  const selectLabel = term ? t('全选匹配项', 'Select matches') : t('全选', 'Select all')
+  const clearLabel = term ? t('取消勾选匹配项', 'Deselect matches') : t('取消全选', 'Deselect all')
+  const folded = groups.every((_, i) => collapse.includes(i))
+  const toggleSearch = () => {
+    setSearch(!search)
+    setQuery('')
+    if (search) searchButton.current?.focus({ preventScroll: true })
+  }
   const filesSelected = countText(selected.length, t)
   const signOffAdded = t(
     '已添加签署行，请复核后再次提交。',
@@ -253,120 +276,185 @@ export function CommitPanel({
     setWarnEmpty(false)
   }
   return (
-    <aside className="commit-panel flex min-h-0 min-w-0 flex-col border-l">
-      <div className="panel-title border-b">
-        <h2>{t('提交', 'Commit')}</h2>
-        <div className="ml-auto flex">
-          <Menu
-            trigger={
-              <button className="tool" aria-label={t('提交选项', 'Commit options')}>
-                <Ellipsis size={17} />
-              </button>
-            }
-          >
-            <Option icon={CheckCheck} onClick={() => check(changes, true)}>
-              {t('全选', 'Select all')}
-            </Option>
-            <Option onClick={() => check(changes, false)}>{t('取消全选', 'Deselect all')}</Option>
-            <DropdownMenuSeparator />
-            <Option chosen={showPaths} onClick={() => onShowPaths(!showPaths)}>
-              {t('显示文件目录', 'Show directory paths')}
-            </Option>
-          </Menu>
-          <Tool icon={Minus} label={t('隐藏提交面板', 'Hide commit panel')} onClick={onClose} />
-        </div>
-      </div>
-      <div className="change-tools flex h-[38px] shrink-0 items-center gap-0.5 px-2">
+    <aside
+      tabIndex={-1}
+      aria-label={t('提交面板', 'Commit panel')}
+      className="commit-panel flex min-h-0 min-w-0 flex-col border-l"
+    >
+      <div className="panel-title commit-header border-b">
+        <h2 className="flex-1">{t('提交', 'Commit')}</h2>
+        <Tool
+          ref={searchButton}
+          icon={Search}
+          label={t('筛选变更', 'Filter changes')}
+          aria-pressed={search}
+          onClick={toggleSearch}
+        />
         <Tool icon={RefreshCw} label={t('刷新变更', 'Refresh changes')} onClick={refresh} />
         <Tool
+          icon={CheckCheck}
+          label={selectLabel}
+          disabled={matches === visible.length}
+          onClick={() => check(visible, true)}
+        />
+        <Tool
+          className="clear-changes"
+          icon={Square}
+          label={clearLabel}
+          disabled={!matches}
+          onClick={() => check(visible, false)}
+        />
+        <Tool
+          className="extra-action"
+          icon={folded ? ChevronsUpDown : ChevronsDownUp}
+          label={
+            folded
+              ? t('展开所有文件组', 'Expand all file groups')
+              : t('折叠所有文件组', 'Collapse all file groups')
+          }
+          onClick={() => setCollapse(folded ? [] : [0, 1])}
+        />
+        <Tool
+          className="extra-action"
           icon={Undo2}
           label={t('回滚所选变更', 'Roll back selected changes')}
-          disabled={!selected.length}
+          disabled={rollbackDisabled}
           onClick={() => setRollback(true)}
         />
-        <span className="separator" />
-        <Tool
-          icon={ChevronsUpDown}
-          label={t('展开所有文件组', 'Expand all file groups')}
-          onClick={() => setCollapse([])}
-        />
-        <Tool
-          icon={ChevronsDownUp}
-          label={t('折叠所有文件组', 'Collapse all file groups')}
-          onClick={() => setCollapse([0, 1])}
-        />
+        <Menu
+          trigger={
+            <button className="tool" aria-label={t('提交选项', 'Commit options')}>
+              <Ellipsis size={17} />
+            </button>
+          }
+        >
+          <Option
+            icon={CheckCheck}
+            disabled={matches === visible.length}
+            onClick={() => check(visible, true)}
+          >
+            {selectLabel}
+          </Option>
+          <Option icon={Square} disabled={!matches} onClick={() => check(visible, false)}>
+            {clearLabel}
+          </Option>
+          <Option icon={ChevronsUpDown} onClick={() => setCollapse([])}>
+            {t('展开所有文件组', 'Expand all file groups')}
+          </Option>
+          <Option icon={ChevronsDownUp} onClick={() => setCollapse([0, 1])}>
+            {t('折叠所有文件组', 'Collapse all file groups')}
+          </Option>
+          <Option icon={Undo2} disabled={rollbackDisabled} onClick={() => setRollback(true)}>
+            {hiddenSelection > 0
+              ? t('回滚前请清除筛选', 'Clear filter before rollback')
+              : t('回滚所选变更…', 'Roll back selected changes…')}
+          </Option>
+          <DropdownMenuSeparator />
+          <Option chosen={showPaths} onClick={() => onShowPaths(!showPaths)}>
+            {t('显示文件目录', 'Show directory paths')}
+          </Option>
+        </Menu>
+        <Tool icon={PanelRightClose} label={t('隐藏提交面板', 'Hide commit panel')} onClick={onClose} />
       </div>
-      <div className="commit-changes min-h-0 flex-1 overflow-auto px-2 pb-2">
-        {groups.map((group, i) => {
-          const files = changes.filter((c) => (i === 1 ? c.status === '?' : c.status !== '?'))
-          if (!files.length) return null
-          const n = files.filter((c) => checked.includes(c.path)).length
-          const expanded = !collapse.includes(i)
-          const Arrow = expanded ? ChevronDown : ChevronRight
-          return (
-            <section key={i} className="mb-1">
-              <div className="group-check">
-                <button
-                  aria-label={(expanded ? t('折叠', 'Collapse ') : t('展开', 'Expand ')) + group}
-                  onClick={() => toggle(i)}
-                >
-                  <Arrow size={14} />
-                </button>
-                <Checkbox
-                  aria-label={t('选择', 'Select ') + group}
-                  checked={n === files.length ? true : n ? 'indeterminate' : false}
-                  onCheckedChange={(on) => check(files, !!on)}
-                />
-                <button
-                  className="flex flex-1 flex-wrap items-center gap-x-2"
-                  onClick={() => toggle(i)}
-                  aria-expanded={expanded}
-                >
-                  <span className="font-semibold">{group}</span>
-                  <span className="text-xs text-muted-foreground">{countText(files.length, t)}</span>
-                </button>
-              </div>
-              {expanded &&
-                files.map((file) => {
-                  const path = file.path
-                  const showDiff = t(`查看 ${path} 的差异`, `Show diff for ${path}`)
-                  return (
-                    <div key={path} className="change-row">
-                      <Checkbox
-                        aria-label={t('选择 ', 'Select ') + path}
-                        checked={checked.includes(path)}
-                        onCheckedChange={(on) => check([file], !!on)}
-                      />
-                      <button
-                        title={showDiff}
-                        aria-label={showDiff}
-                        className="file-button"
-                        onClick={() => onOpen(file)}
-                      >
-                        <FileIcon path={path} />
-                        <span className={'file-name ' + (i ? 'untracked' : '')}>{filename(path)}</span>
-                        {showPaths && (
-                          <span className="truncate text-xs text-muted-foreground">
-                            {directory(path) || repo.name}
-                          </span>
-                        )}
-                        <span className={'file-status ' + (i ? 'untracked' : '')}>{file.status}</span>
-                      </button>
-                    </div>
-                  )
-                })}
-            </section>
-          )
-        })}
-        {!changes.length && (
-          <div className="empty flex flex-col items-center gap-2 py-12">
-            <CheckCheck size={25} className="text-green-600" />
-            {t('没有本地变更', 'No local changes')}
-          </div>
+      <div className="commit-file-list min-h-0 flex flex-1 flex-col">
+        {search && (
+          <SearchField
+            value={query}
+            setValue={(text) => {
+              setQuery(text)
+              if (text.trim()) setCollapse([])
+              if (list.current) list.current.scrollTop = 0
+            }}
+            onClose={toggleSearch}
+            placeholder={t('筛选变更', 'Filter changes')}
+          />
         )}
+        {term && (
+          <p role="status" className="mx-2.5 mb-1.5 text-xs text-muted-foreground">
+            {t('匹配 ' + visible.length + ' 项', visible.length + ' matches')}
+            {hiddenSelection > 0 &&
+              t(
+                ' · 另有 ' + hiddenSelection + ' 项已选',
+                ' · ' + hiddenSelection + ' selected outside filter',
+              )}
+          </p>
+        )}
+        <div ref={list} className="commit-changes min-h-0 flex-1 overflow-auto px-2 pb-2">
+          {groups.map((group, i) => {
+            const files = visible.filter((c) => (i === 1 ? c.status === '?' : c.status !== '?'))
+            if (!files.length) return null
+            const n = files.filter((c) => chosen.has(c.path)).length
+            const expanded = !collapse.includes(i)
+            const Arrow = expanded ? ChevronDown : ChevronRight
+            return (
+              <section key={i} className="mb-1">
+                <div className="group-check">
+                  <button
+                    aria-label={(expanded ? t('折叠', 'Collapse ') : t('展开', 'Expand ')) + group}
+                    onClick={() => toggle(i)}
+                  >
+                    <Arrow size={14} />
+                  </button>
+                  <Checkbox
+                    aria-label={t('选择', 'Select ') + group}
+                    checked={n === files.length ? true : n ? 'indeterminate' : false}
+                    onCheckedChange={(on) => check(files, !!on)}
+                  />
+                  <button
+                    className="flex flex-1 flex-wrap items-center gap-x-2"
+                    onClick={() => toggle(i)}
+                    aria-expanded={expanded}
+                  >
+                    <span className="font-semibold">{group}</span>
+                    <span className="text-xs text-muted-foreground">{countText(files.length, t)}</span>
+                  </button>
+                </div>
+                {expanded &&
+                  files.map((file) => {
+                    const path = file.path
+                    const showDiff = t(`查看 ${path} 的差异`, `Show diff for ${path}`)
+                    return (
+                      <div key={path} className="change-row">
+                        <Checkbox
+                          aria-label={t('选择 ', 'Select ') + path}
+                          checked={chosen.has(path)}
+                          onCheckedChange={(on) => check([file], !!on)}
+                        />
+                        <button
+                          title={showDiff}
+                          aria-label={showDiff}
+                          className="file-button"
+                          onClick={() => onOpen(file)}
+                        >
+                          <FileIcon path={path} />
+                          <span className={'file-name ' + (i ? 'untracked' : '')}>{filename(path)}</span>
+                          {showPaths && (
+                            <span className="truncate text-xs text-muted-foreground">
+                              {directory(path) || repo.name}
+                            </span>
+                          )}
+                          <span className={'file-status ' + (i ? 'untracked' : '')}>{file.status}</span>
+                        </button>
+                      </div>
+                    )
+                  })}
+              </section>
+            )
+          })}
+          {term && !visible.length ? (
+            <div className="empty">{t('未找到匹配的变更', 'No matching changes')}</div>
+          ) : (
+            !changes.length && (
+              <div className="empty flex flex-col items-center gap-2 py-12">
+                <CheckCheck size={25} className="text-green-600" />
+                {t('没有本地变更', 'No local changes')}
+              </div>
+            )
+          )}
+        </div>
       </div>
       <div className="commit-form shrink-0 border-t">
-        <div className="mb-1.5 flex shrink-0 flex-wrap items-center justify-between gap-1">
+        <div className="commit-mode-row mb-1.5 flex shrink-0 flex-wrap items-center justify-between gap-1">
           <ModePicker
             mode={mode}
             amend={amend}
@@ -383,11 +471,17 @@ export function CommitPanel({
                 : t('修改上次提交', 'Amend last commit')
             }
           >
-            <Checkbox disabled={batch} checked={amend} onCheckedChange={(on) => toggleAmend(!!on)} />
-            {t('修改上次提交', 'Amend')}
+            <Checkbox
+              aria-label={t('修改上次提交', 'Amend')}
+              disabled={batch}
+              checked={amend}
+              onCheckedChange={(on) => toggleAmend(!!on)}
+            />
+            <span className="amend-full">{t('修改上次提交', 'Amend')}</span>
+            <span className="amend-short">{t('修订', 'Amend')}</span>
           </label>
         </div>
-        <div className="mb-2 flex shrink-0 items-center gap-2">
+        <div className="commit-totals mb-2 flex shrink-0 items-center gap-2">
           <span className="mr-auto truncate text-xs text-muted-foreground">
             <span className="selected-word">{t('已选 ', '')}</span>
             {filesSelected}
@@ -446,7 +540,7 @@ export function CommitPanel({
                 update({ message: e.target.value })
               }}
               onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                if (!e.nativeEvent.isComposing && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                   e.preventDefault()
                   submit(e.shiftKey)
                 }
@@ -645,7 +739,7 @@ export function CommitPanel({
               variant="destructive"
               onClick={() => {
                 const prev = { changes, checked }
-                update({ changes: changes.filter((f) => !checked.includes(f.path)), checked: [] })
+                update({ changes: changes.filter((f) => !chosen.has(f.path)), checked: [] })
                 setRollback(false)
                 toast(t('已回滚变更', 'Changes rolled back'), {
                   action: { label: t('撤销', 'Undo'), onClick: () => update(prev) },

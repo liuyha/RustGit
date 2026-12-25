@@ -390,16 +390,20 @@ export function closeTab(view: View, path: string): Partial<View> {
 }
 
 export function graphLanes(commits: Commit[]) {
-  const lanes: (string | null)[] = []
+  const pending = new Map<string, number>()
+  const occupied = new Set<number>()
+  let free = 0
   return commits.map((c) => {
-    let lane = lanes.indexOf(c.oid)
-    if (lane < 0) lane = lanes.indexOf(null)
-    if (lane < 0) lane = lanes.length
-    lanes[lane] = null
+    const lane = pending.get(c.oid) ?? free
+    pending.delete(c.oid)
+    occupied.delete(lane)
+    free = Math.min(free, lane)
     for (const [index, parent] of c.parents.entries()) {
-      if (lanes.includes(parent)) continue
-      const open = index === 0 ? lane : lanes.indexOf(null)
-      lanes[open < 0 ? lanes.length : open] = parent
+      if (pending.has(parent)) continue
+      const next = index === 0 ? lane : free
+      pending.set(parent, next)
+      occupied.add(next)
+      while (occupied.has(free)) free++
     }
     return { ...c, lane }
   })
