@@ -9,6 +9,28 @@ use url::Url;
 
 const BAD: &str = "invalid_settings";
 const BUILTINS: &str = include_str!("../../../src/builtins.json");
+// Unedited built-ins are stored in Chinese even when displayed in English.
+pub(super) const PREVIOUS_CONVENTIONAL_BODY: &str =
+    "根据 {{repo}} 仓库 {{branch}} 分支的变更，用{{language}}写一条 Git 提交说明。
+首行采用 type(scope): 摘要 格式，类型使用 feat、fix、docs 等英文标识。范围不明确时省略括号和范围。
+只描述有依据的变更，不要添加解释或代码块。
+
+{{stats}}
+{{files}}";
+pub(super) const PREVIOUS_CHANGELOG_BODY: &str =
+    "为 {{repo}} 编写一条{{language}}提交说明。首行概括这次提交的主要目的，空一行后用短横线列出各模块的改动。
+相关文件合并为一项，避免推测未提供的实现细节。
+
+分支：{{branch}}
+{{stats}}
+{{files}}";
+pub(super) const PREVIOUS_BATCH_BODY: &str =
+    "为 {{repo}} 仓库的 {{branch}} 分支规划提交。按改动目的分组，参考模块范围和依赖关系确定先后顺序。
+仅使用下方勾选的文件，每个文件整份分配且只出现一次。属于同一功能的改动可以跨目录，只有一个目的时只安排一批。
+按建议顺序列出每批的文件路径，用{{language}}说明分组理由并标记需要人工确认的改动。只输出分批计划，不生成提交消息，不执行提交。
+
+{{stats}}
+{{files}}";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -406,7 +428,8 @@ impl Store {
             )
             .map_err(storage_error)?;
         let data: Value = serde_json::from_str(&raw).map_err(|_| BAD)?;
-        let mut values = serde_json::to_value(Settings::default()).map_err(|_| BAD)?;
+        let defaults = Settings::default();
+        let mut values = serde_json::to_value(&defaults).map_err(|_| BAD)?;
         for (name, option) in values.as_object_mut().unwrap() {
             if let Some(stored) = data.get(name) {
                 *option = stored.clone()
@@ -439,6 +462,19 @@ impl Store {
                 });
         }
         let mut s: Settings = serde_json::from_value(values).map_err(|_| BAD)?;
+        // Saved libraries replace the whole array. Match both ID and body to preserve copies and edits.
+        for prompt in s.ai_prompts.iter_mut().filter(|p| {
+            matches!(
+                (p.id.as_str(), p.body.as_str()),
+                ("conventional", PREVIOUS_CONVENTIONAL_BODY)
+                    | ("changelog", PREVIOUS_CHANGELOG_BODY)
+                    | ("batch", PREVIOUS_BATCH_BODY)
+            )
+        }) {
+            if let Some(current) = defaults.ai_prompts.iter().find(|p| p.id == prompt.id) {
+                prompt.body.clone_from(&current.body);
+            }
+        }
         s.ai_profiles.overrides.clear();
         let mut q = self
             .db
@@ -462,7 +498,6 @@ impl Store {
         if s.ai_clients.is_empty() || s.ai_prompts.is_empty() {
             let missing_clients = s.ai_clients.is_empty();
             let missing_prompts = s.ai_prompts.is_empty();
-            let defaults = Settings::default();
             if missing_clients {
                 s.ai_clients = defaults.ai_clients;
             }

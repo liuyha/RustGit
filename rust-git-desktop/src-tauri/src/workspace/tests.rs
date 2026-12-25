@@ -357,6 +357,58 @@ fn typed_profiles_inherit_and_defaults_apply_atomically_across_restarts() {
 }
 
 #[test]
+fn refreshes_only_unchanged_builtin_prompt_bodies_in_saved_libraries() {
+    let mut store = Store::temporary().unwrap();
+    let mut prefs = store.settings().unwrap();
+    let templates = [
+        (
+            "conventional",
+            preferences::PREVIOUS_CONVENTIONAL_BODY,
+            "<emoji> <type>(<scope>): <subject>",
+        ),
+        (
+            "changelog",
+            preferences::PREVIOUS_CHANGELOG_BODY,
+            "- <emoji> <type>(<scope>): <subject>",
+        ),
+        ("batch", preferences::PREVIOUS_BATCH_BODY, "按实际变更目的"),
+    ];
+    for (id, previous, marker) in templates {
+        let prompt = prefs.ai_prompts.iter_mut().find(|p| p.id == id).unwrap();
+        assert!(prompt.body.contains(marker));
+        if id == "batch" {
+            assert!(prompt.body.contains("不生成提交消息"));
+        }
+        prompt.name = format!("团队规范 {id}");
+        prefs.ai_prompts.insert(
+            0,
+            Prompt {
+                id: format!("{id}-copy"),
+                name: format!("副本 {id}"),
+                body: previous.into(),
+            },
+        );
+    }
+    prefs.ai_profiles.global.prompt_id = "conventional-copy".into();
+    prefs.ai_profiles.global.aggregate_prompt_id = "changelog-copy".into();
+    prefs.ai_profiles.global.batch_prompt_id = "batch-copy".into();
+    let expected = prefs.clone();
+    for (id, previous, _) in templates {
+        let prompt = prefs.ai_prompts.iter_mut().find(|p| p.id == id).unwrap();
+        prompt.body = previous.into();
+    }
+    store.apply(&prefs).unwrap();
+    assert_eq!(store.settings().unwrap(), expected);
+
+    for (id, _, _) in templates {
+        let prompt = prefs.ai_prompts.iter_mut().find(|p| p.id == id).unwrap();
+        prompt.body.push_str("\n保留工单号。");
+    }
+    store.apply(&prefs).unwrap();
+    assert_eq!(store.settings().unwrap(), prefs);
+}
+
+#[test]
 fn upgrades_legacy_preferences_without_destroying_workspace_data() {
     let mut store = Store::temporary().unwrap();
     store.db.execute("UPDATE app_state SET preferences_json=?1",[r#"{"uiLanguage":"en","agent":"claude","timeout":160,"outputLanguage":"ja","sideBySide":true}"#]).unwrap();

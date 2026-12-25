@@ -38,9 +38,20 @@ export async function verify(app) {
     assert.equal(await modal().count(), 0)
     assert.ok(await draft.isEditable())
     const original = await draft.inputValue()
-    assert.match(original, mode === 'normal' ? /^feat\(review-rule\)/ : /^交付审核规则样本列表/)
+    if (mode === 'normal') assert.match(original, /^💥 feat\(review-rule\): .+$/)
+    else {
+      const [title, blank, ...bullets] = original.split('\n')
+      assert.match(title, /^交付审核规则样本列表/)
+      assert.equal(blank, '')
+      assert.equal(bullets.length, 3)
+      assert.match(bullets[0], /^- 💥 feat\(review-rule\): .+$/)
+      assert.match(bullets[1], /^- 🏰 chore\(env\): .+$/)
+      assert.match(bullets[2], /^- 🏰 chore\(package\): .+$/)
+    }
     const edited =
-      mode === 'normal' ? original + '并更新配置' : original.replace('修改环境', '单独核对测试环境开关')
+      mode === 'normal'
+        ? original + '并更新配置'
+        : original.replace('切换测试服务地址并开启试跑', '单独核对测试环境开关')
     assert.notEqual(edited, original)
     assert.equal(
       edited.split('\n').filter((line) => line.startsWith('- ')).length,
@@ -67,7 +78,11 @@ export async function verify(app) {
     await button('提交选项').click()
     await menuItem('预览本次输入…').click()
     const preview = page.getByLabel('本批提交消息输入')
-    assert.match(await page.getByLabel('分批规划输入').innerText(), /6 个文件，新增 46 行，删除 7 行/)
+    const planning = await page.getByLabel('分批规划输入').innerText()
+    assert.match(planning, /6 个文件，新增 46 行，删除 7 行/)
+    assert.match(planning, /按实际变更目的/)
+    assert.doesNotMatch(planning, /<emoji>/)
+    assert.match(await preview.innerText(), /只输出最终的一行提交信息/)
     assert.match(await preview.innerText(), /4 个文件，新增 42 行，删除 4 行/)
     assert.match(await preview.innerText(), /services\/review\.ts/)
     await page.getByLabel('预览批次').selectOption('1')
@@ -89,7 +104,7 @@ export async function verify(app) {
   command('split')
   await button('重新生成说明…').first().click()
   await waitIdle()
-  assert.equal(await first.inputValue(), '仅调整样本页面和组件')
+  assert.equal(await first.inputValue(), '💥 feat(review-rule): 在审核规则页面展示样本列表及空状态')
   await page.keyboard.press('Escape')
   await done()
   await showInputs()

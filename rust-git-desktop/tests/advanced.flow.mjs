@@ -70,13 +70,18 @@ export async function verify(app) {
   await button('生成提交说明').click()
   await waitIdle()
   assert.equal(await modal().count(), 0)
-  assert.match(await draft.inputValue(), /更新排序\n- 增加样本/)
+  assert.match(
+    await draft.inputValue(),
+    /^调整审核列表排序.+\n\n- 💥 feat\(review\): .+\n- 🏰 chore\(config\): .+$/,
+  )
   await draft.fill('整理审核工作台\n\n- 更新排序\n- 手动改写的样本说明')
   await mode('智能分批模式')
   scenario('plan')
   await button('生成提交计划').click()
   const first = page.getByLabel('批次说明 1')
   const second = page.getByLabel('批次说明 2')
+  const reviewTitle = '💥 feat(review): 过滤审核列表中的空值并按默认顺序排序'
+  const regeneratedTitle = '💥 feat(review): 在返回审核列表前过滤空值并排序'
   const generateAll = button('一键生成提交说明')
   const footer = modal().locator('footer').getByRole('button')
   await generateAll.waitFor()
@@ -98,8 +103,8 @@ export async function verify(app) {
   try {
     await startMessages('plan')
     await page.waitForFunction(
-      () => document.querySelector('[aria-label="批次说明 1"]')?.value === '改进审核排序',
-      undefined,
+      (title) => document.querySelector('[aria-label="批次说明 1"]')?.value === title,
+      reviewTitle,
       { timeout: 10000 },
     )
     await page.locator('.batch-card[data-generating=true]').getByLabel('批次说明 2').waitFor()
@@ -109,20 +114,20 @@ export async function verify(app) {
     await snap('plan-progress')
     await button('取消生成').click()
     await waitIdle()
-    assert.equal(await first.inputValue(), '改进审核排序')
+    assert.equal(await first.inputValue(), reviewTitle)
     assert.equal(await second.inputValue(), '')
     assert.deepEqual(await footer.allTextContents(), ['一键生成提交说明'])
     assert.equal(head(), initial)
     await startMessages('plan-retry')
-    assert.equal(await first.inputValue(), '改进审核排序')
+    assert.equal(await first.inputValue(), reviewTitle)
     assert.equal(await second.inputValue(), '')
   } finally {
     writeFileSync(join(home, 'plan-second.release'), '')
   }
   await button('提交 2 批…').waitFor()
   assert.deepEqual((await footer.allTextContents()).sort(), ['提交 2 批…', '提交并推送…'])
-  assert.equal(await first.inputValue(), '改进审核排序')
-  assert.equal(await second.inputValue(), '加入样本')
+  assert.equal(await first.inputValue(), reviewTitle)
+  assert.equal(await second.inputValue(), '🏰 chore(config): 新增默认启用的 enabled 开关')
   assert.ok(await first.isEditable())
   assert.ok(await second.isEditable())
   assert.equal(head(), initial)
@@ -138,7 +143,7 @@ export async function verify(app) {
   scenario('single-batch')
   await button('重新生成说明…').first().click()
   await waitIdle()
-  assert.equal(await first.inputValue(), '分别生成的排序说明')
+  assert.equal(await first.inputValue(), regeneratedTitle)
   assert.equal(await second.inputValue(), '手动样本说明')
   await button('向上移动').last().click()
   assert.equal(await first.inputValue(), '手动样本说明')
@@ -147,7 +152,7 @@ export async function verify(app) {
   await button('先提交，再核对推送').waitFor()
   assert.match(await modal().innerText(), /origin\/main/)
   assert.match(await modal().innerText(), /手动样本说明/)
-  assert.doesNotMatch(await modal().innerText(), /分别生成的排序说明/)
+  assert.ok(!(await modal().innerText()).includes(regeneratedTitle))
   await button('取消').click()
   assert.equal(head(), initial)
   await button('查看计划').click()

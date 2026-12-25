@@ -1378,7 +1378,10 @@ fn batch_inputs_use_actual_group_statistics_and_never_mix_patches() {
     let planning =
         crate::agent::preview(&repo, &prep, &settings, "test", None, false, None).unwrap();
     assert!(planning.text.contains("2 个文件，新增 3 行，删除 4 行"));
-    assert!(!planning.text.contains("type(scope)") && !planning.text.contains("not-selected"));
+    assert!(planning.text.contains("按实际变更目的") && planning.text.contains("不生成提交消息"));
+    assert!(planning.text.contains("alpha-content") && planning.text.contains("bravo-content"));
+    let format = "<emoji> <type>(<scope>): <subject>";
+    assert!(!planning.text.contains(format) && !planning.text.contains("not-selected"));
     assert!(planning.requests.is_empty());
     let mut proposal = Plan {
         base: prep.base.clone().unwrap(),
@@ -1409,7 +1412,26 @@ fn batch_inputs_use_actual_group_statistics_and_never_mix_patches() {
     assert!(content
         .requests
         .iter()
-        .all(|r| r.contains("type(scope)") && !r.contains("{{") && !r.contains("not-selected")));
+        .all(|r| r.contains(format) && !r.contains("{{") && !r.contains("not-selected")));
+    // A batch must receive exactly the normal-mode request for its own selection.
+    for (batch, request) in proposal.batches.iter().zip(&content.requests) {
+        let paths: Vec<_> = batch.paths.iter().map(String::as_str).collect();
+        let normal = select(&repo, &paths);
+        let expected =
+            crate::agent::preview(&repo, &normal, &settings, "test", None, false, None).unwrap();
+        assert_eq!(request, &expected.text);
+        let retry = crate::agent::preview(
+            &repo,
+            &prep,
+            &settings,
+            "test",
+            Some(&batch.id),
+            false,
+            None,
+        )
+        .unwrap();
+        assert_eq!(retry.text, expected.text);
+    }
     proposal.batches[0].paths[0] = "c.txt".into();
     assert_eq!(preview(&proposal).unwrap_err(), "agent_plan");
     proposal.batches[0].paths[0] = "b.txt".into();

@@ -59,12 +59,50 @@ test('四份示例提示词可直接编辑并预览', () => {
   }
 })
 
-test('智能分批规划只分配文件和顺序，不要求同时撰写消息', () => {
+test('约定式提交预览包含所选变更、标题规范和自检要求，输出语言可单独设置', () => {
+  const template = initialPrompts.find((item) => item.id === 'conventional')
+  const repo = makeRepo('demo', '#000', 'DM', 'feature/list')
+  const text = renderPrompt(template, repo, '简体中文')
+  assert.match(text, /仓库：demo\n分支：feature\/list/)
+  assert.match(text, /实际 Git Diff/)
+  assert.match(text, /<emoji> <type>\(<scope>\): <subject>/)
+  assert.match(text, /不得将 refactor 作为默认类型/)
+  assert.match(text, /使用简体中文/)
+  assert.match(text, /15～40 个汉字/)
+  assert.match(text, /输出前自检/)
+  assert.match(text, /只输出最终的一行提交信息/)
+  assert.match(renderPrompt(template, repo, '日本語', 'en'), /Write in Japanese/)
+})
+
+test('聚合模板示例使用无前缀总标题、空行和各不重复的约定式正文', () => {
+  const template = initialPrompts.find((item) => item.id === 'changelog')
+  const repo = makeRepo('demo', '#000', 'DM', 'feature/list')
+  for (const locale of ['zh', 'en']) {
+    const text = renderPrompt(template, repo, '简体中文', locale)
+    assert.ok(text.includes('- <emoji> <type>(<scope>): <subject>'))
+    assert.match(text, /feature\/list/)
+    const example = text.split(locale === 'zh' ? '## 格式示例\n\n' : '## Example format\n\n')[1]
+    const [title, body] = example.split('\n\n')
+    assert.match(title, /^[^\n]+Maven.+IDE.+$/)
+    assert.doesNotMatch(title, /\p{Extended_Pictographic}|^[-\w]+\(|^-/u)
+    const lines = body.split('\n')
+    assert.deepEqual(
+      lines.map((line) => line.match(/^- 🏰 chore\(([a-z-]+)\): .+$/u)?.[1]),
+      ['maven', 'ui-deps', 'openidea'],
+    )
+  }
+})
+
+test('智能分批按实际目的规划整文件归属、依赖顺序和混合改动复核，单独生成消息', () => {
   const prompt = initialPrompts.find((item) => item.id === 'batch')
+  assert.match(prompt.body, /按实际变更目的/)
+  assert.match(prompt.body, /只有一个目的时只安排一批/)
+  assert.match(prompt.body, /恰好出现一次/)
+  assert.match(prompt.body, /一个文件涉及多个目的.*人工复核/)
   assert.match(prompt.body, /先后顺序/)
-  assert.match(prompt.body, /分组理由/)
+  assert.match(prompt.body, /JSON.*paths.*reason.*分组理由/)
   assert.match(prompt.body, /不生成提交消息/)
-  assert.doesNotMatch(prompt.body, /type\(scope\)|为每批写/)
+  assert.doesNotMatch(prompt.body, /<emoji>|为每批写/)
 })
 
 test('名称忽略首尾空格和大小写排重，编辑原提示词时可保留原名', () => {

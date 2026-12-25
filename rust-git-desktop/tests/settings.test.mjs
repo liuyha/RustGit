@@ -169,6 +169,54 @@ test('按工作空间复制完整配置，删除引用待显式应用，恢复�
   assert.equal(defaultAi.aiProfiles.global.language, '简体中文')
 })
 
+test('普通和分批消息使用单行标题，聚合仅在正文逐项使用同一套 Emoji 和类型', () => {
+  const format = '<emoji> <type>(<scope>): <subject>'
+  const pairs = ['💥 feat', '🐛 fix', '📝 docs', '🌷 style', '🎉 refactor', '🏰 chore', '🔧 ci']
+  for (const locale of ['zh', 'en']) {
+    const normal = previewInput(defaultAi, repo, 'A', 'normal', locale)
+    const aggregate = previewInput(defaultAi, repo, 'A', 'aggregate', locale)
+    const batch = previewInput(defaultAi, repo, 'A', 'batch', locale)
+    assert.ok(batch.batchPreviews.length)
+    for (const { text } of [normal, aggregate, ...batch.batchPreviews]) {
+      assert.ok(text.includes(format))
+      assert.deepEqual(
+        [...text.matchAll(/^\| (\p{Extended_Pictographic}) \| (\w+) \|/gmu)].map(
+          ([, emoji, type]) => `${emoji} ${type}`,
+        ),
+        pairs,
+      )
+      assert.doesNotMatch(text, /{{|unselected/)
+    }
+    const single = locale === 'zh' ? /只输出最终的一行提交信息/ : /only the final one-line commit message/
+    for (const { text } of [normal, ...batch.batchPreviews]) {
+      assert.match(text, single)
+      assert.ok(!text.includes('- ' + format))
+    }
+    assert.equal(aggregate.prompt.id, 'changelog')
+    assert.doesNotMatch(aggregate.text, single)
+    assert.ok(aggregate.text.includes('- ' + format))
+    assert.match(aggregate.text, locale === 'zh' ? /总标题后空一行/ : /one blank line after the title/)
+    assert.ok(!batch.text.includes(format))
+  }
+})
+
+test('智能分批按实际目的规划，各批默认输入与选中同一组文件的普通模式完全一致', () => {
+  for (const locale of ['zh', 'en']) {
+    const plan = previewInput(defaultAi, repo, 'A', 'batch', locale)
+    assert.equal(plan.prompt.id, 'batch')
+    assert.match(plan.text, locale === 'zh' ? /按实际变更目的/ : /Group changes by their purpose/)
+    assert.match(plan.text, /JSON.*paths.*reason/)
+    assert.match(plan.text, locale === 'zh' ? /恰好出现一次/ : /exactly once/)
+    assert.doesNotMatch(plan.text, /<emoji>|^M unselected$|{{/m)
+    assert.ok(plan.batchPreviews.length > 1)
+    for (const { paths, text } of plan.batchPreviews) {
+      const normal = previewInput(defaultAi, { ...repo, checked: paths }, 'A', 'normal', locale)
+      assert.deepEqual(plan.batchMessagePrompt, normal.prompt)
+      assert.equal(text, normal.text)
+    }
+  }
+})
+
 test('只翻译未改的模板字段，单次变量替换保留文件名中的花括号', () => {
   const original = initialPrompts[0]
   const translated = localizedPrompt(original, 'en')
