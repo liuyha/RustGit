@@ -50,6 +50,8 @@ export async function verify({ page, repo, git, save, button, menuItem, waitIdle
   await context('定稿.md')
   await menuItem('打开所在目录').waitFor()
   assert.equal(await menuItem('在终端中打开').count(), 0)
+  assert.equal(await menuItem('新建文件…').count(), 0)
+  assert.equal(await menuItem('新建文件夹…').count(), 0)
   await menuItem('删除…').click()
   await dialog.getByRole('button', { name: '取消' }).click()
   await dialog.waitFor({ state: 'hidden' })
@@ -57,13 +59,73 @@ export async function verify({ page, repo, git, save, button, menuItem, waitIdle
   await rename('hunks.txt', 'renamed.txt')
   await item('hunks.txt').waitFor({ state: 'detached' })
   const renamed = item('renamed.txt')
-  await page.locator('[data-git-status="renamed"]').filter({ hasText: 'renamed.txt' }).waitFor()
+  await page
+    .locator('.project-tree [data-git-status="renamed"]')
+    .filter({ hasText: 'renamed.txt' })
+    .waitFor()
   assert.match(await renamed.getAttribute('title'), /原路径 hunks\.txt/)
-  const color = (row) => row.locator('.project-name').evaluate((node) => getComputedStyle(node).color)
-  assert.equal(await color(renamed), await color(item('README.md')))
+  const color = (node) => node.evaluate((el) => getComputedStyle(el).color)
+  const renamedColor = await color(renamed.locator('.project-name'))
+  assert.equal(renamedColor, await color(item('README.md').locator('.project-name')))
+  assert.equal(renamedColor, await color(button('查看差异 renamed.txt').locator('.file-name')))
+  assert.equal(
+    await color(item('定稿.md').locator('.project-name')),
+    await color(button('查看差异 归档/定稿.md').locator('.file-name')),
+  )
   await button('查看差异 renamed.txt').click()
   await page.locator('.diff-body').filter({ hasText: 'rename from hunks.txt' }).waitFor()
   assert.equal(await button('查看差异 hunks.txt').count(), 0)
   assert.equal(git('write-tree'), index)
   console.log('Verified project menus, folder terminal, tab paths, canceled deletion and unchanged index')
+
+  async function create(parent, command, name) {
+    await context(parent)
+    await menuItem(command).click()
+    await dialog.getByRole('textbox').fill(name)
+    await dialog.getByRole('button', { name: '创建', exact: true }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    await waitIdle()
+    await item(name).waitFor()
+    assert.equal(await item(name).getAttribute('aria-selected'), 'true')
+  }
+
+  const compact = button('合并仅含一个子目录的文件夹')
+  assert.equal(await compact.getAttribute('aria-pressed'), 'false')
+  await create(basename(repo), '新建文件夹…', '模块')
+  await create('模块', '新建文件夹…', '服务')
+  await create('服务', '新建文件夹…', '接口')
+  await create('接口', '新建文件…', '说明.txt')
+  const chain = '模块/服务/接口'
+  assert.equal(readFileSync(join(repo, chain, '说明.txt'), 'utf8'), '')
+  await item('模块').press('ArrowLeft')
+  await item('服务').waitFor({ state: 'detached' })
+  await compact.click()
+  await item(chain).waitFor()
+  assert.equal(await compact.getAttribute('aria-pressed'), 'true')
+  await item(chain).press('ArrowRight')
+  await item('说明.txt').waitFor()
+
+  const longName = 'project-tree-horizontal-scrolling-very-long-file-name-with-a-visible-end.txt'
+  await create(chain, '新建文件…', longName)
+  assert.equal(readFileSync(join(repo, chain, longName), 'utf8'), '')
+  const tree = page.locator('.project-tree')
+  await tree.evaluate((el) => (el.scrollLeft = 0))
+  await snap('project-compact-folders')
+  assert.ok(
+    await tree.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth
+      return el.scrollLeft > 0 && ['auto', 'scroll'].includes(getComputedStyle(el).overflowX)
+    }),
+  )
+  const label = item(longName).locator('.project-name')
+  assert.ok(await label.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  await snap('project-horizontal-scroll')
+  await compact.click()
+  await item(chain).waitFor({ state: 'detached' })
+  for (const name of chain.split('/'))
+    assert.equal(await item(name).getAttribute('aria-expanded'), 'true')
+  await item(longName).waitFor()
+  assert.equal(await compact.getAttribute('aria-pressed'), 'false')
+  assert.equal(git('write-tree'), index)
+  console.log('Verified folder compaction, horizontal scrolling and new project files and folders')
 }

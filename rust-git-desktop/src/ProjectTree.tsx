@@ -13,8 +13,10 @@ import {
   ChevronRight,
   Copy,
   FileDiff,
+  FilePlus,
   Folder,
   FolderOpen,
+  FolderPlus,
   GitCompare,
   Link2,
   Pencil,
@@ -29,13 +31,13 @@ import { rowDestination, useRowWindow } from './useRowWindow'
 import {
   buildProjectTree,
   describeEntry,
+  projectAncestors,
   type Entry,
   type ProjectAction,
   type ProjectEntry,
 } from './projectEntries'
 import { copy } from './ui'
 import type { Change } from './workspace'
-import './project-tree.css'
 
 type ProjectTreeProps = {
   rowHeight: number
@@ -44,6 +46,7 @@ type ProjectTreeProps = {
   files: string[]
   changes: Change[]
   entries?: ProjectEntry[]
+  compactFolders?: boolean
   onDeleted?: (path: string) => void
   activeFile: string
   query: string
@@ -76,6 +79,7 @@ function Tree({
   location,
   files,
   entries,
+  compactFolders,
   changes,
   onDeleted,
   query,
@@ -96,8 +100,8 @@ function Tree({
   )
   const search = query.trim().toLowerCase()
   const root = useMemo(
-    () => buildProjectTree(repo, files, changes, search, entries),
-    [repo, files, changes, search, entries],
+    () => buildProjectTree(repo, files, changes, search, entries, compactFolders),
+    [repo, files, changes, search, entries, compactFolders],
   )
   const [localClosed, setLocalClosed] = useState(() => new Set<string>())
   const searchClosed = closed ?? localClosed
@@ -108,7 +112,10 @@ function Tree({
     const result: TreeRow[] = []
     function visit(entry: Entry, parent: number, depth: number, position: number, siblings: number) {
       const expanded =
-        !!entry.children && (search ? !searchClosed.has(entry.path) : opened.has(entry.path))
+        !!entry.children &&
+        (entry.chain ?? [entry.path]).every((path) =>
+          search ? !searchClosed.has(path) : opened.has(path),
+        )
       const index = result.length
       result.push({ entry, parent, depth, expanded, position, siblings })
       if (expanded && entry.children) {
@@ -125,7 +132,7 @@ function Tree({
     () =>
       Math.max(
         0,
-        rows.findIndex((row) => row.entry.path === selected),
+        rows.findIndex(({ entry }) => entry.path === selected || entry.chain?.includes(selected)),
       ),
     [rows, selected],
   )
@@ -138,9 +145,7 @@ function Tree({
     lastPath.current = activeFile
     if (activeFile && activeFile.toLowerCase().includes(search)) {
       setSelected(activeFile)
-      const ancestors = ['']
-      for (let i = activeFile.indexOf('/'); i >= 0; i = activeFile.indexOf('/', i + 1))
-        ancestors.push(activeFile.slice(0, i))
+      const ancestors = projectAncestors(activeFile)
       if (search) setSearchClosed((prev) => new Set([...prev].filter((p) => !ancestors.includes(p))))
       else if (ancestors.some((path) => !opened.has(path)))
         setExpanded([...new Set([...ancestors, ...opened])].slice(0, 100000))
@@ -148,6 +153,7 @@ function Tree({
   }, [activeFile, search, opened, setExpanded, setSearchClosed])
   useLayoutEffect(() => {
     if (focusRequested.current) {
+      if (selected && selectedIndex === 0) return
       focusRequested.current = false
       selectedRow.current?.focus({ preventScroll: true })
       selectedRow.current?.scrollIntoView({ block: 'nearest' })
@@ -155,10 +161,22 @@ function Tree({
       selectedRow.current?.scrollIntoView({ block: 'nearest' })
   }, [activeFile, selected, selectedIndex, opened])
 
-  function toggle(path: string) {
+  function onCreated(path: string) {
+    if (search) {
+      if (!path.toLowerCase().includes(search)) return
+      const ancestors = projectAncestors(path)
+      setSearchClosed((prev) => new Set([...prev].filter((p) => !ancestors.includes(p))))
+    }
+    focusRequested.current = true
+    setSelected(path)
+  }
+
+  function toggle({ entry, expanded }: TreeRow) {
     const next = new Set(search ? searchClosed : opened)
-    if (next.has(path)) next.delete(path)
-    else next.add(path)
+    for (const path of entry.chain ?? [entry.path]) {
+      if (search ? expanded : !expanded) next.add(path)
+      else next.delete(path)
+    }
     if (search) setSearchClosed(next)
     else setExpanded([...next].slice(-100000))
   }
@@ -174,9 +192,9 @@ function Tree({
     )
     if (event.key === 'ArrowRight') {
       next = expanded && rows[index + 1]?.parent === index ? index + 1 : index
-      if (!expanded && entry.children) toggle(entry.path)
+      if (!expanded && entry.children) toggle(rows[index])
     } else if (event.key === 'ArrowLeft') {
-      if (expanded) toggle(entry.path)
+      if (expanded) toggle(rows[index])
       next = expanded ? index : parent
     }
     if (next === undefined) return
@@ -212,12 +230,12 @@ function Tree({
         aria-description={description || undefined}
         title={[path || location, description].filter(Boolean).join('\n')}
         data-git-status={status ?? 'clean'}
-        className="flex w-full items-center gap-1 rounded-[4px] pr-1.5 text-left hover:bg-[#eef1f5] aria-selected:bg-[#dce9ff]"
+        className="flex w-max min-w-full items-center gap-1 rounded-[4px] pr-1.5 text-left hover:bg-[#eef1f5] aria-selected:bg-[#dce9ff]"
         style={{
           position: 'absolute',
           top: index * rowHeight,
           height: rowHeight,
-          paddingLeft: 'min(' + (4 + depth * 16) + 'px, 55%)',
+          paddingLeft: 4 + depth * 16,
         }}
         onKeyDown={(event) => {
           if (!children && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'd') {
@@ -234,7 +252,7 @@ function Tree({
             return
           }
           setSelected(path)
-          if (children) toggle(path)
+          if (children) toggle(rows[index])
           else if (status === 'deleted') onDeleted?.(path)
           else onOpen(path)
         }}
@@ -253,7 +271,7 @@ function Tree({
             )}
           </span>
         )}
-        <span className={`project-name truncate ${path ? '' : 'font-semibold'}`}>{name}</span>
+        <span className={`project-name whitespace-pre ${path ? '' : 'font-semibold'}`}>{name}</span>
       </button>
     )
     if (!onAction && !compare) return row
@@ -270,6 +288,25 @@ function Tree({
             }}
           >
             <strong title={path || location}>{name}</strong>
+            {actions && directory && (
+              <>
+                <ContextMenu.Item
+                  disabled={readOnly}
+                  onSelect={() => actions({ kind: 'createEntry', path, directory: false, onCreated })}
+                >
+                  <FilePlus size={15} />
+                  {t('新建文件…', 'New file…')}
+                </ContextMenu.Item>
+                <ContextMenu.Item
+                  disabled={readOnly}
+                  onSelect={() => actions({ kind: 'createEntry', path, directory: true, onCreated })}
+                >
+                  <FolderPlus size={15} />
+                  {t('新建文件夹…', 'New folder…')}
+                </ContextMenu.Item>
+                <ContextMenu.Separator className="my-1 h-px bg-border" />
+              </>
+            )}
             {actions && (
               <ContextMenu.Item onSelect={() => actions({ kind: 'openDirectory', path })}>
                 <FolderOpen size={15} />

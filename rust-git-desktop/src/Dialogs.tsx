@@ -21,38 +21,41 @@ export function ProjectEntryDialog({
   close: () => void
   busy: boolean
   error: string
-  submit: (name: string) => void
+  submit: (edit: ProjectEdit, name: string) => void
 }) {
   const t = useText()
-  const original = filename(edit.path)
-  const [name, setName] = useState(original)
+  const create = edit.kind === 'createEntry'
   const rename = edit.kind === 'renameEntry'
+  const deleting = edit.kind === 'trashEntry'
+  const original = rename ? filename(edit.path) : ''
+  const [name, setName] = useState(original)
   const trash = mac ? t('废纸篓', 'Trash') : t('回收站', 'Recycle Bin')
+  const title = {
+    createEntry: edit.directory ? t('新建文件夹', 'New folder') : t('新建文件', 'New file'),
+    renameEntry: edit.directory ? t('重命名文件夹', 'Rename folder') : t('重命名文件', 'Rename file'),
+    trashEntry: edit.directory ? t('删除文件夹？', 'Delete folder?') : t('删除文件？', 'Delete file?'),
+  }[edit.kind]
   return (
     <Modal
-      title={
-        rename
-          ? edit.directory
-            ? t('重命名文件夹', 'Rename folder')
-            : t('重命名文件', 'Rename file')
-          : edit.directory
-            ? t('删除文件夹？', 'Delete folder?')
-            : t('删除文件？', 'Delete file?')
-      }
+      title={title}
       locked={busy}
       close={close}
       footer={
         <>
-          <Button variant="outline" autoFocus={!rename} disabled={busy} onClick={close}>
+          <Button variant="outline" autoFocus={deleting} disabled={busy} onClick={close}>
             {t('取消', 'Cancel')}
           </Button>
           <Button
             form="project-entry-form"
             type="submit"
-            variant={rename ? 'default' : 'destructive'}
-            disabled={busy || (rename && (!name.trim() || name === original))}
+            variant={deleting ? 'destructive' : 'default'}
+            disabled={busy || (!deleting && (!name.trim() || name === original))}
           >
-            {rename ? t('重命名', 'Rename') : t('移入' + trash, 'Move to ' + trash)}
+            {create
+              ? t('创建', 'Create')
+              : rename
+                ? t('重命名', 'Rename')
+                : t('移入' + trash, 'Move to ' + trash)}
           </Button>
         </>
       }
@@ -62,15 +65,19 @@ export function ProjectEntryDialog({
         id="project-entry-form"
         onSubmit={(event) => {
           event.preventDefault()
-          submit(name)
+          submit(edit, name)
         }}
       >
         <p className="break-all select-text" dir="ltr">
-          {edit.path}
+          {edit.path || t('仓库根目录', 'Repository root')}
         </p>
-        {rename ? (
+        {!deleting ? (
           <label className="field">
-            {t('新名称', 'New name')}
+            {rename
+              ? t('新名称', 'New name')
+              : edit.directory
+                ? t('文件夹名', 'Folder name')
+                : t('文件名', 'File name')}
             <input
               className="modal-input"
               autoFocus
@@ -81,7 +88,8 @@ export function ProjectEntryDialog({
                 const input = event.currentTarget
                 const dot = name.lastIndexOf('.')
                 // The dialog first selects the complete input on focus.
-                if (!edit.directory && dot > 0) queueMicrotask(() => input.setSelectionRange(0, dot))
+                if (rename && !edit.directory && dot > 0)
+                  queueMicrotask(() => input.setSelectionRange(0, dot))
               }}
               onChange={(event) => setName(event.target.value)}
               disabled={busy}

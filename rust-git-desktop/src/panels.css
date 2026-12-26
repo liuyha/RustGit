@@ -137,10 +137,6 @@
   flex: 1;
   gap: 4px;
 }
-.file-name,
-.file-status {
-  color: #225bc1;
-}
 .file-name {
   flex-shrink: 0;
   max-width: 72%;
@@ -155,9 +151,6 @@
   text-align: center;
   margin-left: auto;
   flex-shrink: 0;
-}
-.untracked {
-  color: #bf3935;
 }
 .commit-form {
   padding: 10px 13px 13px;

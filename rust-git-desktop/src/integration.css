@@ -84,8 +84,7 @@
   border-top: 1px solid var(--line);
   background: var(--panel);
 }
-.integration-dialog input[type='checkbox'],
-.merge-form input {
+.merge-modes input {
   accent-color: var(--color-primary);
 }
 .merge-form {
@@ -175,16 +174,18 @@
 .revision-input,
 .compare-search {
   flex: 1;
-  height: 32px;
   padding: 0 10px;
+  text-align: left;
+}
+.revision-picker,
+.revision-input {
+  height: 32px;
   border: 1px solid var(--color-input);
   background: var(--color-background);
   border-radius: 6px;
-  text-align: left;
 }
 .revision-picker:hover,
-.revision-input:focus-within,
-.compare-search:focus-within {
+.revision-input:focus-within {
   border-color: var(--link);
 }
 .revision-picker > span {
@@ -207,14 +208,14 @@
   flex-shrink: 0;
   font-size: 13px;
 }
-.review-tabs button {
+.review-tabs > button {
   display: flex;
   align-items: center;
   gap: 7px;
   padding: 10px;
   border-bottom: 2px solid transparent;
 }
-.review-tabs button[aria-pressed='true'] {
+.review-tabs > button[aria-pressed='true'] {
   color: var(--link);
   border-color: var(--color-primary);
   font-weight: 500;
@@ -274,7 +275,7 @@
 }
 .range-list button:hover,
 .diff-file-rail button:hover,
-.conflict-list button:hover {
+.conflict-list button:not(:where([role='checkbox'])):hover {
   background: var(--hover);
 }
 .range-list button[aria-pressed='true'],
@@ -300,7 +301,6 @@
 .compare-search {
   margin-left: auto;
   max-width: 260px;
-  height: 27px;
 }
 .diff-file-rail {
   overflow: auto;
@@ -308,7 +308,7 @@
   background: var(--panel);
 }
 .diff-file-rail button,
-.conflict-list button {
+.conflict-list button:not(:where([role='checkbox'])) {
   display: flex;
   align-items: center;
   text-align: left;
@@ -351,7 +351,7 @@
   border: 1px solid var(--line);
   border-radius: 6px;
 }
-.conflict-list button {
+.conflict-list button:not(:where([role='checkbox'])) {
   height: 37px;
 }
 .conflict-list > * + * {
@@ -409,7 +409,7 @@
   .merge-modes label {
     flex-wrap: wrap;
   }
-  .review-tabs button {
+  .review-tabs > button {
     padding: 7px;
   }
   .review-tabs label {

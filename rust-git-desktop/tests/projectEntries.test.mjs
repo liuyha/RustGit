@@ -1,12 +1,77 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { getText } from '../src/locale.ts'
-import { buildProjectTree, describeEntry, updateProjectPaths } from '../src/projectEntries.ts'
+import {
+  buildProjectTree,
+  describeEntry,
+  projectAncestors,
+  updateProjectPaths,
+} from '../src/projectEntries.ts'
 import { newTerminal } from '../src/terminalCommands.ts'
 
 const file = (path, options = {}) => ({ path, directory: false, link: false, ignored: false, ...options })
 const folder = (path, ignored = false) => file(path, { directory: true, ignored })
 const change = (path, status, options = {}) => ({ path, status, fingerprint: 'version', ...options })
+
+test('完整树保留每级目录，合并后仍使用末级真实路径并保留文件状态', () => {
+  const path = 'src/main/java/App.java'
+  const entries = [folder('src'), folder('src/main'), folder('src/main/java'), file(path)]
+  const changes = [change(path, '.M')]
+  const full = buildProjectTree('repo', [path], changes, '', entries)
+  const src = full.children.get('src')
+  assert.equal(src.name, 'src')
+  assert.equal(src.children.get('main').children.get('java').path, 'src/main/java')
+
+  const compact = buildProjectTree('repo', [path], changes, '', entries, true)
+  assert.equal(compact.name, 'repo')
+  const row = compact.children.get('src')
+  assert.equal(row.name, 'src/main/java')
+  assert.equal(row.path, 'src/main/java')
+  assert.deepEqual(row.chain, ['src', 'src/main', 'src/main/java'])
+  assert.deepEqual(projectAncestors(path), ['', ...row.chain])
+  assert.deepEqual(projectAncestors('README.md'), [''])
+  assert.equal(row.children.get('App.java').path, path)
+  assert.equal(row.status, 'modified')
+})
+
+test('同级文件或分支阻止合并，搜索只命中一个文件时保持相同的目录结构', () => {
+  const path = 'packages/api/lib/http/index.ts'
+  const entries = [
+    folder('packages'),
+    folder('packages/api'),
+    folder('packages/web'),
+    file('packages/api/.env', { ignored: true }),
+    folder('packages/api/lib'),
+    folder('packages/api/lib/http'),
+    file(path),
+  ]
+  for (const query of ['', 'index.ts']) {
+    const root = buildProjectTree('repo', [path], [], query, entries, true)
+    const packages = root.children.get('packages')
+    assert.equal(packages.name, 'packages')
+    const api = packages.children.get('api')
+    assert.equal(api.name, 'api')
+    assert.equal(api.children.get('lib').name, 'lib/http')
+    assert.equal(api.children.get('lib').path, 'packages/api/lib/http')
+  }
+})
+
+test('合并模式支持空目录，保留链接和仅由 Git 补出的已删除目录的操作边界', () => {
+  const entries = [
+    folder('cache', true),
+    folder('cache/empty', true),
+    folder('src'),
+    file('src/link', { link: true }),
+    folder('docs'),
+  ]
+  const root = buildProjectTree('repo', [], [change('docs/gone/old.md', '.D')], '', entries, true)
+  const cache = root.children.get('cache')
+  assert.equal(cache.name, 'cache/empty')
+  assert.equal(cache.status, 'ignored')
+  assert.equal(cache.children.size, 0)
+  assert.equal(root.children.get('src').children.get('link').link, true)
+  assert.equal(root.children.get('docs').children.get('gone').missing, true)
+})
 
 test('项目树区分 Git 双列状态，冲突优先于删除和其他变更', () => {
   const expected = {

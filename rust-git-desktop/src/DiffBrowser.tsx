@@ -9,9 +9,10 @@ import { useText } from './localeContext'
 import { useEventCallback } from './useEventCallback'
 import { rowDestination, useRowWindow } from './useRowWindow'
 import { filename, parent } from './workspace'
-import { Tool } from './ui'
+import { Select, Tool } from './ui'
 import { Modal } from './Modal'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import type { Workbench } from './useDesktop'
 import type { Base } from './workspace'
 
@@ -160,7 +161,7 @@ export function DiffBrowser({
           disabled={filtered.length < 2}
           onClick={() => move(1)}
         />
-        <label className="compare-search">
+        <label className="panel-search compare-search">
           <Search size={14} />
           <input
             type="search"
@@ -286,7 +287,7 @@ export function DiffBrowser({
             tools={
               left && (
                 <>
-                  <select
+                  <Select
                     value={options.whitespace}
                     aria-label={t('忽略空白', 'Ignore whitespace')}
                     onChange={(e) =>
@@ -298,12 +299,11 @@ export function DiffBrowser({
                     <option value="change">{t('忽略空白数量', 'Ignore changes in whitespace')}</option>
                     <option value="all">{t('忽略全部空白', 'Ignore all whitespace')}</option>
                     <option value="blank">{t('忽略空白和空行', 'Ignore spaces and blank lines')}</option>
-                  </select>
+                  </Select>
                   <label className="ml-2 flex items-center gap-1">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={options.full}
-                      onChange={(e) => setOptions({ ...options, full: e.target.checked })}
+                      onCheckedChange={(v) => setOptions({ ...options, full: v === true })}
                     />
                     {t('显示全文', 'Full context')}
                   </label>

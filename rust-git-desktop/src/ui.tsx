@@ -60,7 +60,7 @@ export function Tool({
           {children}
         </button>
       </TooltipTrigger>
-      <TooltipContent sideOffset={4} className="bg-[#31343b] px-2 py-1 text-white">
+      <TooltipContent sideOffset={4} className="px-2 py-1">
         {label}
       </TooltipContent>
     </Tooltip>
@@ -134,7 +134,7 @@ export function SearchField({
 }) {
   const t = useText()
   return (
-    <div className="panel-search my-1 mx-2 flex h-[29px] shrink-0 items-center gap-1.5 rounded border border-input bg-white pl-2 text-muted-foreground focus-within:border-primary">
+    <div className="panel-search my-1 mx-2 flex shrink-0 items-center gap-1.5 pl-2 text-muted-foreground">
       <Search size={14} />
       <input
         autoFocus

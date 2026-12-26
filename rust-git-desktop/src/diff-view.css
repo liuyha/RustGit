@@ -141,18 +141,21 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.diff-controls select,
-.diff-controls input {
-  height: 26px;
-  padding: 2px 6px;
+nav.diff-controls > .select-control {
+  flex: 1;
+}
+.diff-controls select {
+  height: 29px;
+  padding-inline: 6px;
   background: var(--color-background);
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-input);
   border-radius: 5px;
   max-width: 100%;
 }
-.diff-controls input {
+.diff-controls .panel-search {
   flex: 1;
   min-width: 0;
+  padding-inline: 8px;
 }
 .diff-line code b {
   background-color: #e7616145;

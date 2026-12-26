@@ -141,7 +141,7 @@
 .resolution-table .resolved-file:focus {
   background: var(--select);
 }
-.resolution-table :is(.resolution-filename button, .resolution-group):focus-visible {
+.resolution-table :is(.conflict-file, .resolution-group):focus-visible {
   outline: none;
 }
 .resolution-table .resolution-row[data-current='false'][data-selected='false']:hover,
@@ -155,10 +155,10 @@
   padding-left: 34px;
   gap: 7px;
 }
-.resolution-filename input {
+.resolution-filename [role='checkbox'] {
   margin-left: -14px;
 }
-.resolution-table .resolution-filename button,
+.resolution-table .conflict-file,
 .resolution-table .resolved-file {
   height: 28px;
   gap: 6px;
@@ -242,21 +242,21 @@
   .resolution-table .resolution-accept button {
     min-height: 20px;
   }
-  .resolution-table .resolution-filename button {
+  .resolution-table .conflict-file {
     flex-wrap: wrap;
     min-height: 44px;
     gap: 5px;
   }
-  .resolution-table .resolution-filename button .truncate:first-of-type {
+  .resolution-table .conflict-file .truncate:first-of-type {
     max-width: calc(100% - 26px);
   }
-  .resolution-table .resolution-filename button > span {
+  .resolution-table .conflict-file > span {
     min-width: 0;
   }
   .resolution-filename {
     padding-left: 14px;
   }
-  .resolution-filename input {
+  .resolution-filename [role='checkbox'] {
     margin-left: -11px;
   }
   .merge-list .merge-form {

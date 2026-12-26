@@ -37,7 +37,7 @@ export function RepositoryList({
 
   return (
     <div className="repo-picker">
-      <label className="panel-search m-1 flex h-8 items-center gap-2 rounded border border-input px-2">
+      <label className="panel-search m-1 flex items-center gap-2 px-2">
         <Search size={15} className="text-muted-foreground" />
         <input
           type="search"

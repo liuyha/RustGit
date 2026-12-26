@@ -54,6 +54,7 @@ export function AppDialogs({
       return <ChangeConfirm app={a} dialog={m} />
     case 'pathHistory':
       return <PathHistory app={a} dialog={m} />
+    case 'createEntry':
     case 'renameEntry':
     case 'trashEntry':
       return (

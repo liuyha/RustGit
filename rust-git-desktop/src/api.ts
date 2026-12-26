@@ -55,10 +55,12 @@ export const api = {
     target: 'preview' | 'clipboard' | 'file',
   ) => invoke<string | null>('change_patch', { id, base, selection, target }),
   pathHistory: (id: string, path: string) => invoke<Commit[]>('path_history', { id, path }),
-  projectEntries: (id: string, expanded: string[] | null) =>
-    invoke<ProjectEntry[]>('project_entries', { id, expanded }),
+  projectEntries: (id: string, expanded: string[] | null, compact: boolean) =>
+    invoke<ProjectEntry[]>('project_entries', { id, expanded, compact }),
   openProjectDirectory: (id: string, path: string) =>
     invoke<void>('open_project_directory', { id, path }),
+  createProjectEntry: (id: string, revision: number, path: string, name: string, directory: boolean) =>
+    invoke<string>('create_project_entry', { id, revision, path, name, directory }),
   renameProjectEntry: (id: string, revision: number, path: string, name: string) =>
     invoke<string>('rename_project_entry', { id, revision, path, name }),
   trashProjectEntry: (id: string, revision: number, path: string) =>

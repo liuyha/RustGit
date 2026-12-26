@@ -186,7 +186,10 @@ fn project_tree_includes_empty_hidden_and_ignored_entries_without_enabling_reads
     .unwrap();
     let index = fs::read(repo.git_dir.join("index")).unwrap();
     let visible = repo
-        .project_entries(Some(["", "src", ".git", "../"].map(String::from).into()))
+        .project_entries(
+            Some(["", "src", ".git", "../"].map(String::from).into()),
+            false,
+        )
         .unwrap();
     assert!(visible
         .iter()
@@ -204,7 +207,7 @@ fn project_tree_includes_empty_hidden_and_ignored_entries_without_enabling_reads
     assert!(!visible
         .iter()
         .any(|e| e.path.starts_with("target/") || e.path.starts_with(".idea/")));
-    let all = repo.project_entries(None).unwrap();
+    let all = repo.project_entries(None, false).unwrap();
     assert!(all.iter().all(|e| valid_path(&e.path)));
     assert!(all
         .iter()
@@ -220,19 +223,45 @@ fn project_tree_includes_empty_hidden_and_ignored_entries_without_enabling_reads
     assert_eq!(fs::read(repo.git_dir.join("index")).unwrap(), index);
 }
 
+#[test]
+fn compact_project_tree_probes_only_single_folder_chains() {
+    let (_temp, repo) = init();
+    for path in ["src/main/java", "mixed/one", "branches/one", "branches/two"] {
+        fs::create_dir_all(repo.root.join(path)).unwrap();
+    }
+    fs::write(repo.root.join("src/main/java/App.java"), "").unwrap();
+    fs::write(repo.root.join("mixed/.hidden"), "").unwrap();
+    let entries = repo
+        .project_entries(Some([String::new()].into()), true)
+        .unwrap();
+    let paths: std::collections::HashSet<_> = entries.iter().map(|e| e.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        ["src", "src/main", "src/main/java", "mixed", "branches"].into()
+    );
+    assert!(repo
+        .project_entries(Some(Default::default()), true)
+        .unwrap()
+        .is_empty());
+}
+
 #[cfg(unix)]
 #[test]
 fn project_tree_shows_links_without_traversing_them() {
     let (temp, repo) = init();
     fs::write(temp.path().join("outside.txt"), "outside").unwrap();
     std::os::unix::fs::symlink(temp.path(), repo.root.join("jump")).unwrap();
-    let entries = repo.project_entries(None).unwrap();
+    let entries = repo.project_entries(None, false).unwrap();
     assert_eq!(entries.len(), 1);
     assert!(entries[0].link && !entries[0].directory);
     assert_eq!(entries[0].path, "jump");
     assert!(repo.source("jump/outside.txt").is_err());
     for path in ["jump", "jump/outside.txt"] {
         assert_eq!(repo.project_directory(path).unwrap_err(), INVALID);
+        assert_eq!(
+            repo.create_project_entry(path, "new", false).unwrap_err(),
+            INVALID
+        );
         assert_eq!(
             repo.rename_project_entry(path, "moved").unwrap_err(),
             INVALID
@@ -242,6 +271,32 @@ fn project_tree_shows_links_without_traversing_them() {
     assert_eq!(
         fs::read_to_string(temp.path().join("outside.txt")).unwrap(),
         "outside"
+    );
+}
+
+#[test]
+fn project_tree_creates_empty_files_and_folders_without_staging() {
+    let (_temp, repo) = fixture();
+    let index = fs::read(repo.git_dir.join("index")).unwrap();
+    let folder = repo.create_project_entry("", "新 目录", true).unwrap();
+    assert_eq!(folder, "新 目录");
+    let file = repo
+        .create_project_entry(&folder, "汉 字.md", false)
+        .unwrap();
+    assert_eq!(file, "新 目录/汉 字.md");
+    assert!(fs::read(repo.root.join(&file)).unwrap().is_empty());
+    assert!(repo.project().unwrap().contains(&file));
+    assert_eq!(fs::read(repo.git_dir.join("index")).unwrap(), index);
+    for (path, name, directory) in [("", "新 目录", true), ("", "a.txt", false)] {
+        assert_eq!(
+            repo.create_project_entry(path, name, directory)
+                .unwrap_err(),
+            "project_entry_exists"
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(repo.root.join("a.txt")).unwrap(),
+        "one\ntwo\n"
     );
 }
 
@@ -351,7 +406,7 @@ fn project_tree_folder_rename_keeps_unrelated_deletions_and_additions_separate()
 fn project_tree_supports_case_only_renames() {
     let (_temp, repo) = fixture();
     repo.rename_project_entry("a.txt", "A.txt").unwrap();
-    let entries = repo.project_entries(None).unwrap();
+    let entries = repo.project_entries(None, false).unwrap();
     assert!(entries.iter().any(|e| e.path == "A.txt"));
     assert!(!entries.iter().any(|e| e.path == "a.txt"));
 }
@@ -359,11 +414,26 @@ fn project_tree_supports_case_only_renames() {
 #[test]
 fn project_tree_edits_reject_unsafe_missing_and_occupied_paths() {
     let (_temp, repo) = fixture();
+    for path in [".", "..", ".git", ".GIT/objects", "/a.txt", "a.txt"] {
+        assert_eq!(
+            repo.create_project_entry(path, "new", false).unwrap_err(),
+            INVALID
+        );
+    }
+    assert_eq!(
+        repo.create_project_entry("missing", "new", true)
+            .unwrap_err(),
+        "file_missing"
+    );
     for path in ["", ".", "../a.txt", ".git", ".GIT/config", "/a.txt"] {
         assert_eq!(repo.rename_project_entry(path, "new").unwrap_err(), INVALID);
         assert_eq!(repo.trash_project_entry(path).unwrap_err(), INVALID);
     }
     for name in ["", " ", ".", "..", ".Git", "a/b", "..\\a", "a\nb"] {
+        assert_eq!(
+            repo.create_project_entry("", name, true).unwrap_err(),
+            "invalid_project_name"
+        );
         assert_eq!(
             repo.rename_project_entry("a.txt", name).unwrap_err(),
             "invalid_project_name"
@@ -393,6 +463,13 @@ fn project_tree_edits_leave_nested_repositories_in_place() {
     fs::create_dir_all(&nested).unwrap();
     fs::write(nested.join(".git"), "gitdir: ../../.git/modules/module").unwrap();
     fs::write(nested.join("file"), "keep").unwrap();
+    assert_eq!(
+        repo.create_project_entry("vendor/module", "new", false)
+            .unwrap_err(),
+        "submodule"
+    );
+    repo.create_project_entry("vendor", "sibling", true)
+        .unwrap();
     for path in ["vendor", "vendor/module", "vendor/module/file"] {
         assert_eq!(
             repo.rename_project_entry(path, "moved").unwrap_err(),

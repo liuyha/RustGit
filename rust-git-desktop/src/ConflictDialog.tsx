@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, ChevronDown, ChevronRight, Eye, GitMerge, WandSparkles, X } from 'lucide-react'
 import { ContextMenu } from 'radix-ui'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { api } from './api'
 import { ConflictEditor } from './ConflictEditor'
 import { FileIcon } from './FileIcon'
@@ -389,12 +390,17 @@ export function ConflictDialog({ app: a, s, dialog }: ListProps) {
             {pending.length > 1 && (
               <>
                 <label className="flex items-center gap-1">
-                  <input
-                    type="checkbox"
-                    checked={selected.length === pending.length}
+                  <Checkbox
+                    checked={
+                      !selected.length
+                        ? false
+                        : selected.length === pending.length
+                          ? true
+                          : 'indeterminate'
+                    }
                     disabled={busy}
-                    onChange={(e) =>
-                      setSelected(e.target.checked ? pending.map(({ file }) => file.path) : [])
+                    onCheckedChange={(v) =>
+                      setSelected(v === true ? pending.map(({ file }) => file.path) : [])
                     }
                   />
                   {t('全选', 'Select all')} ({selected.length}/{pending.length})
@@ -463,7 +469,7 @@ export function ConflictDialog({ app: a, s, dialog }: ListProps) {
                       e.preventDefault()
                       e.currentTarget
                         .closest('.resolution-table')!
-                        .querySelector<HTMLButtonElement>('.resolution-filename button')
+                        .querySelector<HTMLButtonElement>('.conflict-file')
                         ?.focus()
                     }
                   }}
@@ -485,21 +491,19 @@ export function ConflictDialog({ app: a, s, dialog }: ListProps) {
                     >
                       <div className="resolution-filename">
                         {pending.length > 1 && (
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             aria-label={t('选择 ', 'Select ') + f.path}
                             checked={selected.includes(f.path)}
                             disabled={busy}
-                            onChange={(e) =>
+                            onCheckedChange={(v) =>
                               setSelected(
-                                e.target.checked
-                                  ? [...selected, f.path]
-                                  : selected.filter((p) => p !== f.path),
+                                v === true ? [...selected, f.path] : selected.filter((p) => p !== f.path),
                               )
                             }
                           />
                         )}
                         <button
+                          className="conflict-file"
                           title={f.path}
                           disabled={busy}
                           aria-label={t('解决冲突 ', 'Resolve conflict ') + f.path}
@@ -521,9 +525,7 @@ export function ConflictDialog({ app: a, s, dialog }: ListProps) {
                               if (next < 0)
                                 table.querySelector<HTMLButtonElement>('.resolution-group')!.focus()
                               else
-                                table
-                                  .querySelectorAll<HTMLButtonElement>('.resolution-filename button')
-                                  [next].focus()
+                                table.querySelectorAll<HTMLButtonElement>('.conflict-file')[next].focus()
                             }
                           }}
                         >

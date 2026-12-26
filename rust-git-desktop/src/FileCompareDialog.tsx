@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeftRight, FolderOpen, RefreshCw, TextCursorInput } from 'lucide-react'
 import { createTwoFilesPatch } from 'diff'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { api } from './api'
 import { DiffView } from './DiffView'
 import { explain } from './errors'
 import type { IntegrationDialog } from './integration'
 import { useText } from './localeContext'
 import { Modal } from './Modal'
+import { listRowHeight } from './platform'
 import { ProjectTree } from './ProjectTree'
 import { SearchField, Tool } from './ui'
 import { filename, type Session } from './workspace'
@@ -145,7 +147,7 @@ export function FileCompareDialog({ s, dialog, close }: Props) {
           />
           <div className="min-h-0 flex-1 py-1">
             <ProjectTree
-              rowHeight={30}
+              rowHeight={listRowHeight(s.catalog.settings)}
               repo={filename(root)}
               location={root}
               files={s.project}
@@ -220,15 +222,11 @@ export function FileCompareDialog({ s, dialog, close }: Props) {
               tools={
                 <>
                   <label className="mx-1 flex items-center gap-1">
-                    <input
-                      type="checkbox"
-                      checked={ignore}
-                      onChange={(e) => setIgnore(e.target.checked)}
-                    />
+                    <Checkbox checked={ignore} onCheckedChange={(v) => setIgnore(v === true)} />
                     {t('忽略行首尾空白', 'Ignore surrounding whitespace')}
                   </label>
                   <label className="flex items-center gap-1">
-                    <input type="checkbox" checked={full} onChange={(e) => setFull(e.target.checked)} />
+                    <Checkbox checked={full} onCheckedChange={(v) => setFull(v === true)} />
                     {t('显示全文', 'Full context')}
                   </label>
                 </>

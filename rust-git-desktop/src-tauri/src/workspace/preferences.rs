@@ -590,6 +590,7 @@ impl Store {
                 }
                 if reset {
                     patch["rightPanel"] = Value::Null;
+                    patch["compactFolders"] = Value::Null;
                 }
                 tx.execute(
                     "UPDATE workspace SET config_json=json_patch(config_json,?1) WHERE id=?2",

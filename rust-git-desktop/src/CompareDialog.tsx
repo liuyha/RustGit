@@ -9,6 +9,7 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { api } from './api'
 import { BranchPicker } from './BranchList'
 import { DiffBrowser } from './DiffBrowser'
@@ -351,11 +352,7 @@ export function CompareDialog({
                 </button>
                 {tab === 'files' && result.ancestor && (
                   <label className="ml-auto flex gap-1 items-center px-2">
-                    <input
-                      type="checkbox"
-                      checked={common}
-                      onChange={(e) => setCommon(e.target.checked)}
-                    />
+                    <Checkbox checked={common} onCheckedChange={(v) => setCommon(v === true)} />
                     {t('从共同祖先比较右侧', 'Right since common ancestor')}
                   </label>
                 )}

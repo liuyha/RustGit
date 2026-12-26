@@ -26,6 +26,7 @@ pub struct View {
     pub change_lists: Vec<ChangeList>,
     pub tabs: Vec<String>,
     pub expanded: Vec<String>,
+    pub compact_folders: bool,
     pub active_file: Option<String>,
     pub left_width: u16,
     pub right_width: u16,
@@ -45,6 +46,7 @@ impl Default for View {
             change_lists: vec![],
             tabs: vec![],
             expanded: vec![String::new()],
+            compact_folders: false,
             active_file: None,
             left_width: 248,
             right_width: 346,
@@ -326,10 +328,10 @@ pub(super) fn save_row(db: &Connection, id: &str, saved: &Saved) -> Result<(), S
     if !saved.view.valid() || !saved.commit.valid() {
         return Err(BAD.into());
     }
-    // Older builds reject unknown view fields. Keep the panel choice and
-    // changelists in the extensible workspace config in the same transaction.
+    // Older builds reject unknown view fields. Store newer view preferences
+    // in the extensible workspace config in the same transaction.
     let changed = db.execute(
-        "UPDATE workspace_state SET view_json=json_remove(?1,'$.rightPanel','$.changeLists'), commit_json=?2, saved_at_ms=?3, revision=revision+1
+        "UPDATE workspace_state SET view_json=json_remove(?1,'$.rightPanel','$.changeLists','$.compactFolders'), commit_json=?2, saved_at_ms=?3, revision=revision+1
          WHERE workspace_id=?4 AND revision=?5",
         params![encode(&saved.view)?, encode(&saved.commit)?, now(), id, saved.revision]
     ).map_err(storage_error)?;
@@ -337,10 +339,12 @@ pub(super) fn save_row(db: &Connection, id: &str, saved: &Saved) -> Result<(), S
         return Err(CONFLICT.into());
     }
     db.execute(
-        "UPDATE workspace SET config_json=json_set(config_json,'$.rightPanel',?1,'$.changeLists',json(?2))
-         WHERE id=?3 AND (coalesce(json_extract(config_json,'$.rightPanel'),'commit')<>?1
-                      OR coalesce(json_extract(config_json,'$.changeLists'),'[]')<>?2)",
-        params![saved.view.right_panel, encode(&saved.view.change_lists)?, id],
+        "UPDATE workspace SET config_json=json_set(config_json,'$.rightPanel',?1,'$.changeLists',json(?2),
+                                                    '$.compactFolders',json(iif(?3,'true','false')))
+         WHERE id=?4 AND (coalesce(json_extract(config_json,'$.rightPanel'),'commit')<>?1
+                      OR coalesce(json_extract(config_json,'$.changeLists'),'[]')<>?2
+                      OR coalesce(json_extract(config_json,'$.compactFolders'),0)<>?3)",
+        params![saved.view.right_panel, encode(&saved.view.change_lists)?, saved.view.compact_folders, id],
     )
     .map_err(storage_error)?;
     Ok(())
@@ -373,6 +377,9 @@ pub(super) fn load_row(db: &Connection, id: &str) -> Result<Saved, String> {
     let mut view: View = serde_json::from_str(&view).map_err(|_| BAD)?;
     if let Some(panel) = config.get("rightPanel") {
         view.right_panel = panel.as_str().ok_or(BAD)?.into();
+    }
+    if let Some(compact) = config.get("compactFolders") {
+        view.compact_folders = compact.as_bool().ok_or(BAD)?;
     }
     if let Some(lists) = config.get("changeLists") {
         view.change_lists = Vec::deserialize(lists).map_err(|_| BAD)?;

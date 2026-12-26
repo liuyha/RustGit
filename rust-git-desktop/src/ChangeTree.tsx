@@ -15,6 +15,7 @@ import { useText } from './localeContext'
 import { countText } from './ui'
 import { explain } from './errors'
 import { FileIcon } from './FileIcon'
+import { fileStatus } from './projectEntries'
 import { filename, indexOnly, type Change, type Session } from './workspace'
 import type { Workbench } from './useDesktop'
 import { changeCommands, ChangeMenu, type ChangeTarget } from './ChangeMenu'
@@ -65,7 +66,8 @@ const ChangeRow = memo(function ChangeRow({
   focus: (path: string) => void
 }) {
   const t = useText()
-  const untracked = f.status === '??'
+  const status = fileStatus(f)
+  const untracked = status === 'untracked'
   const staged = indexOnly(f)
   const label = untracked ? '?' : staged ? f.status[0] : f.status.replaceAll('.', '')
   const hint = f.reason
@@ -98,6 +100,7 @@ const ChangeRow = memo(function ChangeRow({
       />
       <button
         className="file-button"
+        data-git-status={status}
         aria-current={current ? 'true' : undefined}
         onClick={(event) => open(f, event)}
         aria-label={
@@ -106,9 +109,7 @@ const ChangeRow = memo(function ChangeRow({
         }
       >
         <FileIcon path={f.path} />
-        <span className={'file-name ' + (untracked || label === 'D' ? 'untracked' : '')}>
-          {filename(f.path)}
-        </span>
+        <span className="file-name">{filename(f.path)}</span>
         {staged && <span className="shrink-0 text-xs text-primary">{t('仅暂存', 'Index only')}</span>}
         {hunks !== undefined && (
           <span className="shrink-0 text-xs text-primary">
@@ -121,7 +122,7 @@ const ChangeRow = memo(function ChangeRow({
             {'← ' + f.original}
           </span>
         )}
-        <span className={'file-status ' + (untracked ? 'untracked' : '')} aria-label={hint}>
+        <span className="file-status" aria-label={hint}>
           {!untracked && f.status[0] !== '.' && <i className="staged-dot" />}
           {label}
         </span>

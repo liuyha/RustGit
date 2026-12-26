@@ -3,8 +3,16 @@ import type { TerminalState } from './terminalCommands'
 import type { Text } from './locale'
 
 export type ProjectEntry = { path: string; directory: boolean; ignored: boolean; link: boolean }
-export type ProjectEdit = { kind: 'renameEntry' | 'trashEntry'; path: string; directory: boolean }
+export type ProjectEdit =
+  | { kind: 'createEntry'; path: string; directory: boolean; onCreated: (path: string) => void }
+  | { kind: 'renameEntry' | 'trashEntry'; path: string; directory: boolean }
 export type ProjectAction = ProjectEdit | { kind: 'openDirectory' | 'terminal'; path: string }
+
+export function projectAncestors(path: string) {
+  const ancestors = ['']
+  for (let i = path.indexOf('/'); i >= 0; i = path.indexOf('/', i + 1)) ancestors.push(path.slice(0, i))
+  return ancestors
+}
 
 export function updateProjectPaths(
   view: View,
@@ -46,6 +54,7 @@ type Status = keyof typeof labels
 export type Entry = {
   name: string
   path: string
+  chain?: string[]
   children?: Map<string, Entry>
   status?: Status
   change?: Change
@@ -54,7 +63,7 @@ export type Entry = {
   missing?: boolean
 }
 
-function fileStatus({ status, reason }: Change): Status {
+export function fileStatus({ status, reason }: Change): Status {
   if (reason === 'conflict') return 'conflict'
   if (status === '??') return 'untracked'
   if (status.includes('D')) return 'deleted'
@@ -88,6 +97,7 @@ export function buildProjectTree(
   changes: Change[],
   query: string,
   entries?: ProjectEntry[],
+  compact = false,
 ) {
   const byPath = new Map(changes.map((change) => [change.path, { change, status: fileStatus(change) }]))
   const folders = new Map<string, Status>()
@@ -134,7 +144,13 @@ export function buildProjectTree(
     }
   }
   if (entries) {
+    // Filtering out siblings must not turn a branching folder into a single-child chain.
+    const counts = compact && query ? new Map<string, number>() : null
     for (const entry of entries) {
+      if (counts) {
+        const dir = parent(entry.path)
+        counts.set(dir, (counts.get(dir) ?? 0) + 1)
+      }
       // A matching child can bring a non-matching parent into search results.
       if (entry.directory) {
         diskFolders.add(entry.path)
@@ -145,6 +161,28 @@ export function buildProjectTree(
     // Deleted paths can still open a Git diff, but never a source tab.
     for (const { change, status } of byPath.values()) {
       if (status === 'deleted' && change.fingerprint) add(change.path)
+    }
+    if (compact) {
+      // Keep the repository root separate. Actions use the last real directory,
+      // while expansion and selection still refer to the original paths.
+      const pending = [root.children!]
+      while (pending.length) {
+        const children = pending.pop()!
+        for (const [name, first] of children) {
+          if (!first.children || first.missing) continue
+          let last = first
+          const chain = [first.path]
+          while (last.children?.size === 1 && (!counts || counts.get(last.path) === 1)) {
+            const [child] = last.children.values()
+            if (!child.children || child.missing) break
+            chain.push(child.path)
+            last = child
+          }
+          if (last !== first)
+            children.set(name, { ...last, name: name + last.path.slice(first.path.length), chain })
+          pending.push(last.children!)
+        }
+      }
     }
   } else {
     // The comparison picker only offers files eligible for source reads.

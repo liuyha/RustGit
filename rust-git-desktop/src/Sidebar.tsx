@@ -3,14 +3,14 @@ import { api } from './api'
 import { explain } from './errors'
 import type { ProjectAction, ProjectEntry } from './projectEntries'
 import { useEventCallback } from './useEventCallback'
-import { CircleDot, GitBranch, Folder, Plus, Search, ChevronsDownUp } from 'lucide-react'
+import { CircleDot, GitBranch, Folder, FolderTree, Plus, Search, ChevronsDownUp } from 'lucide-react'
 import { useText } from './localeContext'
 import { filename, type Session, type View } from './workspace'
 import { BranchTree, useBranchSearch } from './BranchList'
 import type { BranchAction } from './integration'
 import { ProjectTree } from './ProjectTree'
 import { Tool, SearchField } from './ui'
-import { mac, listRowHeight } from './platform'
+import { listRowHeight } from './platform'
 
 export function SidebarTools({
   active,
@@ -95,7 +95,7 @@ export function Sidebar({
     if (!tree) return
     if (directories?.length === 0) return loaded([])
     let active = true
-    api.projectEntries(s.workspace.id, directories).then(
+    api.projectEntries(s.workspace.id, directories, view.compactFolders).then(
       (items) => {
         if (active) loaded(items)
       },
@@ -106,7 +106,7 @@ export function Sidebar({
     return () => {
       active = false
     }
-  }, [tree, s.workspace.id, directories, s.snapshot, projectRevision, loaded])
+  }, [tree, s.workspace.id, directories, view.compactFolders, s.snapshot, projectRevision, loaded])
   return (
     <aside
       tabIndex={-1}
@@ -129,6 +129,15 @@ export function Sidebar({
               setSearch(!search)
             }}
           />
+          {tree && (
+            <Tool
+              label={t('合并仅含一个子目录的文件夹', 'Compact single-child folders')}
+              caption={t('紧凑', 'Compact')}
+              icon={FolderTree}
+              aria-pressed={view.compactFolders}
+              onClick={() => update({ compactFolders: !view.compactFolders })}
+            />
+          )}
           <Tool
             className="toggle-tree"
             label={t('折叠或展开', 'Collapse or expand')}
@@ -173,12 +182,13 @@ export function Sidebar({
           </p>
         ) : tree ? (
           <ProjectTree
-            rowHeight={listRowHeight(s.catalog.settings) + (mac && !s.catalog.settings.compact ? 4 : 0)}
+            rowHeight={listRowHeight(s.catalog.settings)}
             repo={filename(s.workspace.root)}
             location={s.workspace.root}
             activeFile={view.activeFile ?? ''}
             files={s.project}
             entries={entries}
+            compactFolders={view.compactFolders}
             changes={s.snapshot.changes}
             onDeleted={openDeleted}
             onAction={projectAction}

@@ -75,6 +75,7 @@ export type View = {
   rightPanel: 'commit' | 'repository'
   tabs: string[]
   expanded: string[]
+  compactFolders: boolean
   activeFile: string | null
   leftWidth: number
   rightWidth: number

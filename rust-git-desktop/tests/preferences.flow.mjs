@@ -71,6 +71,10 @@ export async function verify(app) {
   assert.equal(await draft().inputValue(), '手动修订说明')
   const iconLabels = () => app.page.getByRole('switch', { name: '显示图标按钮名称' })
   const checkChoiceHeights = async () => {
+    const sizes = await q('.settings-footer .ml-auto button').evaluateAll((buttons) =>
+      buttons.map((button) => getComputedStyle(button).fontSize),
+    )
+    assert.equal(new Set(sizes).size, 1, '取消、应用和确定使用相同字号')
     const height = (selector) => q(selector).evaluate((el) => el.offsetHeight)
     const expected = await height('.settings-choice[aria-label="界面密度"]')
     assert.equal(await height('.theme-choice'), expected)

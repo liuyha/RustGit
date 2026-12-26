@@ -270,7 +270,7 @@ export function FileViewer({
       />
       {finding && (
         <div className="flex shrink-0 items-center gap-1 border-b px-2 py-1">
-          <div className="flex h-[27px] min-w-0 flex-1 items-center gap-2 rounded border border-input px-2 focus-within:border-primary">
+          <div className="panel-search flex min-w-0 flex-1 items-center gap-2 px-2">
             <Search size={14} className="text-muted-foreground" />
             <input
               ref={input}

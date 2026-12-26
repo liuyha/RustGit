@@ -9,7 +9,7 @@ import { DiffView } from './DiffView'
 import { LogView } from './LogView'
 import { Terminal, type SaveTerminal } from './Terminal'
 import type { TerminalState } from './terminalCommands'
-import { Tool } from './ui'
+import { Select, Tool } from './ui'
 import {
   chooseHunks,
   indexOnly,
@@ -273,7 +273,7 @@ export function Editor(p: Props) {
             disabled={index === paths.length - 1}
             onClick={() => setTarget({ ...target, path: paths[index + 1] })}
           />
-          <select
+          <Select
             aria-label={t('选择差异文件', 'Select diff file')}
             className="min-w-0 flex-1 truncate"
             value={target.path}
@@ -284,7 +284,7 @@ export function Editor(p: Props) {
                 {path}
               </option>
             ))}
-          </select>
+          </Select>
         </nav>
       )}
       {showFile && (

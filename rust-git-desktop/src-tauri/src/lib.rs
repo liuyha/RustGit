@@ -420,8 +420,12 @@ async fn project_entries(
     app: App<'_>,
     id: String,
     expanded: Option<std::collections::HashSet<String>>,
+    compact: bool,
 ) -> GitResult<Vec<git::ProjectEntry>> {
-    blocking(&app, move |d| d.repository(&id)?.project_entries(expanded)).await
+    blocking(&app, move |d| {
+        d.repository(&id)?.project_entries(expanded, compact)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -429,6 +433,24 @@ async fn open_project_directory(app: App<'_>, id: String, path: String) -> GitRe
     blocking(&app, move |d| {
         let directory = d.repository(&id)?.project_directory(&path)?;
         location::Location::Folder(directory).open()
+    })
+    .await
+}
+
+#[tauri::command]
+async fn create_project_entry(
+    app: App<'_>,
+    id: String,
+    revision: u64,
+    path: String,
+    name: String,
+    directory: bool,
+) -> GitResult<String> {
+    blocking(&app, move |d| {
+        d.serial(&id, |repo| {
+            d.require_current(&id, revision)?;
+            repo.create_project_entry(&path, &name, directory)
+        })
     })
     .await
 }
@@ -718,6 +740,7 @@ pub fn run() {
             path_history,
             project_entries,
             open_project_directory,
+            create_project_entry,
             rename_project_entry,
             trash_project_entry,
             source,

@@ -22,17 +22,22 @@ impl Repository {
         Ok(full)
     }
 
-    fn editable_project_entry(&self, path: &str) -> GitResult<PathBuf> {
-        let full = self.checked_entry(path, true)?.ok_or("file_missing")?;
-        if self.git_dir.starts_with(&full) || self.common.starts_with(&full) {
-            return Err(INVALID.into());
-        }
-        // Neither enter a nested worktree nor move it along with an enclosing folder.
+    fn check_project_ancestors(&self, full: &Path) -> GitResult<()> {
         for parent in full.ancestors().skip(1).take_while(|p| *p != self.root) {
             if parent.join(".git").try_exists().map_err(|_| INVALID)? {
                 return Err("submodule".into());
             }
         }
+        Ok(())
+    }
+
+    fn editable_project_entry(&self, path: &str) -> GitResult<PathBuf> {
+        let full = self.checked_entry(path, true)?.ok_or("file_missing")?;
+        if self.git_dir.starts_with(&full) || self.common.starts_with(&full) {
+            return Err(INVALID.into());
+        }
+        self.check_project_ancestors(&full)?;
+        // Moving an enclosing folder would also move any nested worktrees.
         if full.is_dir() {
             for child in walkdir::WalkDir::new(&full).follow_root_links(false) {
                 if child
@@ -45,6 +50,38 @@ impl Repository {
             }
         }
         Ok(full)
+    }
+
+    pub fn create_project_entry(
+        &self,
+        path: &str,
+        name: &str,
+        directory: bool,
+    ) -> GitResult<String> {
+        if !valid_name(name) || (!path.is_empty() && path.len() + 1 + name.len() > 4096) {
+            return Err("invalid_project_name".into());
+        }
+        let (target, relative) = if path.is_empty() {
+            (self.root.join(name), name.to_owned())
+        } else {
+            let parent = self.checked_entry(path, true)?.ok_or("file_missing")?;
+            if !parent.is_dir() {
+                return Err(INVALID.into());
+            }
+            (parent.join(name), format!("{path}/{name}"))
+        };
+        self.check_project_ancestors(&target)?;
+        if directory {
+            fs::create_dir(target)
+        } else {
+            File::create_new(target).map(drop)
+        }
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::AlreadyExists => "project_entry_exists",
+            std::io::ErrorKind::NotFound => "file_missing",
+            _ => "project_create_failed",
+        })?;
+        Ok(relative)
     }
 
     pub fn rename_project_entry(&self, path: &str, name: &str) -> GitResult<String> {
@@ -110,6 +147,7 @@ impl Repository {
     pub fn project_entries(
         &self,
         expanded: Option<HashSet<String>>,
+        compact: bool,
     ) -> GitResult<Vec<ProjectEntry>> {
         // Git collapses ignored directories, but lists individual ignored paths
         // beside tracked files and exceptions to ignore rules.
@@ -130,10 +168,10 @@ impl Repository {
         while let Some((parent, inherited)) = pending.pop() {
             // Only descend from the root through real directory entries. The
             // expansion state from the webview is a filter, never a disk path.
-            if expanded
+            let collapsed = expanded
                 .as_ref()
-                .is_some_and(|dirs| !dirs.contains(&parent))
-            {
+                .is_some_and(|dirs| !dirs.contains(&parent));
+            if collapsed && (!compact || parent.is_empty()) {
                 continue;
             }
             let children = match fs::read_dir(self.root.join(&parent)) {
@@ -141,7 +179,13 @@ impl Repository {
                 Err(_) if parent.is_empty() => return Err("workspace_unavailable".into()),
                 Err(_) => continue,
             };
-            for child in children.flatten() {
+            let mut children = children.flatten();
+            while let Some(child) = children.next() {
+                // A collapsed compact row only needs its sole subfolder.
+                // Stop at the second entry even in large ignored directories.
+                if collapsed && children.next().is_some() {
+                    break;
+                }
                 let Ok(name) = child.file_name().into_string() else {
                     continue;
                 };
@@ -164,6 +208,9 @@ impl Repository {
                 #[cfg(not(windows))]
                 let link = kind.is_symlink();
                 let directory = kind.is_dir() && !link;
+                if collapsed && !directory {
+                    break;
+                }
                 let ignored = inherited || ignored.contains(path.as_str());
                 if directory {
                     let full = child.path();

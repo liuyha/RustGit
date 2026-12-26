@@ -101,6 +101,10 @@ const reasons: Record<string, [string, string]> = {
     '当前目录已有同名文件或文件夹，请换一个名称。',
     'A file or folder with this name already exists. Choose a different name.',
   ],
+  project_create_failed: [
+    '无法创建，请检查名称和目录写入权限。',
+    'Could not create this item. Check the name and folder permissions.',
+  ],
   project_rename_failed: [
     '无法重命名，请检查名称、文件占用和目录权限。',
     'Could not rename this item. Check its name, permissions and whether it is in use.',

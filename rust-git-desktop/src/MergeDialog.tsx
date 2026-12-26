@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, ChevronDown, GitBranch, GitCompare, GitMerge, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { api } from './api'
 import { BranchPicker } from './BranchList'
 import { DiffBrowser } from './DiffBrowser'
@@ -164,7 +165,7 @@ export function MergeDialog({
         {canCommit && (
           <>
             <label className="merge-option">
-              <input type="checkbox" checked={pause} onChange={(e) => setPause(e.target.checked)} />
+              <Checkbox checked={pause} onCheckedChange={(v) => setPause(v === true)} />
               {t('提交前暂停，保留合并状态', 'Pause before committing')} <code>--no-ff --no-commit</code>
             </label>
             <label className="field">
@@ -194,22 +195,17 @@ export function MergeDialog({
         )}
         {mode !== 'ffOnly' && (
           <label className="merge-option">
-            <input
-              type="checkbox"
-              checked={allowUnrelated}
-              onChange={(e) => setUnrelated(e.target.checked)}
-            />
+            <Checkbox checked={allowUnrelated} onCheckedChange={(v) => setUnrelated(v === true)} />
             {t('允许合并无共同祖先的历史', 'Allow unrelated histories')}
           </label>
         )}
         {!!edits.length && !staged && (
           <div className="smart-merge">
             <label className="merge-option">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={autostash}
                 disabled={mode === 'squash'}
-                onChange={(e) => setSmart(e.target.checked)}
+                onCheckedChange={(v) => setSmart(v === true)}
               />
               {t('智能合并', 'Smart merge')} <code>--autostash</code>
             </label>

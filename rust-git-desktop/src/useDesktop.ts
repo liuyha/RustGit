@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeAction, ChangeDialog } from './changeLists'
 import { useWorkingTree } from './useWorkingTree'
-import { updateProjectPaths, type ProjectEdit } from './projectEntries'
+import { projectAncestors, updateProjectPaths, type ProjectEdit } from './projectEntries'
 import type { TerminalState } from './terminalCommands'
 import { missingProfile } from './aiSettings'
 import { useGeneration, type GenerationRequest } from './useGeneration'
@@ -770,25 +770,32 @@ export function useDesktop() {
     })
   }
 
-  function editProjectEntry(name: string) {
+  function editProjectEntry(action: ProjectEdit, name: string) {
     const s = active.current
-    if (!s || (modal?.kind !== 'renameEntry' && modal?.kind !== 'trashEntry')) return
+    if (!s) return
     const { id } = s.workspace
-    const { path, kind } = modal
+    const { path, kind } = action
     void task(async () => {
       const revision = await flush()
-      let destination = null
-      if (kind === 'renameEntry') destination = await api.renameProjectEntry(id, revision, path, name)
-      else await api.trashProjectEntry(id, revision, path)
-
+      if (kind === 'createEntry') {
+        const created = await api.createProjectEntry(id, revision, path, name, action.directory)
+        const expanded = new Set([...projectAncestors(created), ...s.saved.view.expanded])
+        edit({ view: { expanded: [...expanded].slice(0, 100000) } }, true)
+        action.onCreated(created)
+        toast.success(t('已创建 ', 'Created ') + created)
+      } else {
+        let destination = null
+        if (kind === 'renameEntry') destination = await api.renameProjectEntry(id, revision, path, name)
+        else await api.trashProjectEntry(id, revision, path)
+        const next = updateProjectPaths(s.saved.view, terminals[id], path, destination)
+        edit({ view: next.view }, true)
+        if (next.terminal) setTerminals({ ...terminals, [id]: next.terminal })
+        if (target && !target.oid && (target.path === path || target.path.startsWith(path + '/')))
+          setTarget(null)
+      }
       show(null)
-      const next = updateProjectPaths(s.saved.view, terminals[id], path, destination)
-      edit({ view: next.view }, true)
-      if (next.terminal) setTerminals({ ...terminals, [id]: next.terminal })
-      if (target && !target.oid && (target.path === path || target.path.startsWith(path + '/')))
-        setTarget(null)
       // Reconcile the current draft with Git after remapping the open tabs.
-      await api.observe(id, next.view.tabs).then(
+      await api.observe(id, active.current!.saved.view.tabs).then(
         (observation) => applyObservation(active.current!, observation),
         (error) => toast.error(explain(t, error)),
       )

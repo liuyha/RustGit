@@ -1,5 +1,6 @@
 /* Keep file status legible on both the panel and its selected row. */
-.project-tree {
+.project-tree,
+.change-groups {
   --file-modified: #1d57ae;
   --file-staged: #096666;
   --file-mixed: #7c408e;
@@ -10,7 +11,7 @@
   --file-untracked: #8b4a17;
   --file-ignored: #59616d;
 }
-:root[data-theme='dark'] .project-tree {
+:root[data-theme='dark'] :is(.project-tree, .change-groups) {
   --file-modified: #91baff;
   --file-staged: #68d8cd;
   --file-mixed: #eda3ec;
@@ -21,41 +22,63 @@
   --file-untracked: #efb67f;
   --file-ignored: #b0b5c1;
 }
-[data-git-status='modified'] .project-name,
-[data-git-status='renamed'] .project-name {
+[data-git-status='modified'],
+[data-git-status='renamed'] {
   color: var(--file-modified);
 }
-[data-git-status='staged'] .project-name {
+[data-git-status='staged'] {
   color: var(--file-staged);
 }
-[data-git-status='mixed'] .project-name {
+[data-git-status='mixed'] {
   color: var(--file-mixed);
 }
-[data-git-status='added'] .project-name {
+[data-git-status='added'] {
   color: var(--file-added);
 }
-[data-git-status='copied'] .project-name {
+[data-git-status='copied'] {
   color: var(--file-copied);
 }
-[data-git-status='deleted'] .project-name {
+[data-git-status='deleted'] {
   color: var(--file-deleted);
 }
-[data-git-status='deleted']:not([aria-expanded]) .project-name {
+[data-git-status='deleted']:not([aria-expanded]) :is(.project-name, .file-name) {
   text-decoration: line-through;
 }
-[data-git-status='conflict'] .project-name {
+[data-git-status='conflict'] {
   color: var(--file-conflict);
+}
+[data-git-status='conflict'] :is(.project-name, .file-name) {
   text-decoration-line: underline;
   text-decoration-style: wavy;
   text-underline-offset: 2px;
   padding-block: 2px;
 }
-[data-git-status='untracked'] .project-name {
+[data-git-status='untracked'] {
   color: var(--file-untracked);
 }
-[data-git-status='ignored'] .project-name {
+[data-git-status='ignored'] {
   color: var(--file-ignored);
 }
 .project-tree [aria-disabled='true'] {
   cursor: default;
+}
+
+/* Keep the horizontal thumb discoverable even with macOS overlay scrolling. */
+@supports selector(::-webkit-scrollbar) {
+  .project-tree {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  .project-tree::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  .project-tree::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 6px;
+    background: var(--scroll-thumb) padding-box;
+  }
+  .project-tree::-webkit-scrollbar-thumb:hover {
+    background-color: var(--muted);
+  }
 }

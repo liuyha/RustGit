@@ -650,7 +650,9 @@ fn apply_panel_edits_is_atomic_and_separates_stacked_from_wide() {
     let id = store.activate(dir.path(), dir.path()).unwrap().id;
     let mut saved = store.load(&id).unwrap();
     assert_eq!(saved.view.right_panel, "commit");
+    assert!(!saved.view.compact_folders);
     saved.view.right_panel = "repository".into();
+    saved.view.compact_folders = true;
     saved.view.terminal = "docked".into();
     saved.view.show_left = false;
     saved.commit.draft = "保留草稿".into();
@@ -665,6 +667,7 @@ fn apply_panel_edits_is_atomic_and_separates_stacked_from_wide() {
         )
         .unwrap();
     assert!(!view.contains("rightPanel"));
+    assert!(!view.contains("compactFolders"));
     let settings = Settings {
         font_size: 16,
         ..Default::default()
@@ -693,11 +696,13 @@ fn apply_panel_edits_is_atomic_and_separates_stacked_from_wide() {
     assert!(updated.view.show_left && updated.view.details && updated.view.stacked_details);
     assert_eq!(updated.view.terminal, "hidden");
     assert_eq!(updated.view.right_panel, "repository");
+    assert!(updated.view.compact_folders);
     assert_eq!(updated.commit.draft, "保留草稿");
     store.apply_layout(&settings, true, None).unwrap();
     let reset = store.load(&id).unwrap().view;
     assert!(!reset.stacked_details);
     assert_eq!(reset.right_panel, "commit");
+    assert!(!reset.compact_folders);
 }
 
 fn version(db: &Connection) -> i64 {

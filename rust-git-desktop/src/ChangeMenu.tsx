@@ -230,7 +230,7 @@ export function ChangeMenu({
             )}
             <Menu.Separator />
             {path && (
-              <Menu.Item {...actions.trash}>
+              <Menu.Item className="text-destructive" {...actions.trash}>
                 <Trash2 size={15} />
                 {t('删除…', 'Delete…')}
                 <kbd aria-hidden>{mac ? '⌫' : 'Del'}</kbd>

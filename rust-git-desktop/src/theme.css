@@ -355,8 +355,6 @@
   .terminal-prompt,
   .copy-hash,
   .changed-file,
-  .file-name,
-  .file-status,
   .settings-sample span,
   .restore-layout {
     color: var(--link);
@@ -371,7 +369,6 @@
     color: var(--added);
   }
   .terminal-output .remove,
-  .untracked,
   .text-red-600,
   [class~='text-[#c33939]'],
   [class~='text-[#b43b43]'],

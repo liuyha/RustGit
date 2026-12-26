@@ -83,7 +83,7 @@ export function BranchPicker({
   return (
     <div ref={picker} className="branch-picker">
       <div className="m-1 flex items-center gap-1">
-        <label className="panel-search flex h-8 min-w-0 flex-1 items-center gap-2 rounded border border-input px-2 focus-within:border-primary">
+        <label className="panel-search flex min-w-0 flex-1 items-center gap-2 px-2">
           <Search size={15} className="text-muted-foreground" />
           <input
             type="search"

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Columns2, Copy, Ellipsis, Rows3, Search, X } from 'lucide-react'
+import { Checkbox } from '@/components/ui/checkbox'
 import { FileIcon } from './FileIcon'
 import {
   alignDiff,
@@ -11,7 +12,7 @@ import {
   type Highlight,
 } from './diff'
 import { useText } from './localeContext'
-import { copy, Menu, Option, Tool } from './ui'
+import { copy, Menu, Option, Select, Tool } from './ui'
 import { useEventCallback } from './useEventCallback'
 import './diff-view.css'
 
@@ -181,12 +182,11 @@ export function DiffView({
           key={i}
           className="flex items-center gap-2 bg-muted px-3 py-1 cursor-pointer font-mono text-primary"
         >
-          <input
-            type="checkbox"
+          <Checkbox
             aria-label={t('提交代码块 ', 'Include hunk ') + (n + 1)}
             checked={included.has(n)}
-            onChange={(e) =>
-              choose(e.target.checked ? [...picks, n] : picks.filter((x) => x !== n), indices.length)
+            onCheckedChange={(v) =>
+              choose(v === true ? [...picks, n] : picks.filter((x) => x !== n), indices.length)
             }
           />
           {line.text}
@@ -327,7 +327,7 @@ export function DiffView({
           onClick={() => (query === null ? find() : setQuery(null))}
         />
         {!long && (
-          <select
+          <Select
             aria-label={t('高亮方式', 'Highlight changes')}
             value={highlight}
             onChange={(e) => setHighlight(e.target.value as Highlight)}
@@ -335,7 +335,7 @@ export function DiffView({
             <option value="words">{t('按词', 'Words')}</option>
             <option value="chars">{t('按字符', 'Characters')}</option>
             <option value="lines">{t('按行', 'Lines')}</option>
-          </select>
+          </Select>
         )}
         {tools}
         <Menu
@@ -369,6 +369,7 @@ export function DiffView({
           <input
             autoFocus
             ref={search}
+            className="panel-search"
             type="text"
             maxLength={512}
             value={query}
