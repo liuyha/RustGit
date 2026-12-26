@@ -8,6 +8,14 @@ import type { SettingsPage } from './settingsTree'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { toast } from 'sonner'
 import { api, native } from './api'
+import type { Draft } from './mergeDocument'
+import {
+  conflictFiles,
+  type DiffEdit,
+  type IntegrationDialog,
+  type MergeRequest,
+  type Resolution,
+} from './integration'
 import {
   getText,
   readLanguagePreference,
@@ -40,6 +48,7 @@ import {
 } from './workspace'
 
 type ModalState =
+  | IntegrationDialog
   | { kind: 'settings'; page?: SettingsPage }
   | { kind: 'open' | 'new' | 'clone' | 'exit' | 'reload' | 'reconcile' }
   | { kind: 'batches'; proposal?: Grouping; partialError?: string | null }
@@ -98,6 +107,10 @@ export function useDesktop() {
   const [saveError, setSaveError] = useState('')
   const [modal, setModal] = useState<ModalState | null>(null)
   const [formError, setFormError] = useState('')
+  // Source text stays in this window. A draft is only reused for the same
+  // worktree, path and exact Git stages and working file.
+  const conflictDrafts = useRef(new Map<string, Draft>()).current
+  const mergeSource = useRef<string | undefined>(undefined)
   const [filter, setFilter] = useState<string | null>(null)
   const [target, setTarget] = useState<DiffTarget | null>(null)
   const [unavailable, setUnavailable] = useState<string[]>([])
@@ -152,11 +165,19 @@ export function useDesktop() {
   }
   function close() {
     if (running.current) return
-    if (modal?.kind === 'review') void api.discard(modal.approval.token)
+    if (modal?.kind === 'review' || modal?.kind === 'mergeReview') void api.discard(modal.approval.token)
     show(null)
   }
   function install(s: Session | null, reset = true) {
     const previous = active.current
+    if (!s?.snapshot.merge || previous?.workspace.id !== s.workspace.id) mergeSource.current = undefined
+    if (s) {
+      const prefix = s.workspace.id + '\0'
+      const paths = new Set(conflictFiles(s.snapshot).map((file) => prefix + file.path))
+      for (const key of conflictDrafts.keys()) {
+        if (key.startsWith(prefix) && !paths.has(key)) conflictDrafts.delete(key)
+      }
+    }
     const switching = previous?.workspace.id !== s?.workspace.id
     if (previous && switching && s)
       controls.current.set(previous.workspace.id, { ...previous.snapshot.base, amend, signoff })
@@ -693,9 +714,56 @@ export function useDesktop() {
       show({ kind: 'review', approval, afterPush })
     })
   }
+  function applyDiff(edit: DiffEdit, refreshComparison: () => void) {
+    const s = active.current
+    if (!s) return
+    void task(async () => {
+      const id = s.workspace.id
+      await api.applyDiff(id, await flush(), edit)
+      install(await api.session(id, undefined, false), false)
+      refreshComparison()
+      toast.success(
+        liveText('已应用到工作区，暂存区未改变。', 'Applied to working tree. Index unchanged.'),
+      )
+    }, true)
+  }
+  function previewMerge(request: MergeRequest) {
+    const s = active.current
+    if (!s) return
+    void task(async () => {
+      const approval = await api.reviewMerge(s.workspace.id, await flush(), request)
+      show({ kind: 'mergeReview', approval })
+    }, true)
+  }
+  function resolveConflict(request: Resolution[]) {
+    const s = active.current
+    if (!s) return
+    void task(async () => {
+      const id = s.workspace.id
+      await api.resolveConflict(id, await flush(), request)
+      const next = await api.session(id, undefined, false)
+      install(next, false)
+      const files = conflictFiles(next.snapshot)
+      const reopened = request[0].choice.kind === 'reopen'
+      const path = reopened ? request[0].path : files[0]?.path
+      if (path || next.snapshot.merge)
+        show({
+          kind: 'conflicts',
+          path,
+          message: modal?.kind === 'conflicts' ? modal.message : undefined,
+          origin: modal?.kind === 'conflicts' ? modal.origin : undefined,
+        })
+      else {
+        show(null)
+        toast.success(liveText('冲突已解决，结果已暂存。', 'Conflicts resolved. Results are staged.'))
+      }
+    }, true)
+  }
   function submit() {
-    if (modal?.kind !== 'review' || modal.approval.kind === 'agent') return
-    const { approval, afterPush } = modal
+    if ((modal?.kind !== 'review' && modal?.kind !== 'mergeReview') || modal.approval.kind === 'agent')
+      return
+    const { approval } = modal
+    const afterPush = modal.kind === 'review' && modal.afterPush
     const { id, token, kind } = approval
     void task(async () => {
       let error: unknown
@@ -708,8 +776,43 @@ export function useDesktop() {
       // Even after an error, reload the durable state. Earlier batches may
       // have succeeded or a remote outcome may need explicit reconciliation.
       const next = await api.session(id, undefined, false)
-      install(next, kind === 'commit' || kind === 'pull')
-      if (error) throw error
+      install(next, kind === 'commit' || kind === 'pull' || kind === 'merge')
+      if (kind === 'merge' && (next.snapshot.merge || conflictFiles(next.snapshot).length)) {
+        if (next.snapshot.merge && approval.data.request.kind === 'start')
+          mergeSource.current = approval.data.request.source
+        const origin =
+          next.snapshot.merge || error
+            ? undefined
+            : approval.data.autostash
+              ? 'autostash'
+              : approval.data.effect === 'squash'
+                ? 'squash'
+                : undefined
+        show({ kind: 'conflicts', origin })
+        if (error) setFormError(String(error))
+        return
+      }
+      if (error) {
+        if (kind === 'pull' && error === 'pull_diverged')
+          show({ kind: 'compare', left: 'HEAD', right: approval.data.tracking })
+        throw error
+      }
+      if (kind === 'merge') {
+        const message: [string, string] =
+          approval.data.effect === 'abort'
+            ? ['已中止合并', 'Merge aborted']
+            : approval.data.effect === 'squash'
+              ? [
+                  '压缩合并完成，请核对暂存内容后提交。',
+                  'Squash staged. Review the changes before committing.',
+                ]
+              : approval.data.effect === 'fastForward'
+                ? ['已快进到目标提交', 'Fast-forwarded to the selected commit']
+                : ['合并完成', 'Merge complete']
+        note(message)
+        toast.success(liveText(...message))
+        return
+      }
       if (kind === 'rollback') {
         note(['已回滚所选变更', 'Rolled back selected changes'])
         setTarget(null)
@@ -817,6 +920,11 @@ export function useDesktop() {
     changeLanguage,
     apply,
     switchBranch,
+    previewMerge,
+    applyDiff,
+    conflictDrafts,
+    mergeSource: mergeSource.current,
+    resolveConflict,
     batches,
     review,
     generate,

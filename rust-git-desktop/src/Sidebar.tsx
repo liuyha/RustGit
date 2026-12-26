@@ -1,21 +1,10 @@
 import { useState } from 'react'
 import { useEventCallback } from './useEventCallback'
-import {
-  Check,
-  Star,
-  ChevronDown,
-  ChevronRight,
-  CircleDot,
-  GitBranch,
-  Folder,
-  Plus,
-  Search,
-  Tag,
-  Cloud,
-  ChevronsDownUp,
-} from 'lucide-react'
+import { CircleDot, GitBranch, Folder, Plus, Search, ChevronsDownUp } from 'lucide-react'
 import { useText } from './localeContext'
-import { filename, shortRef, type Session, type View } from './workspace'
+import { filename, type Session, type View } from './workspace'
+import { BranchTree, useBranchSearch } from './BranchList'
+import type { BranchAction } from './integration'
 import { ProjectTree } from './ProjectTree'
 import { Tool, SearchField } from './ui'
 import { mac, listRowHeight } from './platform'
@@ -54,6 +43,7 @@ export function Sidebar({
   onFilter,
   onFile,
   onBranch,
+  integrate,
   stripes,
 }: {
   s: Session
@@ -63,14 +53,16 @@ export function Sidebar({
   onFilter: (name: string | null) => void
   onFile: (path: string) => void
   onBranch: (branch?: string) => void
+  integrate: BranchAction
   stripes: boolean
 }) {
   const t = useText()
   const [search, setSearch] = useState(false)
-  const [query, setQuery] = useState('')
-  const [closed, setClosed] = useState<string[]>([])
+  const folders = useBranchSearch()
+  const { query, search: setQuery, closed } = folders
   const setExpanded = useEventCallback((expanded: string[]) => update({ expanded }))
   const openFile = useEventCallback(onFile)
+  const compare = useEventCallback(integrate)
   const toggleTree = () => {
     if (view.expanded.length) {
       update({ expanded: [] })
@@ -84,14 +76,7 @@ export function Sidebar({
     }
     update({ expanded: [...dirs] })
   }
-  const { references, base } = s.snapshot
   const tree = view.sidebar === 'project'
-  const groups = [
-    ['refs/heads/', t('本地', 'Local'), GitBranch],
-    ['refs/remotes/', t('远端', 'Remotes'), Cloud],
-    ['refs/tags/', t('标签', 'Tags'), Tag],
-  ] as const
-  const filtered = references.filter((r) => shortRef(r.name).toLowerCase().includes(query.toLowerCase()))
   return (
     <aside
       tabIndex={-1}
@@ -118,12 +103,10 @@ export function Sidebar({
             className="toggle-tree"
             label={t('折叠或展开', 'Collapse or expand')}
             caption={
-              (tree ? view.expanded.length : !closed.length) ? t('折叠', 'Fold') : t('展开', 'Expand')
+              (tree ? view.expanded.length : !closed.size) ? t('折叠', 'Fold') : t('展开', 'Expand')
             }
             icon={ChevronsDownUp}
-            onClick={() =>
-              tree ? toggleTree() : setClosed(closed.length ? [] : groups.map((g) => g[0]))
-            }
+            onClick={() => (tree ? toggleTree() : folders.toggle())}
           />
           {!tree && (
             <Tool
@@ -158,81 +141,28 @@ export function Sidebar({
             expanded={view.expanded}
             setExpanded={setExpanded}
             onOpen={openFile}
+            compare={compare}
           />
         ) : (
-          <div className="tree px-2">
+          <div className="tree flex h-full flex-col px-2">
             {!query && (
               <button
-                className="tree-row head-row pl-2"
+                className="tree-row head-row shrink-0 pl-2"
                 aria-pressed={filter === 'HEAD'}
                 onClick={() => onFilter(filter === 'HEAD' ? null : 'HEAD')}
               >
                 <CircleDot size={15} className="text-green-600" /> HEAD{' '}
-                <span className="truncate text-muted-foreground">{base.branch}</span>
+                <span className="truncate text-muted-foreground">{s.snapshot.base.branch}</span>
               </button>
             )}
-            {groups.map(([prefix, title, Icon]) => {
-              const refs = filtered.filter((r) => r.name.startsWith(prefix))
-              if (!refs.length) return null
-              const local = prefix === 'refs/heads/'
-              const switchable = local || prefix === 'refs/remotes/'
-              const expanded = !!query || !closed.includes(prefix)
-              return (
-                <section key={prefix}>
-                  <button
-                    className="tree-row group-row pl-1"
-                    aria-expanded={expanded}
-                    onClick={() =>
-                      setClosed(expanded ? [...closed, prefix] : closed.filter((p) => p !== prefix))
-                    }
-                  >
-                    {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                    <Icon size={15} className="text-muted-foreground" />
-                    {title}
-                    <span className="text-xs text-muted-foreground">{refs.length}</span>
-                  </button>
-                  {expanded &&
-                    refs.map((r) => {
-                      const current = local && shortRef(r.name) === base.branch
-                      const switchTo = () => {
-                        if (switchable && !current) onBranch(r.name)
-                      }
-                      return (
-                        <button
-                          className="tree-row local-leaf"
-                          key={r.name}
-                          title={
-                            shortRef(r.name) +
-                            (switchable ? t(' · 双击切换', ' · Double-click to switch') : '')
-                          }
-                          aria-pressed={filter ? filter === r.name : current}
-                          onClick={() => onFilter(filter === r.name ? null : r.name)}
-                          onDoubleClick={switchTo}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && switchable) {
-                              e.preventDefault()
-                              switchTo()
-                            }
-                          }}
-                        >
-                          {current ? (
-                            <Check size={15} className="text-green-600" />
-                          ) : (
-                            <Icon size={14} className="text-muted-foreground" />
-                          )}
-                          <span className="truncate">{shortRef(r.name)}</span>
-                          {local && ['main', 'master'].includes(shortRef(r.name)) && (
-                            <Star size={12} className="ml-auto mr-1 fill-amber-400 text-amber-500" />
-                          )}
-                        </button>
-                      )
-                    })}
-                </section>
-              )
-            })}
-            {query && !filtered.length && (
-              <p className="empty">{t('没有匹配的引用', 'No matching references')}</p>
-            )}
+            <BranchTree
+              s={s}
+              folders={folders}
+              filter={filter}
+              onFilter={onFilter}
+              onBranch={onBranch}
+              integrate={integrate}
+            />
           </div>
         )}
       </div>

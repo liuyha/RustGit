@@ -15,6 +15,7 @@ pub(super) fn now() -> i64 {
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct View {
     pub sidebar: String,
+    pub right_panel: String,
     pub tabs: Vec<String>,
     pub expanded: Vec<String>,
     pub active_file: Option<String>,
@@ -32,6 +33,7 @@ impl Default for View {
     fn default() -> Self {
         Self {
             sidebar: "branches".into(),
+            right_panel: "commit".into(),
             tabs: vec![],
             expanded: vec![String::new()],
             active_file: None,
@@ -61,6 +63,7 @@ impl View {
 
     fn valid(&self) -> bool {
         matches!(self.sidebar.as_str(), "branches" | "project")
+            && matches!(self.right_panel.as_str(), "commit" | "repository")
             && matches!(self.terminal.as_str(), "hidden" | "docked" | "maximized")
             && (120..=1000).contains(&self.terminal_height)
             && (160..=600).contains(&self.left_width)
@@ -285,14 +288,22 @@ pub(super) fn save_row(db: &Connection, id: &str, saved: &Saved) -> Result<(), S
     if !saved.view.valid() || !saved.commit.valid() {
         return Err(BAD.into());
     }
+    // Older builds reject unknown view fields. Keep the panel choice in the
+    // extensible per-workspace config, in the same transaction as the view.
     let changed = db.execute(
-        "UPDATE workspace_state SET view_json=?1, commit_json=?2, saved_at_ms=?3, revision=revision+1
+        "UPDATE workspace_state SET view_json=json_remove(?1,'$.rightPanel'), commit_json=?2, saved_at_ms=?3, revision=revision+1
          WHERE workspace_id=?4 AND revision=?5",
         params![encode(&saved.view)?, encode(&saved.commit)?, now(), id, saved.revision]
     ).map_err(storage_error)?;
     if changed != 1 {
         return Err(CONFLICT.into());
     }
+    db.execute(
+        "UPDATE workspace SET config_json=json_set(config_json,'$.rightPanel',?1)
+         WHERE id=?2 AND coalesce(json_extract(config_json,'$.rightPanel'),'commit')<>?1",
+        params![saved.view.right_panel, id],
+    )
+    .map_err(storage_error)?;
     Ok(())
 }
 
@@ -320,7 +331,10 @@ pub(super) fn load_row(db: &Connection, id: &str) -> Result<Saved, String> {
     if let Some(basis) = pending {
         serde_json::from_str::<super::Basis>(&basis).map_err(|_| BAD)?;
     }
-    let view: View = serde_json::from_str(&view).map_err(|_| BAD)?;
+    let mut view: View = serde_json::from_str(&view).map_err(|_| BAD)?;
+    if let Some(panel) = config.get("rightPanel") {
+        view.right_panel = panel.as_str().ok_or(BAD)?.into();
+    }
     let commit: Preparation = serde_json::from_str(&commit).map_err(|_| BAD)?;
     if !view.valid() || !commit.valid() {
         return Err(BAD.into());

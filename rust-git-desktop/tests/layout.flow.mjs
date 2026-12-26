@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
 export async function verify(app) {
@@ -80,6 +80,20 @@ export async function verify(app) {
   await changed.waitFor()
   await inspect('14-middle')
   await viewport(480, 500)
+  const trigger = button('仓库地址')
+  const root = realpathSync.native(app.repo)
+  assert.equal(await trigger.innerText(), root)
+  await trigger.click()
+  const locations = page.getByRole('dialog', { name: '仓库地址' })
+  await locations.waitFor()
+  assert.deepEqual(await locations.locator('.repo-address-value:visible').allTextContents(), [
+    root,
+    app.git('remote', 'get-url', 'origin'),
+  ])
+  assert.equal(await locations.locator('.repo-address-actions button:visible').count(), 4)
+  await page.keyboard.press('Escape')
+  await locations.waitFor({ state: 'hidden' })
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
   await button('提交面板').click()
   await draft.waitFor()
   await page.locator('main[inert]').waitFor()
@@ -94,6 +108,12 @@ export async function verify(app) {
   await page.keyboard.press('Escape')
   await draft.waitFor({ state: 'hidden' })
   assert.ok(await button('提交面板').evaluate((b) => b === document.activeElement))
+  const repository = button('仓库信息')
+  await repository.click()
+  await page.locator('.repository-panel:focus').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('.repository-panel').waitFor({ state: 'hidden' })
+  assert.ok(await repository.evaluate((b) => b === document.activeElement))
   await page.keyboard.press('Control+k')
   await page.locator('#commit-message:focus').waitFor()
   await page.keyboard.press('Escape')

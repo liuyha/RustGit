@@ -1,6 +1,6 @@
 import { memo, useState, type ReactElement, type RefObject } from 'react'
 import { ContextMenu } from 'radix-ui'
-import { Copy, EyeOff, GitCommitHorizontal, History, TextSelect } from 'lucide-react'
+import { Copy, EyeOff, GitCompare, GitCommitHorizontal, History, TextSelect } from 'lucide-react'
 import { commitDate, type BlameRange, type FileCommit } from './workspace'
 import { useText } from './localeContext'
 import { copy } from './ui'
@@ -72,10 +72,11 @@ type MenuProps = {
   source: string
   annotated: boolean
   toggle: () => void
+  compare: () => void
   children: ReactElement
 }
 
-export function SourceMenu({ code, source, annotated, toggle, children }: MenuProps) {
+export function SourceMenu({ code, source, annotated, toggle, compare, children }: MenuProps) {
   const t = useText()
   const [selection, setSelection] = useState('')
   function capture(open: boolean) {
@@ -104,6 +105,10 @@ export function SourceMenu({ code, source, annotated, toggle, children }: MenuPr
             {t('全选', 'Select all')}
           </ContextMenu.Item>
           <ContextMenu.Separator className="my-1 h-px bg-border" />
+          <ContextMenu.Item onSelect={compare}>
+            <GitCompare size={15} />
+            {t('与分支或提交比较…', 'Compare with branch or commit…')}
+          </ContextMenu.Item>
           <ContextMenu.Item disabled={!source} onSelect={toggle}>
             {annotated ? <EyeOff size={15} /> : <History size={15} />}
             {annotated

@@ -1,0 +1,32 @@
+.branch-picker {
+  width: min(350px, 78vw);
+}
+.branch-picker .branch-tree {
+  max-height: min(75vh, 560px, max(120px, var(--radix-dropdown-menu-content-available-height) - 120px));
+}
+.branch-tree .branch-row {
+  position: absolute;
+  gap: 5px;
+  padding-right: 8px;
+  white-space: nowrap;
+}
+.branch-tree .group-row {
+  font-weight: 600;
+}
+.branch-tree .branch-row[aria-selected='true'],
+.branch-picker .branch-row[aria-current='true'],
+.branch-picker .branch-row[data-highlighted] {
+  background: var(--select);
+}
+.branch-picker .branch-tree .branch-row[role='menuitem'] {
+  min-height: 0;
+  padding-block: 0;
+  line-height: var(--app-line-height);
+  outline: none;
+}
+.branch-picker .branch-row[data-disabled] {
+  cursor: default;
+}
+.branch-picker .branch-row[data-disabled]:not([aria-current]) {
+  opacity: 0.5;
+}

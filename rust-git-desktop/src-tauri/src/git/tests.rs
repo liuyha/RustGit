@@ -3,6 +3,8 @@ use crate::workspace::{Batch, Mode, Plan, Preparation, Selected, Store};
 use tempfile::{tempdir, TempDir};
 use uuid::Uuid;
 
+mod integration;
+
 fn git(path: &Path, args: &[&str]) -> String {
     let _slot = command::process_slot().unwrap();
     let mut cmd = command::system_git();
@@ -161,6 +163,30 @@ fn discovery_history_patches_and_paths() {
         .unwrap()
         .contains("+hello"));
     assert_eq!(fs::read(repo.git_dir.join("index")).unwrap(), before);
+}
+
+#[test]
+fn head_commit_follows_the_checked_out_revision() {
+    let (_temp, repo) = init();
+    let root = &repo.root;
+    assert_eq!(repo.head_commit().unwrap(), None);
+    git(
+        root,
+        &["commit", "--allow-empty", "-m", "初始提交", "-m", "正文"],
+    );
+    let first = repo.head_commit().unwrap().unwrap();
+    assert_eq!(first.oid, git(root, &["rev-parse", "HEAD"]));
+    assert_eq!(first.author, "RustGit Test");
+    assert_eq!(first.title, "初始提交");
+    assert_eq!(
+        first.timestamp.to_string(),
+        git(root, &["show", "-s", "--format=%at"])
+    );
+
+    git(root, &["commit", "--allow-empty", "-m", "后续提交"]);
+    assert_eq!(repo.head_commit().unwrap().unwrap().title, "后续提交");
+    git(root, &["switch", "--detach", &first.oid]);
+    assert_eq!(repo.head_commit().unwrap(), Some(first));
 }
 
 #[test]
@@ -557,6 +583,16 @@ fn local_clone_fetch_and_fast_forward_require_a_clean_checkout() {
     assert_eq!(clone.source("a.txt").unwrap(), "one\ntwo\n");
     assert_eq!(clone.head().unwrap(), repo.head().unwrap());
     assert!(clone.snapshot().unwrap().changes.is_empty());
+    git(
+        &clone.root,
+        &["branch", "--track", "team/web", "origin/main"],
+    );
+    let refs = clone.references().unwrap();
+    let team = refs
+        .iter()
+        .find(|r| r.name == "refs/heads/team/web")
+        .unwrap();
+    assert_eq!(team.upstream.as_deref(), Some("origin/main"));
     assert_eq!(
         Repository::clone_from(temp.path(), "克隆", url).unwrap_err(),
         "directory_exists"
@@ -697,6 +733,144 @@ fn switching_never_overwrites_ignored_files_and_filters_block_review() {
     );
     assert_eq!(repo.head().unwrap(), base);
     assert!(serde_json::from_str::<Query>(r#"{"kind":"push"}"#).is_err());
+}
+
+#[test]
+fn remote_addresses_show_fetch_targets_without_credentials() {
+    let (_temp, repo) = init();
+    assert!(repo.remote_addresses().unwrap().is_empty());
+    git(
+        &repo.root,
+        &["config", "url.git@forge.invalid:team/.insteadOf", "team:"],
+    );
+    git(&repo.root, &["remote", "add", "origin", "team:app.git"]);
+    git(
+        &repo.root,
+        &[
+            "remote",
+            "set-url",
+            "--push",
+            "origin",
+            "ssh://git@push.invalid/app.git",
+        ],
+    );
+    git(
+        &repo.root,
+        &[
+            "remote",
+            "add",
+            "mirror",
+            "https://private:secret@forge.invalid:8443/team/app.git?token=secret#other",
+        ],
+    );
+    git(&repo.root, &["remote", "add", "hidden", "ext::unsupported"]);
+    let data = serde_json::to_value(repo.snapshot().unwrap().remotes).unwrap();
+    assert_eq!(
+        data,
+        serde_json::json!([
+            {"name":"origin", "url":"git@forge.invalid:team/app.git", "webUrl":"https://forge.invalid/team/app"},
+            {"name":"hidden", "url":null, "webUrl":null},
+            {"name":"mirror", "url":"https://forge.invalid:8443/team/app.git", "webUrl":"https://forge.invalid:8443/team/app"},
+        ])
+    );
+}
+
+#[test]
+fn status_prefers_the_exact_tracking_remote() {
+    let (_temp, repo) = fixture();
+    for name in ["team", "mobile", "origin"] {
+        git(
+            &repo.root,
+            &["remote", "add", name, "https://forge.invalid/project.git"],
+        );
+    }
+    git(
+        &repo.root,
+        &[
+            "config",
+            "remote.mobile.fetch",
+            "+refs/heads/*:refs/remotes/team/mobile/*",
+        ],
+    );
+    git(
+        &repo.root,
+        &["update-ref", "refs/remotes/team/mobile/main", "HEAD"],
+    );
+    git(&repo.root, &["config", "branch.main.remote", "mobile"]);
+    git(
+        &repo.root,
+        &["config", "branch.main.merge", "refs/heads/main"],
+    );
+    let snapshot = repo.snapshot().unwrap();
+    assert_eq!(snapshot.upstream.as_deref(), Some("team/mobile/main"));
+    assert_eq!(snapshot.remotes[0].name, "mobile");
+}
+
+#[test]
+fn remote_addresses_distinguish_repository_pages_from_directories() {
+    let (_temp, repo) = init();
+    let root = repo.root.to_str().unwrap();
+    let file = url::Url::from_file_path(&repo.root).unwrap();
+    for (name, raw) in [
+        ("file", file.as_str()),
+        ("absolute", root),
+        ("relative", "../another repo.git"),
+        ("ssh", "ssh://git@forge.invalid:2222/group/app.git"),
+        ("git", "git://forge.invalid/group/app"),
+        ("personal", "alice@forge.invalid:group/app.git"),
+        ("bare-host", "forge.invalid:group/app.git"),
+    ] {
+        git(&repo.root, &["remote", "add", name, raw]);
+    }
+    let remotes = repo.remote_addresses().unwrap();
+    assert_eq!(remotes.len(), 7);
+    for remote in remotes {
+        match remote.name.as_str() {
+            "ssh" | "git" | "personal" | "bare-host" => assert_eq!(
+                remote.web_url.as_deref(),
+                Some("https://forge.invalid/group/app")
+            ),
+            _ => {
+                assert!(remote.web_url.is_none());
+                let path = if remote.name == "relative" {
+                    "../another repo.git"
+                } else {
+                    root
+                };
+                assert_eq!(remote.url.as_deref(), Some(path));
+            }
+        }
+    }
+}
+
+#[test]
+fn repository_locations_must_match_the_worktree_or_current_remote() {
+    use crate::location::{resolve, Location};
+
+    let (_temp, repo) = init();
+    let local = repo.root.to_str().unwrap();
+    assert_eq!(
+        resolve(&repo, None, local).unwrap(),
+        Location::Folder(repo.root.clone())
+    );
+    assert_eq!(resolve(&repo, None, "..").unwrap_err(), "location_changed");
+
+    let web = "git@forge.invalid:team/app.git";
+    git(&repo.root, &["remote", "add", "origin", web]);
+    let target = |url: &str| resolve(&repo, Some("origin"), url);
+    assert_eq!(
+        target(web).unwrap(),
+        Location::Web("https://forge.invalid/team/app".into())
+    );
+    git(&repo.root, &["remote", "set-url", "origin", "../bare.git"]);
+    assert_eq!(target(web).unwrap_err(), "location_changed");
+
+    let directory = repo.root.parent().unwrap().join("bare.git");
+    fs::create_dir(&directory).unwrap();
+    assert_eq!(target("../bare.git").unwrap(), Location::Folder(directory));
+    fs::write(repo.root.join("file"), "text").unwrap();
+    git(&repo.root, &["remote", "set-url", "origin", "./file"]);
+    assert_eq!(target("./file").unwrap_err(), "location_unavailable");
 }
 
 #[test]

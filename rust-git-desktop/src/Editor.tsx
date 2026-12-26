@@ -36,6 +36,8 @@ type Props = {
   filter: string | null
   setFilter: (value: string | null) => void
   onBranch: (oid: string) => void
+  compare: (left: string, right: string, path?: string) => void
+  resolve: (path: string) => void
   refresh: () => void
   terminal?: TerminalState
   onSwitch: (name: string, create: boolean) => void
@@ -43,6 +45,8 @@ type Props = {
 }
 function FileContent({
   commit,
+  compare,
+  resolve,
   s,
   target,
   setTarget,
@@ -51,6 +55,8 @@ function FileContent({
   target: DiffTarget | null
   setTarget: Props['setTarget']
   commit: Props['commit']
+  compare: Props['compare']
+  resolve: Props['resolve']
 }) {
   const t = useText()
   const { id, root } = s.workspace
@@ -148,7 +154,8 @@ function FileContent({
       path={path}
       lineNumbers={s.catalog.settings.lineNumbers}
       fontSize={s.catalog.settings.codeSize || s.catalog.settings.fontSize}
-      onDiff={(f) => setTarget({ path: f.path })}
+      onDiff={(f) => (f.reason === 'conflict' ? resolve(f.path) : setTarget({ path: f.path }))}
+      compare={() => compare('HEAD', ':worktree', path)}
     />
   )
 }
@@ -181,6 +188,7 @@ export function Editor(p: Props) {
         setFilter={setFilter}
         open={(path, oid) => setTarget({ path, oid })}
         onBranch={p.onBranch}
+        compare={p.compare}
       >
         <FileTabs
           editor={{
@@ -203,6 +211,8 @@ export function Editor(p: Props) {
         <Suspense fallback={<p className="empty m-auto">{t('正在读取…', 'Loading…')}</p>}>
           <FileContent
             commit={p.commit}
+            compare={p.compare}
+            resolve={p.resolve}
             key={JSON.stringify([s.workspace.id, target?.path, target?.oid, view.activeFile])}
             s={s}
             target={target}

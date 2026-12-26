@@ -15,15 +15,15 @@ pub struct RollbackReview {
     pub staged: Vec<String>,
 }
 
-struct Content {
-    bytes: Vec<u8>,
-    permissions: Permissions,
+pub(super) struct Content {
+    pub bytes: Vec<u8>,
+    pub permissions: Permissions,
 }
 type Files = BTreeMap<String, Option<Content>>;
 
-struct Version {
-    files: Files,
-    entries: String,
+pub(super) struct Version {
+    pub files: Files,
+    pub entries: String,
 }
 
 pub struct Undo {
@@ -41,7 +41,7 @@ fn same(a: Option<&Content>, b: Option<&Content>) -> bool {
     }
 }
 
-fn contents(p: &Path) -> GitResult<Content> {
+pub(super) fn contents(p: &Path) -> GitResult<Content> {
     let meta = fs::symlink_metadata(p).map_err(|_| INVALID)?;
     if !meta.is_file() || link(&meta) {
         return Err(INVALID.into());
@@ -110,7 +110,7 @@ impl Repository {
         )
     }
 
-    fn capture(&self, paths: &[&str]) -> GitResult<Version> {
+    pub(super) fn capture(&self, paths: &[&str]) -> GitResult<Version> {
         let mut files = Files::new();
         let mut size = 0;
         for &path in paths {
@@ -227,7 +227,7 @@ impl Repository {
         self.replace_version(&undo.base, &undo.restored, &undo.original, lock)
     }
 
-    fn replace_version(
+    pub(super) fn replace_version(
         &self,
         base: &Base,
         from: &Version,

@@ -5,6 +5,9 @@
   grid-template-rows: 46px minmax(0, 1fr) auto;
   user-select: none;
 }
+.settings-dialog > [data-slot='dialog-close'] {
+  top: 12px;
+}
 .settings-body {
   display: grid;
   grid-template-columns: clamp(182px, 24vw, 220px) minmax(0, 1fr);
@@ -112,8 +115,7 @@
 }
 .settings-history,
 .settings-path,
-.settings-path span,
-.settings-directory {
+.settings-path span {
   display: flex;
   align-items: center;
 }
@@ -224,18 +226,9 @@
   border-radius: 6px;
 }
 .settings-choice button {
-  font-size: 12px;
-  line-height: 24px;
-  border-radius: 4px;
   min-width: 56px;
   padding-inline: 10px;
   color: #535e70;
-}
-.theme-choice button {
-  display: inline-flex;
-  gap: 5px;
-  align-items: center;
-  justify-content: center;
 }
 .settings-choice button[aria-pressed='true'] {
   background: white;
@@ -258,13 +251,19 @@
 .settings-page [role='alert'] {
   color: var(--color-destructive);
 }
-.restore-layout {
+.settings-directory,
+.restore-layout,
+.ai-link {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: var(--control-height, 26px);
+  min-height: var(--control-height, 26px);
   gap: 5px;
+}
+.restore-layout {
   color: #245fc3;
   margin-top: 12px;
-  padding-block: 3px;
 }
 .restore-layout:hover {
   text-decoration: underline;
@@ -330,7 +329,6 @@
     padding: 9px 12px;
   }
   .settings-directory {
-    gap: 5px;
     font-weight: 500;
   }
   .settings-body[data-menu-open='true'] nav,

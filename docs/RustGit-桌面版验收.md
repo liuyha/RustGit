@@ -40,6 +40,20 @@ npm run package:windows
 
 建议对照 `delivery.png`、`delivery-result.png`、`delivery-groups.png`、`interrupted-messages.png` 和 `delivery-batches.png`。两批计划在生成说明前、生成中和完成后的界面分别见 `plan-empty.png`、`plan-progress.png` 和 `plan-filled.png`。模拟客户端暂停在第 2 批时，第 1 批说明应已回填，此时底部只有「取消生成」。取消后第 1 批说明保留，重试只请求第 2 批。
 
+## 分支比较、合并和冲突解决
+
+以下窗口用例各自创建测试工作树。构建带 `e2e` 的应用后，在 Windows 上运行 `node tests/desktop.e2e.mjs merge`。将最后一个参数换成 `conflicts`、`resolve` 或 `compare` 运行其他场景。后端用例在桌面版目录执行 `cargo test --manifest-path src-tauri/Cargo.toml --locked git::tests::integration`。
+
+| 测试入口 | 重点验收 |
+| --- | --- |
+| [merge](../rust-git-desktop/tests/merge.flow.mjs) | 右键比较分支并检查各自独有的提交，切换文件，预览前后核对 HEAD 和工作区。制造两处冲突与一处单侧修改，分别接受左右版本，撤销、重做、与共同祖先比较、手动编辑全文。检查实际说明、两个父提交和文件内容。再通过顶部分支菜单打开工作区比较，确认按块和整文件应用前后的 `git write-tree` 完全一致。 |
+| [conflicts](../rust-git-desktop/tests/conflicts.flow.mjs) | 打开 Git 在应用外发起的双文件冲突。检查键盘选择文件、折叠、查找、Esc、F7 及边缘标记定位。第 163 行三栏应同步滚动。中栏手改后标记已解决，保存并关闭，再批量处理简单冲突。对比最初的 `git ls-files -u` 和磁盘内容，确认暂存前均未改动。最后逐字核对两份暂存结果。 |
+| [resolve](../rust-git-desktop/tests/resolve.flow.mjs) | 保留未暂存的草稿，使用智能合并制造文本、二进制、修改与删除三类冲突。批量接受右侧版本，复查文件内容和删除结果。重新打开已解决的冲突，载入带标记的工作区文本时不允许直接暂存。预览后中止，核对 HEAD、本地草稿和剩余储藏。 |
+| [compare](../rust-git-desktop/tests/compare.flow.mjs) | 在项目树比较两个文件，交换左右，改用临时文本，筛选另一个文件，关闭后再次打开并检查临时文本已清空。比对操作前后的文件、索引树和工作区状态。 |
+| [Git 合并与比较测试](../rust-git-desktop/src-tauri/src/git/tests/integration.rs) | 区分快进、强制保留合并提交、分叉拒绝快进、提交前暂停和压缩合并。验证远端跟踪引用、无共同祖先、重启继续、再次冲突、已暂存内容保护、过期确认、同名忽略文件、跨文件批量写入和中止失败后保留临时储藏。 |
+
+再手动核对窄窗口、深色主题和中英文。缩到 480 × 500 后，文件列表应可按需展开，隐藏后仍可用方向按钮或 `Alt+←`、`Alt+→` 切换文件。长文件查找和差异跳转不应关闭当前窗口。压缩合并只产生待提交的变更，完成普通合并后才可检查两个父提交。
+
 ## 第 09 节的工作台与提交模式
 
 | 测试入口 | 重点验收 |

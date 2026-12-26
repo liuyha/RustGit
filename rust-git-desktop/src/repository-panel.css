@@ -1,0 +1,150 @@
+.repository-panel .panel-title {
+  padding-inline: 13px 6px;
+  gap: 2px;
+}
+.repo-summary {
+  overflow-wrap: anywhere;
+  line-height: max(1.45, var(--app-line-height));
+  font-variant-numeric: tabular-nums;
+}
+.repo-summary section {
+  padding: 16px;
+}
+.repo-summary section + section {
+  border-top: 1px solid var(--line);
+}
+.repo-summary h3,
+.repo-summary button,
+.repo-sync,
+.repo-sync span,
+.repo-clean,
+.repo-ref-counts dt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.repo-summary h3 {
+  margin-bottom: 10px;
+  font-weight: 600;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.repo-summary h3 > svg {
+  color: var(--icon);
+}
+.repo-summary h3 button {
+  color: var(--link);
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+}
+.repo-summary button:hover {
+  text-decoration: underline;
+  color: var(--link);
+}
+.repo-name {
+  font-weight: 600;
+  font-size: 1.16em;
+}
+.repo-author,
+.repo-ref-counts dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.repo-ref-counts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 14px;
+  padding-block: 9px;
+  background: var(--panel);
+  border-radius: 6px;
+  text-align: center;
+}
+.repo-ref-counts div + div {
+  border-left: 1px solid var(--line);
+}
+.repo-ref-counts dt {
+  justify-content: center;
+}
+.repo-ref-counts dd {
+  font-size: 1.15em;
+  font-weight: 600;
+  margin-top: 3px;
+}
+.repo-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 12px;
+}
+.repo-facts dt {
+  color: var(--muted);
+}
+.repo-facts dd {
+  text-align: right;
+  user-select: text;
+}
+.repo-sync,
+.repo-author {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 12px;
+}
+.repo-sync span {
+  white-space: nowrap;
+}
+.repo-clean,
+.repo-sync span:first-child svg {
+  color: var(--added);
+}
+.repo-sync span + span svg {
+  color: var(--link);
+}
+.repo-author {
+  margin-top: 7px;
+  justify-content: space-between;
+  user-select: text;
+}
+.compact .repo-summary section,
+.stacked .repo-summary section {
+  padding: 10px 12px;
+}
+.compact .repo-facts {
+  row-gap: 5px;
+}
+@container (width < 23em) {
+  .repository-panel .panel-title h2 {
+    font-size: min(var(--app-font-size), 5.3cqi);
+  }
+  .repo-summary section {
+    padding-inline: 12px;
+  }
+  .repo-ref-counts svg {
+    display: none;
+  }
+  .repo-facts.repo-tracking {
+    grid-template-columns: 1fr;
+    row-gap: 2px;
+  }
+  .repo-tracking dt {
+    font-size: 12px;
+  }
+  .repo-tracking dd {
+    text-align: left;
+    justify-content: flex-start;
+    margin-bottom: 6px;
+  }
+}
+@container (min-width: 46em) {
+  .repo-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+  }
+  .repo-summary section:nth-child(2) {
+    border-top: 0;
+  }
+  .repo-summary section:nth-child(even) {
+    border-left: 1px solid var(--line);
+  }
+}

@@ -92,6 +92,7 @@
     "codeSize": 0,
     "lineNumbers": true,
     "defaultSplit": false,
+    "autoMergeEdits": false,
     "terminalSize": 0,
     "compact": false,
     "left": true,

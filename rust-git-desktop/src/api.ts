@@ -1,4 +1,13 @@
 import type { GitQuery } from './terminalCommands'
+import type {
+  Comparison,
+  Conflict,
+  DiffEdit,
+  DiffRequest,
+  MergeApproval,
+  MergeRequest,
+  Resolution,
+} from './integration'
 import { Channel, invoke, isTauri } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import type {
@@ -39,6 +48,8 @@ export const api = {
   pick: () => open({ directory: true, multiple: false }),
   session: (id?: string, path?: string, activate = true) =>
     invoke<Session>('open_workspace', { id, path, activate }),
+  openLocation: (id: string, remote: string | null, url: string) =>
+    invoke<void>('open_repository_location', { id, remote, url }),
   init: (parent: string, name: string, branch: string) =>
     invoke<Session>('create_workspace', { parent, name, branch }),
   clone: (parent: string, name: string, url: string) =>
@@ -57,7 +68,20 @@ export const api = {
   historyOptions: (id: string, reference: string | null) =>
     invoke<Facets>('history_options', { id, reference }),
   detail: (id: string, oid: string) => invoke<{ files: FileInfo[] }>('detail', { id, oid }),
+  compare: (id: string, left: string, right: string, common: boolean) =>
+    invoke<Comparison>('compare', { id, request: { left, right, common } }),
+  uniqueCommits: (id: string, from: string, to: string, offset = 0) =>
+    invoke<HistoryPage>('unique_commits', { id, from, to, offset }),
+  comparePatch: (id: string, request: DiffRequest) => invoke<string>('compare_patch', { id, request }),
+  applyDiff: (id: string, revision: number, edit: DiffEdit) =>
+    invoke<void>('apply_diff', { id, revision, edit }),
+  reviewMerge: (id: string, revision: number, request: MergeRequest) =>
+    invoke<MergeApproval>('review_merge', { id, revision, request }),
+  conflict: (id: string, path: string) => invoke<Conflict>('conflict', { id, path }),
+  resolveConflict: (id: string, revision: number, request: Resolution[]) =>
+    invoke<void>('resolve_conflict', { id, revision, request }),
   source: (id: string, path: string) => invoke<string>('source', { id, path }),
+  headCommit: (id: string) => invoke<FileCommit | null>('head_commit', { id }),
   fileCommit: (id: string, path: string) => invoke<FileCommit | null>('file_commit', { id, path }),
   fileBlame: (id: string, path: string, source: string) =>
     invoke<BlameRange[]>('file_blame', { id, path, source }),

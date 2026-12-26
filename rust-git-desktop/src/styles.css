@@ -131,7 +131,7 @@
   container: editor / size;
   overflow: hidden;
 }
-.commit-panel {
+.right-panel {
   grid-area: 1 / 5;
   container-type: inline-size;
 }
@@ -181,11 +181,28 @@
   flex: 1;
 }
 .top-button,
-.tool {
+.tool,
+.settings-choice button,
+.diff-modes button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+.top-button,
+.tool {
   white-space: nowrap;
+}
+/* Segments keep their height when the icon label leaves the layout. */
+.settings-choice button,
+.diff-modes button {
+  min-height: 24px;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 16px;
+  border-radius: 4px;
+}
+:is(.settings-search, .panel-search) > .tool {
+  max-height: 100%;
 }
 .separator {
   flex-shrink: 0;
@@ -344,6 +361,12 @@
     0 10px 44px #0002,
     0 2px 10px #0001;
 }
+[data-slot='dialog-close']:not([data-variant]) {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+}
 [data-slot='button'] {
   font-size: var(--app-font-size);
   border-radius: 5px;
@@ -437,7 +460,7 @@
     box-shadow: 5px 0 25px #30374622;
   }
 
-  .commit-panel {
+  .right-panel {
     position: absolute;
     inset: 0 0 0 auto;
     grid-column: auto;
@@ -452,8 +475,6 @@
     grid-template-rows: 44px minmax(0, 1fr) 25px;
   }
   .project-tools > .separator:first-child,
-  .status-path,
-  .status-path + .separator,
   .top-search {
     display: none;
   }
@@ -531,13 +552,15 @@
 .stacked .log .column-labels {
   height: 25px;
 }
-.stacked .commit-panel {
+.stacked .right-panel {
   grid-area: 2 / 3;
+  border-top: 1px solid var(--line);
+  border-left: none;
+}
+.stacked .commit-panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(195px, 44%, 320px);
   grid-template-rows: 34px minmax(0, 1fr);
-  border-top: 1px solid var(--line);
-  border-left: none;
 }
 .stacked .commit-panel .panel-title {
   grid-area: 1/1;
@@ -634,11 +657,7 @@
     white-space: nowrap;
   }
   .tree-row.local-leaf {
-    padding-left: 16px;
     padding-right: 4px;
-  }
-  .tree-row.remote-leaf {
-    padding-left: 32px;
   }
 }
 @container (max-width:465px) {
@@ -652,8 +671,13 @@
     font-size: 12px;
   }
 }
-@media (max-width: 420px) {
+@media (max-width: 1119px) {
   .status .fetch-time {
+    display: none;
+  }
+}
+@media (max-width: 599px) {
+  .status .status-oid {
     display: none;
   }
 }

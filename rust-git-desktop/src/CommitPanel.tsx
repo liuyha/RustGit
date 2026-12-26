@@ -112,7 +112,10 @@ const ChangeRow = memo(function ChangeRow({
         className="file-button"
         aria-current={current ? 'true' : undefined}
         onClick={() => open(f.path)}
-        aria-label={t('查看差异 ', 'View diff ') + f.path}
+        aria-label={
+          (f.reason === 'conflict' ? t('解决冲突 ', 'Resolve conflict ') : t('查看差异 ', 'View diff ')) +
+          f.path
+        }
       >
         <FileIcon path={f.path} />
         <span className={'file-name ' + (untracked || label === 'D' ? 'untracked' : '')}>
@@ -266,7 +269,11 @@ export function CommitPanel({
         : changes,
     [changes, term],
   )
-  const tracked = useMemo(() => visible.filter((f) => f.status !== '??'), [visible])
+  const conflicts = useMemo(() => visible.filter((f) => f.reason === 'conflict'), [visible])
+  const tracked = useMemo(
+    () => visible.filter((f) => f.status !== '??' && f.reason !== 'conflict'),
+    [visible],
+  )
   const untracked = useMemo(() => visible.filter((f) => f.status === '??'), [visible])
   const draft = a.amend ? (prep.amendDraft ?? '') : prep.draft
   const partial = Object.keys(prep.hunks).length > 0
@@ -275,7 +282,9 @@ export function CommitPanel({
   const toggle = useEventCallback((paths: string[], v: boolean) =>
     update({ selection: togglePaths(changes, selection, paths, v) }),
   )
-  const openChange = useEventCallback(open)
+  const openChange = useEventCallback((path: string) =>
+    conflicts.some((f) => f.path === path) ? a.show({ kind: 'conflicts', path }) : open(path),
+  )
   const mode = modeOptions(t).find((o) => o[0] === lastMode)!
   const ModeIcon = mode[2]
   const titleLength = Array.from(draft.split('\n', 1)[0]).length
@@ -358,7 +367,7 @@ export function CommitPanel({
     <aside
       tabIndex={-1}
       aria-label={t('提交面板', 'Commit panel')}
-      className="commit-panel flex min-h-0 min-w-0 flex-col border-l"
+      className="right-panel commit-panel flex min-h-0 min-w-0 flex-col border-l"
       data-generating={!!generating}
     >
       <div className="panel-title commit-header border-b">
@@ -514,6 +523,12 @@ export function CommitPanel({
           ) : (
             <>
               <ChangeGroup
+                key={'conflicts' + String(allFolded) + !!term}
+                {...selectionTools}
+                title={t('合并冲突', 'Merge conflicts')}
+                items={conflicts}
+              />
+              <ChangeGroup
                 key={'tracked' + String(allFolded) + !!term}
                 {...selectionTools}
                 title={t('变更', 'Changes')}
@@ -525,7 +540,7 @@ export function CommitPanel({
                 title={t('未跟踪文件', 'Untracked files')}
                 items={untracked}
               />
-              {visible.some((f) => f.reason) && (
+              {visible.some((f) => f.reason && f.reason !== 'conflict') && (
                 <p className="mx-2 mt-2 text-xs leading-relaxed text-muted-foreground">
                   {t(
                     '不可勾选的文件请在 Git 中核对，悬停查看原因。',
@@ -549,8 +564,20 @@ export function CommitPanel({
             )}
           </button>
         )}
-        {blocked && (
-          <div className="mb-2 text-xs leading-relaxed text-amber-700">{explain(t, blocked)}</div>
+        {s.snapshot.merge || changes.some((f) => f.reason === 'conflict') ? (
+          <button
+            className="mb-2 font-medium text-primary"
+            disabled={locked}
+            onClick={() => a.show({ kind: 'conflicts' })}
+          >
+            {changes.some((f) => f.reason === 'conflict')
+              ? t('解决冲突…', 'Resolve conflicts…')
+              : t('继续或中止合并…', 'Continue or abort merge…')}
+          </button>
+        ) : (
+          blocked && (
+            <div className="mb-2 text-xs leading-relaxed text-amber-700">{explain(t, blocked)}</div>
+          )
         )}
         <div className="commit-mode-row mb-2 flex items-center gap-2">
           <Menu

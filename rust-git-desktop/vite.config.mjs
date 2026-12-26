@@ -17,6 +17,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (/\/node_modules\/@codemirror\/(state|view|commands|search|language)\//.test(id))
+            return 'codemirror'
           if (id.includes('/node_modules/highlight.js/')) return 'highlight'
           if (id.includes('/node_modules/@radix-ui/')) return 'radix'
           if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react'

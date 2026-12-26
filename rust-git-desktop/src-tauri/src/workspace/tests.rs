@@ -22,6 +22,8 @@ fn snapshot() -> Snapshot {
         ahead: None,
         behind: None,
         blocked: None,
+        operation: None,
+        merge: None,
         references: vec![],
         changes: vec![
             change("a.txt", ".M"),
@@ -55,6 +57,7 @@ fn settings_and_independent_drafts_survive_reopen() {
     store
         .apply(&Settings {
             ui_language: "en".into(),
+            auto_merge_edits: true,
             ..Default::default()
         })
         .unwrap();
@@ -62,6 +65,7 @@ fn settings_and_independent_drafts_survive_reopen() {
     let mut store = Store::open(&db).unwrap();
     let catalog = store.catalog().unwrap();
     assert_eq!(catalog.settings.ui_language, "en");
+    assert!(catalog.settings.auto_merge_edits);
     assert_eq!(catalog.workspaces.len(), 11);
     assert_eq!(catalog.active_id, Some(ids[10].clone()));
     assert_eq!(catalog.workspaces[0].id, ids[10]);
@@ -419,6 +423,7 @@ fn upgrades_legacy_preferences_without_destroying_workspace_data() {
     assert_eq!(prefs.ai_profiles.global.language, "日本語");
     assert_eq!(prefs.ai_clients[1].timeout, 160);
     assert!(prefs.default_split);
+    assert!(!prefs.auto_merge_edits);
     assert!(prefs.show_icon_labels);
     store.apply(&prefs).unwrap();
     assert_eq!(prefs, store.settings().unwrap());
@@ -570,10 +575,22 @@ fn apply_panel_edits_is_atomic_and_separates_stacked_from_wide() {
     let mut store = Store::temporary().unwrap();
     let id = store.activate(dir.path(), dir.path()).unwrap().id;
     let mut saved = store.load(&id).unwrap();
+    assert_eq!(saved.view.right_panel, "commit");
+    saved.view.right_panel = "repository".into();
     saved.view.terminal = "docked".into();
     saved.view.show_left = false;
+    saved.commit.draft = "保留草稿".into();
     let before = saved.revision;
     let revision = store.save(&id, &saved).unwrap();
+    let view: String = store
+        .db
+        .query_row(
+            "SELECT view_json FROM workspace_state WHERE workspace_id=?1",
+            [&id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(!view.contains("rightPanel"));
     let settings = Settings {
         font_size: 16,
         ..Default::default()
@@ -601,8 +618,12 @@ fn apply_panel_edits_is_atomic_and_separates_stacked_from_wide() {
     let updated = store.load(&id).unwrap();
     assert!(updated.view.show_left && updated.view.details && updated.view.stacked_details);
     assert_eq!(updated.view.terminal, "hidden");
+    assert_eq!(updated.view.right_panel, "repository");
+    assert_eq!(updated.commit.draft, "保留草稿");
     store.apply_layout(&settings, true, None).unwrap();
-    assert!(!store.load(&id).unwrap().view.stacked_details);
+    let reset = store.load(&id).unwrap().view;
+    assert!(!reset.stacked_details);
+    assert_eq!(reset.right_panel, "commit");
 }
 
 fn version(db: &Connection) -> i64 {

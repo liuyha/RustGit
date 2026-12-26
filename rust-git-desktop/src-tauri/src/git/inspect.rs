@@ -52,7 +52,7 @@ pub enum Query {
 }
 
 impl Repository {
-    fn revision(&self, reference: &str) -> GitResult<String> {
+    pub(super) fn revision(&self, reference: &str) -> GitResult<String> {
         let error = "unknown_revision";
         if reference == "HEAD" {
             return self.head()?.oid.ok_or_else(|| error.into());

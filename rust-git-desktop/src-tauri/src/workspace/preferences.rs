@@ -208,6 +208,7 @@ pub struct Settings {
     pub terminal_size: u8,
     pub line_numbers: bool,
     pub default_split: bool,
+    pub auto_merge_edits: bool,
     pub compact: bool,
     pub left: bool,
     pub right: bool,
@@ -583,12 +584,17 @@ impl Store {
                 Err(e) => return Err(e),
                 Ok(_) => {}
             }
-            if profile_changed {
-                let patch =
-                    json!({"aiProfile":settings.ai_profiles.overrides.get(&id)}).to_string();
+            if profile_changed || reset {
+                let mut patch = json!({});
+                if profile_changed {
+                    patch["aiProfile"] = json!(settings.ai_profiles.overrides.get(&id));
+                }
+                if reset {
+                    patch["rightPanel"] = Value::Null;
+                }
                 tx.execute(
                     "UPDATE workspace SET config_json=json_patch(config_json,?1) WHERE id=?2",
-                    params![patch, id],
+                    params![patch.to_string(), id],
                 )
                 .map_err(storage_error)?;
             }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { resolveLocale } from '../src/locale.ts'
+import { branchTree } from '../src/branchTree.ts'
 import {
   cloneName,
   closeTab,
@@ -17,6 +18,54 @@ import {
   WorkspaceSaver,
 } from '../src/workspace.ts'
 import { rowDestination } from '../src/useRowWindow.ts'
+
+test('分支按路径逐层分组，同名末段和不同远端各自保留完整引用', () => {
+  const refs = [
+    'heads/dev',
+    'heads/mvp/liuyh/basic',
+    'heads/mvp/liuyh/gpt',
+    'heads/other/basic',
+    'remotes/origin/mvp/liuyh/basic',
+    'remotes/fork/mvp/liuyh/basic',
+    'tags/release/v1',
+  ].map((path) => ({ name: 'refs/' + path, oid: 'a' }))
+  refs[1].upstream = 'fork/mvp/liuyh/basic'
+  const groups = branchTree(refs)
+  assert.deepEqual(
+    groups.map((g) => [g.name, g.count]),
+    [
+      ['heads', 4],
+      ['remotes', 2],
+    ],
+  )
+  const [local, remote] = groups
+  assert.equal(local.children.get('dev').ref, 'refs/heads/dev')
+  const person = local.children.get('mvp').children.get('liuyh')
+  assert.equal(person.ref, 'refs/heads/mvp/liuyh/')
+  assert.deepEqual([...person.children.keys()], ['basic', 'gpt'])
+  assert.equal(person.children.get('basic').ref, 'refs/heads/mvp/liuyh/basic')
+  assert.equal(person.children.get('basic').upstream, 'fork/mvp/liuyh/basic')
+  assert.equal(person.upstream, undefined)
+  assert.equal(local.children.get('other').children.get('basic').ref, 'refs/heads/other/basic')
+  for (const name of ['origin', 'fork']) {
+    const leaf = remote.children.get(name).children.get('mvp').children.get('liuyh').children.get('basic')
+    assert.equal(leaf.ref, 'refs/remotes/' + name + '/mvp/liuyh/basic')
+  }
+})
+
+test('分支搜索按完整路径匹配并保留目录，标签可用于日志筛选但不能切换', () => {
+  const refs = [
+    { name: 'refs/heads/team/UI/form', oid: 'a' },
+    { name: 'refs/heads/team/api/form', oid: 'b' },
+    { name: 'refs/tags/team/ui/release', oid: 'c' },
+  ]
+  const [local, tags] = branchTree(refs, ' Team/Ui ', true)
+  assert.equal(local.count, 1)
+  assert.deepEqual([...local.children.get('team').children.keys()], ['UI'])
+  assert.equal(tags.children.get('team/ui/release').ref, 'refs/tags/team/ui/release')
+  assert.deepEqual(branchTree(refs, 'release'), [])
+  assert.deepEqual(branchTree(refs, 'refs/heads'), [])
+})
 
 test('推送时间按本地时区显示到秒，追溯注解保留简短日期', () => {
   const timestamp = new Date(2026, 0, 5, 4, 3, 2).getTime() / 1000

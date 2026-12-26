@@ -16,6 +16,17 @@ import { RecoveryDialogs } from './RecoveryDialogs'
 import { BatchDialog } from './BatchDialog'
 import { Confirm, Modal } from './Modal'
 import type { Workbench } from './useDesktop'
+import './integration.css'
+
+const CompareDialog = lazy(() => import('./CompareDialog').then((m) => ({ default: m.CompareDialog })))
+const FileCompareDialog = lazy(() =>
+  import('./FileCompareDialog').then((m) => ({ default: m.FileCompareDialog })),
+)
+const MergeDialog = lazy(() => import('./MergeDialog').then((m) => ({ default: m.MergeDialog })))
+const MergeReviewDialog = lazy(() =>
+  import('./MergeDialog').then((m) => ({ default: m.MergeReviewDialog })),
+)
+const ConflictDialog = lazy(() => import('./ConflictDialog').then((m) => ({ default: m.ConflictDialog })))
 
 const SettingsDialog = lazy(() =>
   import('./SettingsDialog').then(({ SettingsDialog }) => ({ default: SettingsDialog })),
@@ -36,6 +47,46 @@ export function AppDialogs({
   if (!m) return null
   const error = a.formError ? explain(t, a.formError) : ''
   switch (m.kind) {
+    case 'compareFiles':
+      return (
+        s && (
+          <Suspense>
+            <FileCompareDialog s={s} dialog={m} close={close} />
+          </Suspense>
+        )
+      )
+    case 'compare':
+      return (
+        s && (
+          <Suspense>
+            <CompareDialog app={a} s={s} dialog={m} />
+          </Suspense>
+        )
+      )
+    case 'merge':
+      return (
+        s && (
+          <Suspense>
+            <MergeDialog app={a} s={s} dialog={m} />
+          </Suspense>
+        )
+      )
+    case 'mergeReview':
+      return (
+        s && (
+          <Suspense>
+            <MergeReviewDialog app={a} s={s} approval={m.approval} />
+          </Suspense>
+        )
+      )
+    case 'conflicts':
+      return (
+        s && (
+          <Suspense>
+            <ConflictDialog key={m.path} app={a} s={s} dialog={m} />
+          </Suspense>
+        )
+      )
     case 'storage':
     case 'changes':
       return <RecoveryDialogs app={a} />
@@ -509,6 +560,13 @@ export function AppDialogs({
                   ),
                 ],
                 [
+                  t('比较与合并', 'Compare and merge'),
+                  t(
+                    '右键来源分支，比较提交和文件，预览后确认合并。双击冲突文件，先应用不冲突的更改，再用箭头接受、叉号忽略，或直接编辑中栏。“保存并关闭”只在当前窗口保留进度，“应用更改”才会写入并暂存。',
+                    'Right-click the source branch to compare, preview and merge. Double-click a conflict. Apply non-conflicting changes, then use arrows to accept, crosses to ignore, or edit the result. Save and Close keeps progress in this window. Apply Changes writes and stages the file.',
+                  ),
+                ],
+                [
                   t('准备说明', 'Prepare the message'),
                   t(
                     '手写说明，或点击生成，直接将勾选的差异交给智能体。智能分批先生成计划，再一键生成各批说明。',
@@ -542,9 +600,19 @@ export function AppDialogs({
               [modifier + ',', t('设置', 'Settings')],
               ...(mac ? [] : [['F10', t('主菜单', 'Main menu')]]),
               ['F5', t('刷新仓库', 'Refresh repository')],
-              [modifier + 'F', t('查找日志或源码', 'Search log or source')],
+              [modifier + 'F', t('查找日志、源码或差异', 'Search log, source or diff')],
+              [modifier + 'D', t('比较选中分支、提交或文件', 'Compare selected branch, commit or file')],
+              [
+                modifier + t('单击', 'Click'),
+                t('在日志中比较两条提交', 'Compare two commits in the log'),
+              ],
+              ['F7 / Shift+F7', t('下一处或上一处差异、冲突', 'Next or previous difference or conflict')],
+              [mac ? '⌥← / ⌥→' : 'Alt+← / Alt+→', t('比较窗口切换文件', 'Switch files in comparison')],
               [modifier + 'K', t('聚焦提交面板', 'Focus commit panel')],
-              [modifier + 'Enter', t('核对提交', 'Review commit')],
+              [
+                modifier + 'Enter',
+                t('核对提交，或在合并编辑器中应用更改', 'Review commit or apply merge edits'),
+              ],
               [mac ? '⇧⌘Enter' : 'Ctrl+Shift+Enter', t('预览提交并推送', 'Review commit and push')],
               [mac ? '⌥F12' : 'Alt+F12 / Ctrl+`', t('开关终端', 'Toggle terminal')],
               ['↑ ↓ / Enter', t('移动选中项或展开详情', 'Select or show details')],

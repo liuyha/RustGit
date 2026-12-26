@@ -8,7 +8,9 @@ export function Modal({
   description,
   children,
   close,
+  onEscapeKeyDown,
   wide = false,
+  className = '',
   locked = false,
   footer,
 }: {
@@ -16,10 +18,13 @@ export function Modal({
   description?: ReactNode
   children: ReactNode
   close: () => void
+  onEscapeKeyDown?: (event: KeyboardEvent) => void
   wide?: boolean
+  className?: string
   locked?: boolean
   footer?: ReactNode
 }) {
+  const draggable = className.includes('conflict-editor') || undefined
   return (
     <Dialog
       open
@@ -27,9 +32,23 @@ export function Modal({
         if (!open && !locked) close()
       }}
     >
-      <DialogContent showCloseButton={!locked} className={'desktop-modal ' + (wide ? 'wide' : '')}>
-        <header>
-          <DialogTitle>{title}</DialogTitle>
+      <DialogContent
+        showCloseButton={!locked}
+        onEscapeKeyDown={onEscapeKeyDown}
+        className={'desktop-modal ' + (wide ? 'wide ' : '') + className}
+        onOpenAutoFocus={(event) => {
+          const modal = event.target as HTMLElement
+          if (modal.classList.contains('integration-dialog')) {
+            event.preventDefault()
+            const focus = modal.querySelector<HTMLElement>('[data-pane=result] .cm-content') ?? modal
+            focus.focus()
+          }
+        }}
+      >
+        <header data-tauri-drag-region={draggable}>
+          <DialogTitle title={title} data-tauri-drag-region={draggable}>
+            {title}
+          </DialogTitle>
           <DialogDescription asChild>
             <div
               className={description ? 'mt-2 text-xs leading-relaxed text-muted-foreground' : 'sr-only'}

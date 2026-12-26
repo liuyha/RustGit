@@ -29,7 +29,7 @@ const pageFields: Record<SettingsPage, (keyof SettingsValue)[]> = {
   clients: ['aiClients'],
   prompts: ['aiPrompts'],
   editor: ['codeSize', 'lineNumbers'],
-  diff: ['defaultSplit'],
+  diff: ['defaultSplit', 'autoMergeEdits'],
   repository: ['directory', 'initialBranch'],
   commit: ['showPaths', 'subjectLimit'],
   log: ['showLabels', 'showHash'],
@@ -63,10 +63,10 @@ function makeSettingsTree(locale: Locale): SettingsNode[] {
             '界面语言 语言切换 切换语言 语言设置 国际化 简体中文 英文 英语 中英文 ' +
             'interface UI language settings switch change languages English Chinese locale i18n ' +
             'internationalization theme light dark follow system default density compact ' +
-            'workspace repository sidebar commit panel details restore layout ' +
+            'workspace repository info sidebar right panel commit panel details restore layout ' +
             '主题 亮色 浅色 深色 暗色 跟随系统 界面密度 标准 紧凑模式 ' +
             '显示图标按钮名称 图标文字 工具栏 show icon button labels names toolbar ' +
-            '工作区面板 仓库侧栏 分支与项目 提交面板 提交详情 恢复默认布局',
+            '工作区面板 仓库侧栏 分支与项目 右侧面板 仓库信息 提交面板 提交详情 恢复默认布局',
         },
         {
           id: 'font',
@@ -131,7 +131,8 @@ function makeSettingsTree(locale: Locale): SettingsNode[] {
         {
           id: 'diff',
           label: t('差异视图', 'Diff View'),
-          keywords: 'default unified side by side 默认差异视图 统一 左右对照 diff',
+          keywords:
+            'default unified side by side 默认差异视图 统一 左右对照 diff merge 自动应用 不冲突 合并 conflict',
         },
       ],
     },

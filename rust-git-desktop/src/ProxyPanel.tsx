@@ -47,7 +47,7 @@ export function ProxyPanel({
   return (
     <div className="proxy-settings">
       <div className="settings-row">
-        {t('连接方式', 'Connection')}
+        <span>{t('连接方式', 'Connection')}</span>
         <div className="settings-choice" role="group" aria-label={t('连接方式', 'Connection')}>
           {modes.map(([mode, label]) => (
             <button

@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { toast } from 'sonner'
+import { toast, type ExternalToast } from 'sonner'
 import type { Text } from './locale'
 import { useText } from './localeContext'
 import { mac } from './platform'
@@ -161,12 +161,12 @@ export function SearchField({
   )
 }
 
-export async function copy(text: string, label: string, t: Text) {
+export async function copy(text: string, label: string, t: Text, position?: ExternalToast['position']) {
   try {
     await navigator.clipboard.writeText(text)
-    toast.success(t('已复制' + label, label + ' copied'))
+    toast.success(t('已复制' + label, label + ' copied'), { position })
   } catch {
-    toast.error(t('无法复制到剪贴板', 'Could not copy to clipboard'))
+    toast.error(t('无法复制到剪贴板', 'Could not copy to clipboard'), { position })
   }
 }
 

@@ -74,6 +74,7 @@ type ViewerProps = {
   fontSize: number
   lineNumbers: boolean
   onDiff: (change: Change) => void
+  compare: () => void
 }
 
 export function FileViewer({
@@ -83,6 +84,7 @@ export function FileViewer({
   fontSize,
   lineNumbers,
   onDiff,
+  compare,
   annotated,
   setAnnotated,
 }: ViewerProps) {
@@ -319,6 +321,7 @@ export function FileViewer({
         </div>
       )}
       <SourceMenu
+        compare={compare}
         code={code}
         source={source}
         annotated={annotated}

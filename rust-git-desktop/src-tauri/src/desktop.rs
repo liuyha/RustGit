@@ -68,6 +68,7 @@ pub struct Decision {
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", content = "data", rename_all = "camelCase")]
 pub enum Action {
+    Merge(Box<crate::git::MergeReview>),
     Commit(CommitReview),
     Rollback(RollbackReview),
     Push(PushReview),
@@ -336,6 +337,35 @@ impl Desktop {
         })
     }
 
+    pub fn review_merge(
+        &self,
+        id: &str,
+        revision: u64,
+        request: crate::git::MergeRequest,
+    ) -> GitResult<Approval> {
+        self.serial(id, |repo| {
+            self.require_current(id, revision)?;
+            let approval = Approval {
+                token: Uuid::new_v4().to_string(),
+                id: id.to_owned(),
+                revision,
+                destination: None,
+                action: Action::Merge(Box::new(repo.review_merge(request)?)),
+            };
+            *lock(&self.approval)? = Some(approval.clone());
+            Ok(approval)
+        })
+    }
+
+    pub fn require_current(&self, id: &str, revision: u64) -> GitResult<()> {
+        self.idle(id)?;
+        self.store()?.require_active(id)?;
+        if self.store()?.load(id)?.revision != revision {
+            return Err("revision_conflict".into());
+        }
+        Ok(())
+    }
+
     pub fn idle(&self, id: &str) -> GitResult<()> {
         if self.store()?.pending(id)?.is_some() {
             return Err("operation_pending".into());
@@ -529,6 +559,7 @@ impl Desktop {
         self.serial(id, |repo| {
             let approval = self.take(id, token)?;
             match approval.action {
+                Action::Merge(review) => repo.execute_merge(&review),
                 Action::Rollback(review) => {
                     let saved = self.store()?.load(id)?;
                     if saved.revision != approval.revision {

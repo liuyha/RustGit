@@ -42,6 +42,15 @@ const reasons: Record<string, [string, string]> = {
     '无法确认这是原来的工作树。原记录已保留，可单独打开新仓库。',
     'This does not match the original worktree. The previous record is safe. You can open the new repository separately.',
   ],
+  location_changed: [
+    '仓库地址已变化，请刷新后重试。',
+    'The repository address changed. Refresh and retry.',
+  ],
+  location_unavailable: ['仓库目录不存在或无法访问。', 'Repository folder not found or inaccessible.'],
+  location_open_failed: [
+    '无法打开仓库地址，请复制地址后手动打开。',
+    'Could not open this location. Copy the address to open it manually.',
+  ],
   storage_unavailable: [
     '工作空间数据库不可写。请检查目录权限。',
     'The workspace database is not writable. Check folder permissions.',
@@ -103,6 +112,60 @@ const reasons: Record<string, [string, string]> = {
     'Preview limit exceeded. Files up to 2 MiB and patches up to 4 MiB are supported.',
   ],
   conflict: ['请先解决 Git 冲突。', 'Resolve Git conflicts first.'],
+  diff_read_only: [
+    '此项仅可比较，请在 Git 中核对文件类型或模式。',
+    'Read-only difference. Check the file type and mode in Git.',
+  ],
+  apply_diff_failed: [
+    '无法应用这段差异。请重新比较，检查工作区文件和换行符。',
+    'Cannot apply this change. Compare again and check the working file and line endings.',
+  ],
+  not_conflicted: ['冲突状态已变化，请刷新仓库。', 'Conflict state changed. Refresh the repository.'],
+  conflict_markers: [
+    '结果仍含冲突标记，请清除后再应用。',
+    'Remove the remaining conflict markers before applying.',
+  ],
+  cannot_reopen: [
+    '无法重开此冲突，请先检查未暂存的编辑和删除状态。',
+    'Cannot reopen this conflict. Check unstaged edits and deletions.',
+  ],
+  no_merge: ['当前没有可继续的合并，请刷新仓库。', 'No merge in progress. Refresh the repository.'],
+  unrelated: [
+    '两个版本没有共同祖先。合并独立历史需要单独勾选确认。',
+    'No common ancestor. Enable unrelated histories explicitly to merge.',
+  ],
+  not_fast_forward: [
+    '两个分支已分叉，无法仅快进。请选择其他合并方式。',
+    'These branches have diverged. Choose another merge mode.',
+  ],
+  dirty_merge: [
+    '请先处理本地改动，或启用智能合并以临时储藏未暂存的改动。',
+    'Commit your changes or use smart merge to temporarily stash unstaged edits.',
+  ],
+  staged_merge: [
+    '暂存区已有内容，请先提交或整理暂存区。',
+    'The index has staged changes. Commit or unstage them before merging.',
+  ],
+  merge_preview_failed: [
+    '无法计算合并结果。请检查仓库状态和 Git 版本，需要 Git 2.38 或更新版本。',
+    'Cannot preview the merge. Check the repository and use Git 2.38 or newer.',
+  ],
+  merge_failed: [
+    '合并未完成。请检查未跟踪文件、忽略文件及仓库状态后重试。',
+    'Merge failed. Check for untracked or ignored files that may be overwritten.',
+  ],
+  abort_failed: [
+    '中止合并失败，请检查合并期间的本地修改。',
+    'Could not abort. Check edits made during the merge.',
+  ],
+  merge_obstructed: [
+    '目标路径已被本地文件或目录占用。请先备份并移开，再重新预览。',
+    'Local files or directories occupy target paths. Move them to a safe location and preview again.',
+  ],
+  merge_commit_failed: [
+    '无法创建合并提交。请检查 Git 作者设置和暂存区后继续。',
+    'Cannot create the merge commit. Check your Git identity and the index before continuing.',
+  ],
   partial: [
     '此文件同时有暂存和未暂存改动。请先在 Git 中整理暂存范围。',
     'This file has both staged and unstaged changes. Review it in Git first.',
@@ -178,8 +241,8 @@ const reasons: Record<string, [string, string]> = {
     'Resolve local, staged and untracked files before pulling. Fetch is still available.',
   ],
   pull_diverged: [
-    '已抓取。分支已分叉，无法快进，请在 Git 中核对合并方式。',
-    'Fetched. Branches have diverged. Review merge options in Git.',
+    '已抓取。分支已分叉，请比较差异后选择合并方式。',
+    'Fetched. Branches have diverged. Compare the changes and choose a merge strategy.',
   ],
   pull_failed: [
     '已抓取，无法安全快进。请检查本地文件和 Git 配置。',
@@ -233,6 +296,14 @@ const reasons: Record<string, [string, string]> = {
   state_busy: ['操作正在执行，请稍后重试。', 'An operation is running. Try again shortly.'],
 }
 export function explain(t: Text, reason: unknown) {
+  const stash = /^stash_recovery:([0-9a-f]{40,64})$/.exec(String(reason))
+  if (stash)
+    return (
+      t(
+        '中止失败，临时储藏尚未恢复。请保留储藏提交号 ',
+        'Abort failed. Keep this autostash commit ID for recovery ',
+      ) + stash[1]
+    )
   const pair = reasons[String(reason)]
   return pair
     ? t(...pair)

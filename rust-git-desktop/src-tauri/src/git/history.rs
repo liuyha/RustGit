@@ -11,6 +11,10 @@ pub use filter::{Facets, HistoryFilter};
 pub struct Reference {
     pub name: String,
     pub oid: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upstream: Option<String>,
+    #[serde(skip)]
+    pub(super) upstream_remote: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -76,14 +80,14 @@ impl Repository {
     pub(super) fn references(&self) -> GitResult<Vec<Reference>> {
         let data = self.run(&[
             "for-each-ref",
-            "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(symref)",
+            "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(symref)%00%(upstream:short)%00%(upstream:remotename)",
             "refs/heads/",
             "refs/remotes/",
             "refs/tags/",
         ])?;
         data.lines()
             .filter_map(|line| {
-                let [name, oid, peeled, symref] =
+                let [name, oid, peeled, symref, upstream, remote] =
                     line.split('\0').collect::<Vec<_>>().try_into().ok()?;
                 if !symref.is_empty() {
                     return None;
@@ -91,6 +95,8 @@ impl Repository {
                 Some(Ok(Reference {
                     name: name.into(),
                     oid: if peeled.is_empty() { oid } else { peeled }.into(),
+                    upstream: (!upstream.is_empty()).then(|| upstream.into()),
+                    upstream_remote: (!remote.is_empty()).then(|| remote.into()),
                 }))
             })
             .collect()
@@ -154,6 +160,21 @@ impl Repository {
                 previous: None,
             });
         }
+        self.log_page(cmd, offset)
+    }
+
+    pub fn unique_commits(&self, from: &str, to: &str, offset: usize) -> GitResult<History> {
+        if !valid_oid(from) || !valid_oid(to) {
+            return Err("invalid_ref".into());
+        }
+        let mut cmd = self.log();
+        cmd.arg(format!("--max-count={}", PAGE + 1))
+            .arg(format!("--skip={offset}"))
+            .arg(format!("{from}..{to}"));
+        self.log_page(cmd, offset)
+    }
+
+    fn log_page(&self, mut cmd: Command, offset: usize) -> GitResult<History> {
         let mut commits = parse_log(&read(cmd.arg("--"))?)?;
         let more = commits.len() > PAGE;
         commits.truncate(PAGE);

@@ -15,15 +15,17 @@ pub struct Base {
 pub struct Snapshot {
     pub base: Base,
     pub upstream: Option<String>,
-    pub remotes: Vec<String>,
+    pub remotes: Vec<RemoteAddress>,
     pub ahead: Option<usize>,
     pub behind: Option<usize>,
     pub changes: Vec<Change>,
     pub references: Vec<Reference>,
     pub blocked: Option<String>,
+    pub merge: Option<MergeState>,
+    pub operation: Option<&'static str>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Change {
     pub path: String,
@@ -103,12 +105,14 @@ impl Repository {
                 oid: None,
             },
             upstream: None,
-            remotes: self.run(&["remote"])?.lines().map(str::to_owned).collect(),
+            remotes: self.remote_addresses()?,
             ahead: None,
             behind: None,
             changes: Vec::new(),
             references: Vec::new(),
             blocked: None,
+            merge: None,
+            operation: None,
         };
         let mut entries = raw.split_terminator('\0');
         let mut by_path = HashSet::new();
@@ -164,20 +168,23 @@ impl Repository {
             }
             metadata.push((record, fields, original));
         }
+        result.operation = [
+            ("rebase-merge", "rebase"),
+            ("rebase-apply", "rebase"),
+            ("REVERT_HEAD", "revert"),
+            ("CHERRY_PICK_HEAD", "cherry-pick"),
+            ("sequencer", "sequencer"),
+            ("BISECT_LOG", "bisect"),
+            ("MERGE_HEAD", "merge"),
+        ]
+        .into_iter()
+        .find_map(|(name, kind)| self.git_dir.join(name).exists().then_some(kind));
+        if result.operation == Some("merge") {
+            result.merge = self.merge_state();
+        }
         if result.base.branch.is_none() {
             result.blocked = Some("detached".into());
-        } else if [
-            "MERGE_HEAD",
-            "REVERT_HEAD",
-            "CHERRY_PICK_HEAD",
-            "rebase-merge",
-            "rebase-apply",
-            "sequencer",
-            "BISECT_LOG",
-        ]
-        .iter()
-        .any(|name| self.git_dir.join(name).exists())
-        {
+        } else if result.operation.is_some() {
             result.blocked = Some("in_progress".into());
         }
         if let Some(oid) = &result.base.oid {
@@ -279,6 +286,22 @@ impl Repository {
             });
         }
         result.references = self.references()?;
+        // The status bar shows the first remote. Use Git's exact tracking
+        // remote, since both branch and remote names can contain slashes.
+        if result.remotes.len() > 1 {
+            let tracked = result.base.branch.as_ref().and_then(|branch| {
+                let head = format!("refs/heads/{branch}");
+                result
+                    .references
+                    .iter()
+                    .find(|r| r.name == head)?
+                    .upstream_remote
+                    .as_deref()
+            });
+            result
+                .remotes
+                .sort_by_key(|r| (Some(r.name.as_str()) != tracked, r.name != "origin"));
+        }
         Ok(result)
     }
 

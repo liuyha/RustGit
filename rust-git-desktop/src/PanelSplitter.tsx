@@ -1,8 +1,9 @@
 import { useRef } from 'react'
 import { useText } from './localeContext'
+import type { View } from './workspace'
 
 type SplitterProps = {
-  side: 'left' | 'right' | 'bottom'
+  side: 'left' | View['rightPanel'] | 'bottom'
   size: number
   limit: number
   resize: (width: number) => void
@@ -28,7 +29,9 @@ export function PanelSplitter({ side, size, limit, resize }: SplitterProps) {
           ? t('调节终端高度', 'Resize terminal')
           : left
             ? t('调整分支与项目侧栏宽度', 'Resize branches and project sidebar')
-            : t('调整提交面板宽度', 'Resize commit panel')
+            : side === 'repository'
+              ? t('调整仓库信息面板宽度', 'Resize repository info panel')
+              : t('调整提交面板宽度', 'Resize commit panel')
       }
       aria-orientation={horizontal ? 'horizontal' : 'vertical'}
       aria-valuemin={min}

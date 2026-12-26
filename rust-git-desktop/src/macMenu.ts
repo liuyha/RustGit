@@ -1,13 +1,15 @@
 import type { CheckMenuItemOptions, MenuOptions } from '@tauri-apps/api/menu'
 import type { Text } from './locale'
 import type { ToolbarProps } from './Toolbar'
-import { shortRef, type Workspace } from './workspace.ts'
+import type { Workspace } from './workspace.ts'
+import { branchTree, type BranchNode } from './branchTree.ts'
+import { mergeSources } from './integration.ts'
 
 type Command = (toolbar: ToolbarProps) => void
 
 export function macMenu(
   t: Text,
-  { s, busy, dialogOpen, storageError, detailsVisible, catalog }: ToolbarProps,
+  { s, busy, dialogOpen, diffOpen, storageError, detailsVisible, catalog }: ToolbarProps,
   recent: Workspace[],
   run: (command: Command) => void,
   copyBranch: () => void,
@@ -19,8 +21,7 @@ export function macMenu(
   const view = s?.saved.view
   const current = s?.snapshot.base.branch
   const references = s?.snapshot.references ?? []
-  const localBranches = references.filter((r) => r.name.startsWith('refs/heads/'))
-  const remoteBranches = references.filter((r) => r.name.startsWith('refs/remotes/'))
+  const branches = branchTree(references)
   const separator = { item: 'Separator' } as const
   function command(
     text: string,
@@ -28,6 +29,16 @@ export function macMenu(
     options: Pick<CheckMenuItemOptions, 'enabled' | 'checked' | 'accelerator'> = {},
   ) {
     return { text, enabled: ready, ...options, action: () => run(action) }
+  }
+  function branchItems(parent?: BranchNode): MenuOptions['items'] {
+    if (!parent) return []
+    return Array.from(parent.children.values(), (node) => {
+      const text = node.name.replaceAll('&', '&&')
+      if (node.children.size) return { text, items: branchItems(node) }
+      const local = node.ref.startsWith('refs/heads/')
+      const checked = !!current && node.ref === 'refs/heads/' + current
+      return command(text, (a) => a.branch(node.ref), local ? { enabled: repo && !checked, checked } : {})
+    })
   }
   return {
     items: [
@@ -92,17 +103,21 @@ export function macMenu(
           command(t('打开日志', 'Show Log'), (a) => a.goLog(), { enabled: repo }),
           command(t('搜索日志', 'Search Log'), (a) => a.focusLog(), {
             enabled: repo,
-            // Let the source viewer handle ⌘F when a file is open.
-            accelerator: view?.activeFile ? undefined : 'Cmd+F',
+            // Let the active file or diff viewer handle ⌘F.
+            accelerator: view?.activeFile || diffOpen || dialogOpen ? undefined : 'Cmd+F',
           }),
           separator,
           command(t('分支与项目侧栏', 'Sidebar'), (a) => a.toggle('left'), {
             enabled: repo,
             checked: !!view?.showLeft,
           }),
-          command(t('提交面板', 'Commit Panel'), (a) => a.toggle('right'), {
+          command(t('提交面板', 'Commit Panel'), (a) => a.toggle('commit'), {
             enabled: repo,
-            checked: !!view?.showRight,
+            checked: !!view?.showRight && view.rightPanel === 'commit',
+          }),
+          command(t('仓库信息', 'Repository Info'), (a) => a.toggle('repository'), {
+            enabled: repo,
+            checked: !!view?.showRight && view.rightPanel === 'repository',
           }),
           command(t('终端', 'Terminal'), (a) => a.toggle('terminal'), {
             enabled: repo,
@@ -139,25 +154,43 @@ export function macMenu(
           command(t('推送…', 'Push…'), (a) => a.push(), { enabled: remote }),
           separator,
           command(t('新建分支…', 'New Branch…'), (a) => a.branch(), { enabled: repo }),
+          command(t('比较分支…', 'Compare Branches…'), (a) => a.integrate({ kind: 'compare' }), {
+            enabled: repo && !!s.snapshot.base.oid,
+          }),
+          command(
+            t('比较文件和文本…', 'Compare Files and Text…'),
+            (a) => a.integrate({ kind: 'compareFiles', left: a.s?.saved.view.activeFile ?? undefined }),
+            { enabled: repo },
+          ),
+          command(t('合并分支…', 'Merge Branches…'), (a) => a.integrate({ kind: 'merge' }), {
+            enabled:
+              remote &&
+              !storageError &&
+              !s.snapshot.blocked &&
+              !!s.snapshot.base.oid &&
+              !!mergeSources(s.snapshot).length,
+          }),
+          command(
+            t('解决冲突或继续合并…', 'Resolve Conflicts or Continue Merge…'),
+            (a) => a.integrate({ kind: 'conflicts' }),
+            {
+              enabled:
+                remote &&
+                (!!s.snapshot.merge || !!s.snapshot.changes?.some((c) => c.reason === 'conflict')),
+            },
+          ),
           command(t('复制分支名', 'Copy Branch Name'), copyBranch, { enabled: ready && !!current }),
-          {
-            text: t('切换本地分支', 'Switch Local Branch'),
-            enabled: repo && localBranches.length > 0,
-            items: localBranches.map(({ name }) => {
-              const branch = shortRef(name)
-              return command(branch.replaceAll('&', '&&'), (a) => a.branch(name), {
-                enabled: repo && branch !== current,
-                checked: branch === current,
-              })
-            }),
-          },
-          {
-            text: t('检出远端分支', 'Check Out Remote Branch'),
-            enabled: repo && remoteBranches.length > 0,
-            items: remoteBranches.map(({ name }) =>
-              command(shortRef(name).replaceAll('&', '&&'), (a) => a.branch(name)),
-            ),
-          },
+          ...['heads', 'remotes'].map((group) => {
+            const root = branches.find((node) => node.name === group)
+            return {
+              text:
+                group === 'heads'
+                  ? t('切换本地分支', 'Switch Local Branch')
+                  : t('检出远端分支', 'Check Out Remote Branch'),
+              enabled: repo && !!root,
+              items: branchItems(root),
+            }
+          }),
         ],
       },
       {

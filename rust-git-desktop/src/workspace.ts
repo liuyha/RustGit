@@ -1,4 +1,5 @@
 import type { AiClient } from './aiClients.ts'
+import type { MergeState } from './integration.ts'
 import { defaultPreferences, defaultLayout, type SettingsValue } from './settings.ts'
 export type Settings = SettingsValue
 export const defaults: Settings = { ...defaultPreferences, ...defaultLayout(1440) }
@@ -20,7 +21,7 @@ export type Bootstrap = {
   defaultDirectory: string
 }
 export type Base = { branch: string | null; oid: string | null }
-export type Reference = { name: string; oid: string }
+export type Reference = { name: string; oid: string; upstream?: string }
 export type FileInfo = { path: string; status: string; added: number | null; removed: number | null }
 export type Change = FileInfo & {
   original: string | null
@@ -31,15 +32,18 @@ export type Change = FileInfo & {
 export function indexOnly(file?: Change) {
   return !!file?.fingerprint && (file.status === 'MM' || file.status === 'AM')
 }
+export type RemoteAddress = { name: string; url: string | null; webUrl: string | null }
 export type Snapshot = {
   base: Base
   upstream: string | null
-  remotes: string[]
+  remotes: RemoteAddress[]
   ahead: number | null
   behind: number | null
   changes: Change[]
   references: Reference[]
   blocked: string | null
+  operation: string | null
+  merge: MergeState | null
 }
 export type Selected = { path: string; fingerprint: string }
 export type Batch = {
@@ -66,6 +70,7 @@ export type Preparation = {
 }
 export type View = {
   sidebar: 'branches' | 'project'
+  rightPanel: 'commit' | 'repository'
   tabs: string[]
   expanded: string[]
   activeFile: string | null

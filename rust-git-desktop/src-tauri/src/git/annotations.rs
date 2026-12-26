@@ -1,5 +1,5 @@
-//! File history for the working-tree preview. The header and the more
-//! expensive, opt-in line annotations are independent reads.
+//! Commit summaries for the repository and file previews. The more
+//! expensive, opt-in line annotations are a separate read.
 use super::*;
 use serde::Serialize;
 use std::{
@@ -59,12 +59,21 @@ impl Repository {
         Ok(Some(path.to_owned()))
     }
 
+    pub fn head_commit(&self) -> GitResult<Option<FileCommit>> {
+        self.latest_commit(None)
+    }
+
     pub fn file_commit(&self, path: &str) -> GitResult<Option<FileCommit>> {
         let (_, tracked) = self.project_text(path)?;
         let Some(name) = self.committed_path(path, tracked)? else {
             return Ok(None);
         };
-        let log = self.run(&[
+        self.latest_commit(Some(&name))
+    }
+
+    fn latest_commit(&self, path: Option<&str>) -> GitResult<Option<FileCommit>> {
+        let mut cmd = self.git();
+        cmd.args([
             "log",
             "-1",
             "--no-color",
@@ -76,10 +85,12 @@ impl Repository {
             "--encoding=UTF-8",
             "--format=%H%x00%an%x00%at%x00%s",
             "-z",
-            "HEAD",
-            "--",
-            &name,
-        ])?;
+        ]);
+        if path.is_none() {
+            // An unborn branch has no HEAD commit.
+            cmd.arg("--ignore-missing");
+        }
+        let log = read(cmd.args(["HEAD", "--"]).args(path))?;
         let mut fields = log.split_terminator('\0');
         let Some(oid) = fields.next() else {
             return Ok(None);

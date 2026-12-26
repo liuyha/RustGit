@@ -9,6 +9,10 @@ use std::{
 };
 use tempfile::{tempdir_in, TempDir};
 
+mod conflict;
+#[cfg(test)]
+pub(in crate::git) use conflict::Choice;
+pub use conflict::{Conflict, Resolution};
 mod remote;
 mod rollback;
 pub(super) use remote::{endpoint_allowed, network};

@@ -11,9 +11,13 @@ const session = {
   workspace: recent[0],
   snapshot: {
     base: { branch: 'main' },
-    references: ['refs/heads/main', 'refs/heads/a&b', 'refs/remotes/origin/topic', 'refs/tags/v1'].map(
-      (name) => ({ name }),
-    ),
+    references: [
+      'refs/heads/main',
+      'refs/heads/a&b',
+      'refs/heads/mvp/a&b/basic',
+      'refs/remotes/origin/mvp/a&b/basic',
+      'refs/tags/v1',
+    ].map((name) => ({ name })),
   },
   saved: { view: { showLeft: true, showRight: false, terminal: 'hidden' } },
 }
@@ -60,11 +64,30 @@ test('最近仓库和分支按原始标识执行操作，菜单保留同名路�
   const local = find(items, 'Git', '切换本地分支').items
   assert.equal(find(local, 'main').checked, true)
   assert.equal(find(local, 'main').enabled, false)
-  assert.equal(local.length, 2)
+  assert.equal(local.length, 3)
   find(local, 'a&&b').action()
-  find(items, 'Git', '检出远端分支', 'origin/topic').action()
+  find(local, 'mvp', 'a&&b', 'basic').action()
+  find(items, 'Git', '检出远端分支', 'origin', 'mvp', 'a&&b', 'basic').action()
   find(items, '文件', '最近的仓库', '/archive/R&&D').action()
-  assert.deepEqual(calls, ['refs/heads/a&b', 'refs/remotes/origin/topic', 'other'])
+  assert.deepEqual(calls, [
+    'refs/heads/a&b',
+    'refs/heads/mvp/a&b/basic',
+    'refs/remotes/origin/mvp/a&b/basic',
+    'other',
+  ])
+})
+
+test('仓库信息与提交面板共用右栏，视图菜单只选中正在显示的面板', () => {
+  const calls = []
+  const items = menu({
+    s: { ...session, saved: { view: { showRight: true, rightPanel: 'repository' } } },
+    toggle: (panel) => calls.push(panel),
+  })
+  assert.equal(find(items, '视图', '仓库信息').checked, true)
+  assert.equal(find(items, '视图', '提交面板').checked, false)
+  find(items, '视图', '提交面板').action()
+  find(items, '视图', '仓库信息').action()
+  assert.deepEqual(calls, ['commit', 'repository'])
 })
 
 test('macOS 菜单跟随面板和源码查找状态，弹窗、后台任务和待核对操作限制相应命令', () => {
@@ -83,4 +106,26 @@ test('macOS 菜单跟随面板和源码查找状态，弹窗、后台任务和�
     assert.equal(find(blocked, '文件', '打开…').enabled, false)
     assert.equal(find(blocked, 'Git', '推送…').enabled, false)
   }
+})
+
+test('比较、合并和处理冲突跟随仓库状态，查看差异时保留查找快捷键', () => {
+  const active = { ...session.snapshot, base: { branch: 'main', oid: 'a'.repeat(40) }, changes: [] }
+  const actions = []
+  const props = { s: { ...session, snapshot: active }, integrate: (dialog) => actions.push(dialog) }
+  const clean = menu(props)
+  for (const label of ['比较分支…', '合并分支…']) {
+    assert.equal(find(clean, 'Git', label).enabled, true)
+    find(clean, 'Git', label).action()
+  }
+  assert.deepEqual(actions, [{ kind: 'compare' }, { kind: 'merge' }])
+  const conflicted = menu({
+    s: {
+      ...session,
+      snapshot: { ...active, blocked: 'in_progress', merge: {}, changes: [{ reason: 'conflict' }] },
+    },
+  })
+  assert.equal(find(conflicted, 'Git', '合并分支…').enabled, false)
+  assert.equal(find(conflicted, 'Git', '解决冲突或继续合并…').enabled, true)
+  assert.equal(find(menu({ ...props, diffOpen: true }), '视图', '搜索日志').accelerator, undefined)
+  assert.equal(find(menu({ ...props, dialogOpen: true }), '视图', '搜索日志').accelerator, undefined)
 })

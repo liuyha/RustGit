@@ -12,6 +12,8 @@ import {
   History,
   GitBranch,
   GitBranchPlus,
+  GitCompare,
+  GitMerge,
   ChevronDown,
   RefreshCw,
   ArrowUp,
@@ -26,6 +28,7 @@ import {
   LogOut,
   Keyboard,
   BookOpen,
+  BookMarked,
   PanelBottom,
   Rows3,
   GitCommitHorizontal,
@@ -42,7 +45,9 @@ import { RepositoryList, type RepositoryListProps } from './RepositoryList'
 import { LanguageMenu } from './LanguageMenu'
 import type { LanguagePreference } from './locale'
 import { useText } from './localeContext'
-import { filename, shortRef } from './workspace'
+import { filename, type View } from './workspace'
+import { BranchPicker } from './BranchList'
+import { conflictFiles, mergeSources, type BranchAction } from './integration'
 
 const win = native ? getCurrentWindow() : null
 function WindowControls() {
@@ -120,6 +125,7 @@ function WindowControls() {
 export type ToolbarProps = RepositoryListProps & {
   stripes: boolean
   dialogOpen: boolean
+  diffOpen: boolean
   storageError: boolean
   detailsVisible: boolean
   open: () => void
@@ -127,6 +133,7 @@ export type ToolbarProps = RepositoryListProps & {
   clone: () => void
   refresh: () => void
   branch: (name?: string) => void
+  integrate: BranchAction
   push: () => void
   sync: (kind: 'fetch' | 'pull') => void
   settings: () => void
@@ -137,7 +144,7 @@ export type ToolbarProps = RepositoryListProps & {
   details: () => void
   compact: () => void
   focusLog: () => void
-  toggle: (which: 'left' | 'right' | 'terminal') => void
+  toggle: (which: 'left' | View['rightPanel'] | 'terminal') => void
   resetLayout: () => void
 }
 export function Toolbar(props: ToolbarProps) {
@@ -199,6 +206,7 @@ export function Toolbar(props: ToolbarProps) {
   const recent = catalog.recency.slice(0, 10).flatMap((id) => workspaces.filter((w) => w.id === id))
   const snapshot = s?.snapshot
   const current = snapshot?.base.branch
+  const conflicts = !!snapshot && !!conflictFiles(snapshot).length
   const hasChanges = !!snapshot?.ahead
   const copyBranch = () => {
     if (current) void copy(current, t('分支名', 'Branch'), t)
@@ -229,14 +237,19 @@ export function Toolbar(props: ToolbarProps) {
     t,
     catalog,
     busy || props.dialogOpen,
+    props.diffOpen,
     props.storageError,
     props.detailsVisible,
     s?.workspace.id,
     !!s?.pending,
     current,
+    conflicts,
+    snapshot?.blocked,
+    !!snapshot?.merge,
     snapshot?.references,
     view?.showLeft,
     view?.showRight,
+    view?.rightPanel,
     view?.terminal,
     !!view?.activeFile,
   ])
@@ -255,6 +268,7 @@ export function Toolbar(props: ToolbarProps) {
         lastFocused.current?.focus()
       }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        if (e.target instanceof Element && e.target.closest('.branch-picker')) return
         e.preventDefault()
         e.stopPropagation()
         const active = menu ?? Number((document.activeElement as HTMLElement)?.dataset.menu ?? '0')
@@ -324,41 +338,69 @@ export function Toolbar(props: ToolbarProps) {
       <Option disabled={!s || busy} icon={GitBranchPlus} onClick={run(() => branch())}>
         {t('新建分支…', 'New branch…')}
       </Option>
+      <Option
+        icon={GitCompare}
+        disabled={!snapshot?.base.oid || busy}
+        onClick={run(() => props.integrate({ kind: 'compare' }))}
+      >
+        {t('比较分支…', 'Compare branches…')}
+      </Option>
+      <Option
+        icon={GitCompare}
+        disabled={!s || busy}
+        onClick={run(() =>
+          props.integrate({ kind: 'compareFiles', left: view?.activeFile ?? undefined }),
+        )}
+      >
+        {t('比较文件和文本…', 'Compare files and text…')}
+      </Option>
+      {snapshot?.merge || conflicts ? (
+        <Option
+          icon={GitMerge}
+          disabled={busy || !!s?.pending}
+          onClick={run(() => props.integrate({ kind: 'conflicts' }))}
+        >
+          {conflicts
+            ? t('解决冲突…', 'Resolve conflicts…')
+            : t('继续或中止合并…', 'Continue or abort merge…')}
+        </Option>
+      ) : (
+        <Option
+          icon={GitMerge}
+          disabled={
+            busy ||
+            !!s?.pending ||
+            !!props.storageError ||
+            !!snapshot?.blocked ||
+            !snapshot?.base.oid ||
+            !mergeSources(snapshot).length
+          }
+          onClick={run(() => props.integrate({ kind: 'merge' }))}
+        >
+          {t('合并分支…', 'Merge branches…')}
+        </Option>
+      )}
       {current && (
         <Option icon={Copy} onClick={run(copyBranch)}>
           {t('复制分支名', 'Copy branch name')}
         </Option>
       )}
-      {!!snapshot?.references.length && (
+      {s && s.snapshot.references.some(({ name }) => !name.startsWith('refs/tags/')) && (
         <>
           <DropdownMenuSeparator />
-          <span className="menu-heading">{t('切换本地分支', 'Switch local branch')}</span>
-        </>
-      )}
-      {snapshot?.references
-        .filter((r) => r.name.startsWith('refs/heads/'))
-        .map((r) => (
-          <Option
-            key={r.name}
-            icon={GitBranch}
-            disabled={shortRef(r.name) === current || busy}
-            chosen={shortRef(r.name) === current}
-            onClick={run(() => branch(r.name))}
-          >
-            {shortRef(r.name)}
-          </Option>
-        ))}
-      {snapshot?.references.some((r) => r.name.startsWith('refs/remotes/')) && (
-        <>
-          <DropdownMenuSeparator />
-          <span className="menu-heading">{t('检出远端分支', 'Check out remote branch')}</span>
-          {snapshot.references
-            .filter((r) => r.name.startsWith('refs/remotes/'))
-            .map((r) => (
-              <Option key={r.name} icon={GitBranch} disabled={busy} onClick={run(() => branch(r.name))}>
-                {shortRef(r.name)}
-              </Option>
-            ))}
+          <BranchPicker
+            s={s}
+            busy={busy}
+            autoFocus={!expanded}
+            integrate={(dialog) => {
+              setExpanded(false)
+              props.integrate(dialog)
+            }}
+            onBranch={(name) => {
+              setExpanded(false)
+              branch(name)
+            }}
+          />
         </>
       )}
     </>
@@ -402,11 +444,19 @@ export function Toolbar(props: ToolbarProps) {
             </Option>
             <Option
               icon={PanelRight}
-              chosen={view?.showRight}
+              chosen={view?.showRight && view.rightPanel === 'commit'}
               disabled={!s}
-              onClick={run(() => toggle('right'))}
+              onClick={run(() => toggle('commit'))}
             >
               {t('提交面板', 'Commit panel')}
+            </Option>
+            <Option
+              icon={BookMarked}
+              chosen={view?.showRight && view.rightPanel === 'repository'}
+              disabled={!s}
+              onClick={run(() => toggle('repository'))}
+            >
+              {t('仓库信息', 'Repository info')}
             </Option>
             <Option
               icon={SquareTerminal}
@@ -608,12 +658,20 @@ export function Toolbar(props: ToolbarProps) {
                   onClick={() => toggle('left')}
                 />
                 <Tool
-                  data-panel="right"
+                  data-panel="commit"
                   icon={PanelRight}
                   label={t('提交面板', 'Commit panel')}
                   caption={t('提交', 'Commit')}
-                  aria-pressed={view.showRight}
-                  onClick={() => toggle('right')}
+                  aria-pressed={view.showRight && view.rightPanel === 'commit'}
+                  onClick={() => toggle('commit')}
+                />
+                <Tool
+                  data-panel="repository"
+                  icon={BookMarked}
+                  label={t('仓库信息', 'Repository info')}
+                  caption={t('仓库', 'Repo')}
+                  aria-pressed={view.showRight && view.rightPanel === 'repository'}
+                  onClick={() => toggle('repository')}
                 />
               </>
             )}

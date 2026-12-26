@@ -1,6 +1,7 @@
 mod agent;
 mod desktop;
 mod git;
+mod location;
 mod watch;
 mod window;
 mod workspace;
@@ -78,6 +79,20 @@ async fn open_workspace(
 ) -> GitResult<Session> {
     blocking(&app, move |d| {
         d.open(path.as_deref(), id.as_deref(), activate)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn open_repository_location(
+    app: App<'_>,
+    id: String,
+    remote: Option<String>,
+    url: String,
+) -> GitResult<()> {
+    blocking(&app, move |d| {
+        let repo = d.repository(&id)?;
+        location::resolve(&repo, remote.as_deref(), &url)?.open()
     })
     .await
 }
@@ -228,6 +243,76 @@ async fn history_options(
     .await
 }
 #[tauri::command]
+async fn compare(
+    app: App<'_>,
+    id: String,
+    request: git::CompareRequest,
+) -> GitResult<git::Comparison> {
+    blocking(&app, move |d| d.repository(&id)?.compare(&request)).await
+}
+
+#[tauri::command]
+async fn unique_commits(
+    app: App<'_>,
+    id: String,
+    from: String,
+    to: String,
+    offset: usize,
+) -> GitResult<History> {
+    blocking(&app, move |d| {
+        d.repository(&id)?.unique_commits(&from, &to, offset)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn compare_patch(app: App<'_>, id: String, request: git::DiffRequest) -> GitResult<String> {
+    blocking(&app, move |d| d.repository(&id)?.compare_patch(&request)).await
+}
+
+#[tauri::command]
+async fn apply_diff(app: App<'_>, id: String, revision: u64, edit: git::DiffEdit) -> GitResult<()> {
+    blocking(&app, move |d| {
+        d.serial(&id, |repo| {
+            d.require_current(&id, revision)?;
+            repo.apply_diff(edit)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn conflict(app: App<'_>, id: String, path: String) -> GitResult<git::Conflict> {
+    blocking(&app, move |d| d.repository(&id)?.conflict(&path)).await
+}
+
+#[tauri::command]
+async fn resolve_conflict(
+    app: App<'_>,
+    id: String,
+    revision: u64,
+    request: Vec<git::Resolution>,
+) -> GitResult<()> {
+    blocking(&app, move |d| {
+        d.serial(&id, |repo| {
+            d.require_current(&id, revision)?;
+            repo.resolve_conflicts(request)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn review_merge(
+    app: App<'_>,
+    id: String,
+    revision: u64,
+    request: git::MergeRequest,
+) -> GitResult<Approval> {
+    blocking(&app, move |d| d.review_merge(&id, revision, request)).await
+}
+
+#[tauri::command]
 async fn detail(app: App<'_>, id: String, oid: String) -> GitResult<Detail> {
     blocking(&app, move |d| d.repository(&id)?.detail(&oid)).await
 }
@@ -235,6 +320,11 @@ async fn detail(app: App<'_>, id: String, oid: String) -> GitResult<Detail> {
 #[tauri::command]
 async fn source(app: App<'_>, id: String, path: String) -> GitResult<String> {
     blocking(&app, move |d| d.repository(&id)?.source(&path)).await
+}
+
+#[tauri::command]
+async fn head_commit(app: App<'_>, id: String) -> GitResult<Option<git::FileCommit>> {
+    blocking(&app, move |d| d.repository(&id)?.head_commit()).await
 }
 
 #[tauri::command]
@@ -450,6 +540,7 @@ pub fn run() {
             observe,
             watch_workspace,
             open_workspace,
+            open_repository_location,
             create_workspace,
             clone_workspace,
             check_location,
@@ -463,8 +554,16 @@ pub fn run() {
             reset_records,
             history,
             history_options,
+            compare,
+            unique_commits,
+            compare_patch,
+            apply_diff,
+            conflict,
+            resolve_conflict,
+            review_merge,
             detail,
             source,
+            head_commit,
             file_commit,
             file_blame,
             patch,

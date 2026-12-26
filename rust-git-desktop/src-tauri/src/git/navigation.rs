@@ -157,8 +157,18 @@ impl Repository {
         stdin.rewind().map_err(|_| FAILED)?;
         let mut cmd = self.git();
         cmd.arg("check-attr");
+        // Apple Git 2.39 lacks --source. Read the target tree's attributes
+        // through a private index, without checking it out or touching ours.
+        let temp;
         if let Some(oid) = source {
-            cmd.args(["--source", oid]);
+            temp = tempfile::tempdir().map_err(|_| FAILED)?;
+            let index = temp.path().join("attributes");
+            read(self.git().env("GIT_INDEX_FILE", &index).args([
+                "read-tree",
+                "--no-sparse-checkout",
+                oid,
+            ]))?;
+            cmd.env("GIT_INDEX_FILE", index).arg("--cached");
         }
         let attrs = read(
             cmd.args(["--stdin", "-z", "filter"])

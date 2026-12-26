@@ -5,6 +5,7 @@ import { PanelSplitter } from './PanelSplitter'
 import {
   Check,
   Bell,
+  BookMarked,
   ChevronRight,
   Cloud,
   CloudDownload,
@@ -33,9 +34,12 @@ import { AppDialogs } from './AppDialogs'
 import { native } from './api'
 import { mac, modifier } from './platform'
 import { explain } from './errors'
+import { conflictFiles } from './integration'
 import { Toolbar } from './Toolbar'
 import { Editor } from './Editor'
 import { CommitPanel } from './CommitPanel'
+import { RepositoryPanel } from './RepositoryPanel'
+import { StatusLocations } from './RepositoryLocations'
 import { Sidebar, SidebarTools } from './Sidebar'
 import { useDesktop, type Workbench } from './useDesktop'
 import { filename, shortId, type View } from './workspace'
@@ -243,17 +247,16 @@ function Status({ app: a, stripes }: { app: Workbench; stripes: boolean }) {
           })}
         </span>
       )}
-      <div className="flex-1" />
+      {s ? <StatusLocations key={s.workspace.id} s={s} /> : <div className="flex-1" />}
       {s && snap && (
         <>
-          <span className="status-path truncate select-text" title={s.workspace.root}>
-            {s.workspace.root}
-          </span>
           <span className="separator" />
           <GitBranch size={13} />
-          <span className="max-w-[30vw] truncate">{snap.base.branch ?? 'HEAD'}</span>
+          <span className="status-branch truncate" title={snap.base.branch ?? 'HEAD'}>
+            {snap.base.branch ?? 'HEAD'}
+          </span>
           {snap.base.oid && (
-            <span title={snap.base.oid} className="select-text">
+            <span title={snap.base.oid} className="status-oid select-text">
               {shortId(snap.base.oid)}
             </span>
           )}
@@ -319,6 +322,7 @@ function Notifications({ app: a }: { app: Workbench }) {
 function Messages({ app: a }: { app: Workbench }) {
   const { session: s, t, saveError, unavailable, boot } = a
   const [hidden, setHidden] = useState(false)
+  const conflicts = s ? conflictFiles(s.snapshot).length : 0
   useEffect(() => setHidden(false), [s?.snapshot])
   let text = '',
     action = '',
@@ -331,6 +335,12 @@ function Messages({ app: a }: { app: Workbench }) {
     text = explain(t, 'operation_pending')
     action = t('核对…', 'Review…')
     click = () => a.show({ kind: 'reconcile' })
+  } else if (!hidden && (s?.snapshot.merge || conflicts)) {
+    text = conflicts
+      ? t('有 ' + conflicts + ' 个文件需要解决冲突。', conflicts + ' files need conflict resolution.')
+      : t('合并进行中，可以核对并提交结果。', 'Merge in progress. Review and commit the result.')
+    action = conflicts ? t('解决冲突…', 'Resolve conflicts…') : t('继续合并…', 'Continue merge…')
+    click = () => a.show({ kind: 'conflicts' })
   } else if (s?.retryPush) {
     text = t('上次推送未生效，本地提交已保留。', 'Last push did not take effect. Local commits are safe.')
     action = t('重新推送…', 'Retry push…')
@@ -404,7 +414,7 @@ export function App() {
   const { session: s, t, busy, boot, view, show } = a
   const v = s?.saved.view
   const [width, setWidth] = useState(window.innerWidth)
-  const [drawer, setDrawer] = useState<'left' | 'right' | null>(null)
+  const [drawer, setDrawer] = useState<'left' | View['rightPanel'] | null>(null)
   const [terminals, setTerminals] = useState<Record<string, TerminalState>>({})
   useEffect(() => {
     setTerminals({})
@@ -413,7 +423,9 @@ export function App() {
   const stacked = !narrow && width < 970
   const stripes = width >= 1120 && !!s
   const left = narrow ? drawer === 'left' : v?.showLeft
-  const right = (a.generation && !a.modal) || (narrow ? drawer === 'right' : v?.showRight)
+  let right = v?.showRight ? v.rightPanel : null
+  if (narrow) right = drawer === 'left' ? null : drawer
+  if (a.generation && !a.modal) right = 'commit'
   const screen =
     s && v
       ? {
@@ -424,6 +436,7 @@ export function App() {
               ...v,
               showLeft: !!left,
               showRight: !!right,
+              rightPanel: right ?? v.rightPanel,
               details: stacked ? v.stackedDetails : v.details,
             },
           },
@@ -445,7 +458,7 @@ export function App() {
   const create = () => show({ kind: 'new' })
   const settings = () => show({ kind: 'settings' })
   const refresh = () => a.refresh()
-  const toggle = (side: 'left' | 'right' | 'terminal') => {
+  const toggle = (side: 'left' | View['rightPanel'] | 'terminal') => {
     if (!v || a.generation) return
     if (side === 'terminal') {
       if (s && v.terminal === 'hidden' && !terminals[s.workspace.id]) {
@@ -455,7 +468,8 @@ export function App() {
       setDrawer(null)
       view({ terminal: v.terminal === 'hidden' ? 'docked' : 'hidden' })
     } else if (narrow) setDrawer(drawer === side ? null : side)
-    else view(side === 'left' ? { showLeft: !left } : { showRight: !right })
+    else if (side === 'left') view({ showLeft: !left })
+    else view({ showRight: right !== side, rightPanel: side })
   }
   function checkout(ref?: string) {
     if (!s || busy) return
@@ -501,18 +515,20 @@ export function App() {
     requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#log-search')?.focus())
   }
   function focusCommit() {
-    if (narrow) setDrawer('right')
-    else view({ showRight: true })
-    requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>('#commit-message,#edit-plan')?.focus(),
-    )
+    if (narrow) setDrawer('commit')
+    else view({ showRight: true, rightPanel: 'commit' })
+    requestAnimationFrame(() => {
+      const editor = document.querySelector<HTMLElement>('#commit-message:enabled,#edit-plan:enabled')
+      const panel = editor ?? document.querySelector<HTMLElement>('.commit-panel')
+      panel?.focus()
+    })
   }
   const previousDrawer = useRef<typeof drawer>(null)
   useLayoutEffect(() => {
     const previous = previousDrawer.current
     previousDrawer.current = drawer
     if (drawer) {
-      const panel = document.querySelector<HTMLElement>(drawer === 'left' ? '.sidebar' : '.commit-panel')
+      const panel = document.querySelector<HTMLElement>(drawer === 'left' ? '.sidebar' : '.right-panel')
       panel?.focus({ preventScroll: true })
     } else if (previous && narrow) {
       document
@@ -538,7 +554,7 @@ export function App() {
         drawer &&
         e.key === 'Escape' &&
         e.target instanceof Element &&
-        e.target.closest('.sidebar, .commit-panel')
+        e.target.closest('.sidebar, .right-panel')
       if (e.defaultPrevented && !inDrawer) return
       const meta = e.ctrlKey || e.metaKey
       const name = e.key.toLowerCase()
@@ -549,7 +565,19 @@ export function App() {
       else if (name === 'escape' && a.target) a.setTarget(null)
       else if (!s) return
       else if (meta && name === 'k') focusCommit()
-      else if (meta && name === 'f') focusLog()
+      else if (
+        meta &&
+        name === 'd' &&
+        !(e.target instanceof Element && e.target.closest('input,textarea,[contenteditable]'))
+      ) {
+        const path = a.target?.path ?? v?.activeFile ?? undefined
+        show({
+          kind: 'compare',
+          left: a.target?.oid ?? 'HEAD',
+          right: !path && a.filter && a.filter !== 'HEAD' ? a.filter : ':worktree',
+          path,
+        })
+      } else if (meta && name === 'f') focusLog()
       else if ((e.altKey && name === 'f12') || (meta && name === '`')) toggle('terminal')
       else if (name === 'f5') refresh()
       else return
@@ -571,6 +599,7 @@ export function App() {
           stripes={stripes}
           busy={busy}
           dialogOpen={!!a.modal}
+          diffOpen={!!a.target}
           storageError={!!boot.storageError}
           detailsVisible={detailsVisible}
           catalog={boot.catalog}
@@ -583,6 +612,7 @@ export function App() {
           unavailable={a.unavailable}
           refresh={refresh}
           branch={checkout}
+          integrate={show}
           push={() => a.review('push')}
           sync={(kind) => a.review(kind)}
           settings={settings}
@@ -663,6 +693,7 @@ export function App() {
                   }}
                   onFile={file}
                   onBranch={checkout}
+                  integrate={show}
                   stripes={stripes}
                   key={v.sidebar}
                 />
@@ -690,6 +721,8 @@ export function App() {
                 setFilter={a.setFilter}
                 refresh={refresh}
                 onBranch={(oid) => show({ kind: 'branch', oid })}
+                compare={(left, right, path) => show({ kind: 'compare', left, right, path })}
+                resolve={(path) => show({ kind: 'conflicts', path })}
                 terminal={terminals[id]}
                 onSwitch={(name, create) =>
                   create ? show({ kind: 'branch', preset: name }) : checkout(name)
@@ -706,13 +739,21 @@ export function App() {
               />
               {right && !narrow && !stacked && (
                 <PanelSplitter
-                  side="right"
+                  side={right}
                   size={rightSize}
                   limit={rightLimit}
                   resize={(rightWidth) => view({ rightWidth })}
                 />
               )}
-              {right && (
+              {right === 'repository' && (
+                <RepositoryPanel
+                  s={s}
+                  refresh={refresh}
+                  close={() => toggle('repository')}
+                  focusCommit={focusCommit}
+                />
+              )}
+              {right === 'commit' && (
                 <CommitPanel
                   workbench={a}
                   s={s}
@@ -723,7 +764,7 @@ export function App() {
                     if (v.terminal === 'maximized') view({ terminal: 'docked' })
                   }}
                   refresh={refresh}
-                  close={() => toggle('right')}
+                  close={() => toggle('commit')}
                   review={a.review}
                   batches={a.batches}
                   locked={busy || !!s.pending}
@@ -746,9 +787,17 @@ export function App() {
               icon={GitCommitHorizontal}
               label={t('提交面板', 'Commit panel')}
               caption={t('提交', 'Commit')}
-              aria-pressed={right}
-              data-panel="right"
-              onClick={() => toggle('right')}
+              aria-pressed={right === 'commit'}
+              data-panel="commit"
+              onClick={() => toggle('commit')}
+            />
+            <Tool
+              icon={BookMarked}
+              label={t('仓库信息', 'Repository info')}
+              caption={t('仓库', 'Repo')}
+              aria-pressed={right === 'repository'}
+              data-panel="repository"
+              onClick={() => toggle('repository')}
             />
             <Notifications app={a} />
           </div>
@@ -758,7 +807,7 @@ export function App() {
       <AppDialogs
         app={a}
         width={width}
-        setDrawer={setDrawer}
+        setDrawer={(side) => setDrawer(side === 'right' ? (right ?? 'commit') : side)}
         panels={{
           left: screen || narrow ? !!left : a.settings.left,
           right: screen || narrow ? !!right : a.settings.right,

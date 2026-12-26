@@ -43,6 +43,7 @@ export const defaultPreferences = {
   codeSize: 0,
   lineNumbers: true,
   defaultSplit: false,
+  autoMergeEdits: values.settings.autoMergeEdits,
   terminalSize: 0,
 }
 

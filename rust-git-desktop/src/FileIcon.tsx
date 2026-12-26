@@ -1,5 +1,5 @@
 import { Icon, type IconifyIcon } from '@iconify/react'
-import { AlignLeft, CircleSlash, FileText, Settings } from 'lucide-react'
+import { AlignLeft, CircleSlash, Coffee, FileText, Settings } from 'lucide-react'
 import react from '@iconify-icons/vscode-icons/file-type-reactts-official'
 import ts from '@iconify-icons/vscode-icons/file-type-typescript-official'
 import js from '@iconify-icons/vscode-icons/file-type-js-official'
@@ -27,6 +27,7 @@ const icons: Record<string, IconifyIcon> = {
 
 export function FileIcon({ path }: { path: string }) {
   const file = path.split('/').at(-1)!
+  if (file.endsWith('.java')) return <Coffee size={16} color="#e29453" aria-hidden />
   const icon = icons[file.split('.').at(-1)!]
   if (icon) return <Icon icon={icon} width={17} height={17} aria-hidden />
   const Mark = file.endsWith('ignore')

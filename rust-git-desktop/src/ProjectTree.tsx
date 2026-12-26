@@ -1,5 +1,7 @@
 import { memo, useMemo, useState, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
-import { ChevronDown, ChevronRight, Folder } from 'lucide-react'
+import { ChevronDown, ChevronRight, Folder, FileDiff, GitCompare } from 'lucide-react'
+import { ContextMenu } from 'radix-ui'
+import type { BranchAction } from './integration'
 import { FileIcon } from '@/FileIcon'
 import { useText } from './localeContext'
 import { rowDestination, useRowWindow } from './useRowWindow'
@@ -14,6 +16,7 @@ type ProjectTreeProps = {
   expanded: string[]
   setExpanded: (paths: string[]) => void
   onOpen: (path: string) => void
+  compare?: BranchAction
 }
 
 type Entry = { name: string; path: string; children?: Map<string, Entry> }
@@ -59,6 +62,7 @@ function Tree({
   setExpanded,
   activeFile,
   onOpen,
+  compare,
 }: ProjectTreeProps) {
   const t = useText()
   const byName = useMemo(
@@ -162,7 +166,8 @@ function Tree({
       siblings,
     } = rows[index]
     const Arrow = open ? ChevronDown : ChevronRight
-    return (
+    const other = activeFile && path !== activeFile ? activeFile : undefined
+    const row = (
       <button
         key={path}
         aria-posinset={position}
@@ -182,9 +187,23 @@ function Tree({
           height: rowHeight,
           paddingLeft: 'min(' + (4 + depth * 16) + 'px, 55%)',
         }}
-        onKeyDown={(event) => navigate(event, index)}
+        onKeyDown={(event) => {
+          if (
+            !children &&
+            compare &&
+            (event.metaKey || event.ctrlKey) &&
+            event.key.toLowerCase() === 'd'
+          ) {
+            event.preventDefault()
+            compare({ kind: 'compare', left: 'HEAD', right: ':worktree', path })
+          } else navigate(event, index)
+        }}
         onFocus={() => setSelected(path)}
-        onClick={() => {
+        onClick={(event) => {
+          if (!children && compare && other && (event.metaKey || event.ctrlKey)) {
+            compare({ kind: 'compareFiles', left: other, right: path })
+            return
+          }
           setSelected(path)
           if (!children) onOpen(path)
           else toggle(path)
@@ -206,6 +225,38 @@ function Tree({
           {name}
         </span>
       </button>
+    )
+    if (children || !compare) return row
+    return (
+      <ContextMenu.Root key={path}>
+        <ContextMenu.Trigger asChild>{row}</ContextMenu.Trigger>
+        <ContextMenu.Portal>
+          <ContextMenu.Content className="branch-actions" collisionPadding={6}>
+            <strong title={path}>{name}</strong>
+            <ContextMenu.Item
+              onSelect={() => compare({ kind: 'compare', left: 'HEAD', right: ':worktree', path })}
+            >
+              <GitCompare size={15} />
+              {t('与分支或提交比较…', 'Compare with branch or commit…')}
+            </ContextMenu.Item>
+            {other && (
+              <ContextMenu.Item
+                title={other}
+                onSelect={() => compare({ kind: 'compareFiles', left: other, right: path })}
+              >
+                <FileDiff size={15} />
+                <span className="truncate">
+                  {t('与当前文件比较', 'Compare with active file')} · {other}
+                </span>
+              </ContextMenu.Item>
+            )}
+            <ContextMenu.Item onSelect={() => compare({ kind: 'compareFiles', left: path })}>
+              <FileDiff size={15} />
+              {t('与文件或粘贴文本比较…', 'Compare with file or pasted text…')}
+            </ContextMenu.Item>
+          </ContextMenu.Content>
+        </ContextMenu.Portal>
+      </ContextMenu.Root>
     )
   }
 

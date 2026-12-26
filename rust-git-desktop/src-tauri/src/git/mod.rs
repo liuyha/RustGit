@@ -1,7 +1,12 @@
 //! The webview can request repository operations, never a command line.
+mod addresses;
 mod annotations;
 mod command;
+mod compare;
+pub use compare::{CompareRequest, Comparison, DiffEdit, DiffRequest};
 mod history;
+mod merge;
+pub use merge::{MergeRequest, MergeReview, MergeState};
 mod inspect;
 pub use inspect::Query;
 mod navigation;
@@ -9,6 +14,7 @@ pub use navigation::SwitchRequest;
 mod status;
 mod write;
 
+pub use addresses::RemoteAddress;
 pub use annotations::{BlameRange, FileCommit};
 use command::{command, output, read, worktree_command};
 pub use history::{Commit, Detail, Facets, History, HistoryFilter, Reference};
@@ -21,7 +27,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-pub use write::{CommitReview, PushReview, Remote, RollbackReview, Undo};
+pub use write::{CommitReview, Conflict, PushReview, Remote, Resolution, RollbackReview, Undo};
 
 pub type GitResult<T> = Result<T, String>;
 const INVALID: &str = "invalid_path";

@@ -546,7 +546,7 @@
 }
 @media (max-width: 599px) {
   .sidebar,
-  .commit-panel {
+  .right-panel {
     grid-area: 1/1/2/-1;
     z-index: 20;
   }
@@ -554,7 +554,7 @@
     left: 0;
     right: auto;
   }
-  .commit-panel {
+  .right-panel {
     left: auto;
     right: 0;
   }

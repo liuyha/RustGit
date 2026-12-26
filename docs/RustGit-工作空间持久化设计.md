@@ -86,7 +86,7 @@ Git 操作与 SQLite 写入可能在不同时间完成。由 Rust 按共享 Git 
 | 表 | 字段与约定 |
 | --- | --- |
 | `app_state` | 单行。`active_workspace_id` 指向活动项，`preferences_json` 保存已应用的全局设置和窗口信息。 |
-| `workspace` | `id` 为 UUID。`root_path` 用于展示，`root_key` 用于去重，解除绑定时置空。`identity_json` 保存目录标识。激活时 `open_seq` 取当前最大值加一，倒序取前 10 项构成最近菜单。`config_json.aiProfile` 缺省即继承。 |
+| `workspace` | `id` 为 UUID。`root_path` 用于展示，`root_key` 用于去重，解除绑定时置空。`identity_json` 保存目录标识。激活时 `open_seq` 取当前最大值加一，倒序取前 10 项构成最近菜单。`config_json.aiProfile` 缺省即继承。`config_json.rightPanel` 记住提交面板（`commit`，默认）或仓库信息（`repository`），与视图在同一事务内保存，并保留旧版的 `view_json` 格式。 |
 | `workspace_state` | 与工作空间一一对应，创建时一并插入。`view_json` 和 `commit_json` 分开保存，`revision` 控制更新顺序，`saved_at_ms` 为最近成功保存的 Unix 毫秒时间。 |
 | `operation_log` | `basis_json` 保存核对所需的最少信息。结果为待核对、已成功或确认未生效。每个工作空间至多有一条待核对记录。 |
 

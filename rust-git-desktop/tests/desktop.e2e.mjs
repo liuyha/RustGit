@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdtempSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join, delimiter, dirname } from 'node:path'
@@ -261,10 +261,42 @@ async function verifyLayout() {
   await page.locator('.entry[aria-selected=true]').filter({ hasText: '初始化审核工作台' }).waitFor()
   await button('定位到 HEAD').click()
   await page.locator('.entry[aria-selected=true]').filter({ hasText: '合并搜索与键盘导航' }).waitFor()
-  const filter = page.locator('.local-leaf').filter({ hasText: 'feature/search' })
+  await page.locator('.branch-switch').click()
+  const branch = menuItem('feature/search')
+  assert.equal(await branch.innerText(), 'search')
+  await menuItem('feature').click()
+  await branch.waitFor({ state: 'hidden' })
+  const branchSearch = page.getByRole('searchbox', { name: '搜索分支', exact: true })
+  await branchSearch.fill('feature/sea')
+  await branch.waitFor()
+  await branchSearch.press('Enter')
+  await modal().getByText('feature/search', { exact: true }).waitFor()
+  await button('取消').click()
+  await modal().waitFor({ state: 'hidden' })
+  const filter = page.locator('.sidebar').getByRole('treeitem', { name: 'feature/search', exact: true })
   await filter.click()
   await page.waitForFunction(() => document.querySelectorAll('.entry').length === 9)
   assert.equal(git('branch', '--show-current'), 'main')
+  await page.setViewportSize({ width: 1380, height: 880 })
+  await button('仓库信息').click()
+  const info = page.getByRole('complementary', { name: '仓库信息' })
+  await info.getByText('合并搜索与键盘导航', { exact: true }).waitFor()
+  const addresses = [realpathSync.native(repo), git('remote', 'get-url', 'origin')]
+  const status = page.locator('.status-locations')
+  assert.equal(await status.innerText(), addresses[0])
+  assert.equal(await status.locator('button').count(), 1)
+  await button('仓库地址').locator('.lucide-chevron-up').waitFor()
+  assert.deepEqual(await info.locator('.repo-address-value:visible').allTextContents(), addresses)
+  await info.getByRole('button', { name: '复制仓库路径' }).waitFor()
+  await info.getByRole('button', { name: /复制.*origin.*地址/ }).waitFor()
+  await info.getByText('main', { exact: true }).waitFor()
+  await info.getByText('origin/main', { exact: true }).waitFor()
+  assert.equal(await button('复制完整提交号').innerText(), git('rev-parse', 'HEAD').slice(0, 8))
+  assert.deepEqual(await info.locator('.repo-ref-counts dd').allTextContents(), ['2', '1', '1'])
+  const workingTree = info.locator('section').filter({ hasText: '工作区' })
+  assert.deepEqual(await workingTree.locator('dd').allTextContents(), ['5', '1', '2', '2'])
+  await button('查看变更').click()
+  await page.locator('#commit-message:focus').waitFor()
   await filter.click()
   await page.waitForFunction(() => document.querySelectorAll('.entry').length === 15)
   await page.setViewportSize({ width: 970, height: 750 })
@@ -290,7 +322,7 @@ async function verifyLayout() {
   await button('隐藏提交面板').click()
   await page.setViewportSize({ width: 1380, height: 880 })
   await page.locator('.sidebar').waitFor()
-  console.log('Verified F10, history diff, branch filter, stacked and drawer layouts')
+  console.log('Verified F10, history diff, branch tree, repository info, stacked and drawer layouts')
 }
 async function verifyAgent() {
   const draft = page.locator('#commit-message')
@@ -464,7 +496,9 @@ async function verifyLiveUpdates() {
   await page.locator('[aria-label="勾选 watch-me.txt"][data-state=unchecked]').waitFor()
   assert.equal(await draft.inputValue(), '工作树外部变更时正在编辑的草稿')
   git('-C', moved, 'update-ref', 'refs/remotes/origin/topic/live', 'HEAD')
-  const remote = page.locator('.local-leaf').filter({ hasText: 'origin/topic/live' })
+  const remote = page
+    .locator('.sidebar')
+    .getByRole('treeitem', { name: 'origin/topic/live', exact: true })
   await remote.press('Enter')
   await button('创建并切换').click()
   await modal().waitFor({ state: 'hidden' })

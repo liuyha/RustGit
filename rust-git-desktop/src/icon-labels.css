@@ -229,6 +229,9 @@
     }
   }
   @media (max-width: 1119px) {
+    .topbar .branch-switch {
+      min-width: min(100px, 16vw);
+    }
     .topbar .tool,
     .window-actions .top-button,
     .git-actions .top-button {
@@ -267,6 +270,9 @@
     }
   }
   @media (max-width: 559px) {
+    .topbar .branch-switch {
+      min-width: 56px;
+    }
     .window-actions .terminal-toggle:lang(en),
     .topbar .branch-switch svg:first-child {
       display: none;

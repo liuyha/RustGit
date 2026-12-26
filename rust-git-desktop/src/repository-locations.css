@@ -1,0 +1,74 @@
+.repo-address-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.repo-address {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 6px;
+  font-size: 12px;
+}
+.repo-address-label,
+.repo-address-actions,
+.locations-trigger,
+.repo-address-actions button {
+  display: flex;
+  align-items: center;
+}
+.repo-address-label {
+  min-width: 0;
+  gap: 6px;
+  font-weight: 500;
+}
+.repo-address-label svg,
+.repo-address-value,
+.repo-address-actions {
+  color: var(--muted);
+}
+.repo-address-value {
+  min-width: 0;
+  user-select: text;
+  -webkit-user-select: text;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.repo-address-actions {
+  gap: 2px;
+}
+.repo-address-actions button,
+.locations-trigger {
+  height: 22px;
+  min-width: 22px;
+  justify-content: center;
+  border-radius: 4px;
+}
+.repo-address-actions button:hover,
+.locations-trigger:hover,
+.locations-trigger[data-state='open'] {
+  background: var(--hover);
+  color: var(--link);
+}
+.status-locations {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-end;
+}
+.locations-trigger {
+  gap: 5px;
+  padding-inline: 4px;
+}
+.locations-trigger[data-state='open'] svg {
+  transform: rotate(180deg);
+}
+.status-branch {
+  max-width: 15vw;
+}
+.locations-popover {
+  width: min(420px, 92vw);
+  max-height: min(65vh, var(--radix-popover-content-available-height));
+}

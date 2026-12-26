@@ -1,3 +1,5 @@
+import { diffChars, diffWordsWithSpace } from 'diff'
+
 export type DiffLine = {
   mark: 'meta' | 'hunk' | ' ' | '-' | '+'
   text: string
@@ -78,4 +80,50 @@ export function selectedDiffStats(lines: DiffLine[], hunks: number[]): [number, 
     if (line.mark === '-') removed++
   }
   return [added, removed]
+}
+
+export type Highlight = 'words' | 'chars' | 'lines'
+export function highlightPairs(rows: ReturnType<typeof alignDiff>, mode: Highlight) {
+  const highlights = new Map<DiffLine, { text: string; changed: boolean }[]>()
+  if (mode === 'lines' || rows.length > 5000) return highlights
+  for (const row of rows) {
+    if (!Array.isArray(row)) continue
+    const [a, b] = row
+    if (a?.mark !== '-' || b?.mark !== '+' || a.text.length + b.text.length > 4000) continue
+    const parts =
+      mode === 'chars'
+        ? diffChars(a.text, b.text, { maxEditLength: 128 })
+        : diffWordsWithSpace(a.text, b.text, { maxEditLength: 128 })
+    if (!parts) continue
+    highlights.set(
+      a,
+      parts.filter((p) => !p.added).map((p) => ({ text: p.value, changed: p.removed })),
+    )
+    highlights.set(
+      b,
+      parts.filter((p) => !p.removed).map((p) => ({ text: p.value, changed: p.added })),
+    )
+  }
+  return highlights
+}
+
+// Bound the rendered marks, even when every character of a large patch matches.
+export function findDiffMatches(lines: DiffLine[], query: string | null) {
+  const matches = new Map<DiffLine, string[]>()
+  if (!query) return matches
+  const pattern = new RegExp(query.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&'), 'gi')
+  let count = 0
+  for (const line of lines) {
+    if (line.mark === 'meta' || line.mark === 'hunk') continue
+    let start = 0
+    const segments: string[] = []
+    for (const match of line.text.matchAll(pattern)) {
+      segments.push(line.text.slice(start, match.index), match[0])
+      start = match.index + match[0].length
+      if (++count === 5000) break
+    }
+    if (segments.length) matches.set(line, [...segments, line.text.slice(start)])
+    if (count === 5000) break
+  }
+  return matches
 }

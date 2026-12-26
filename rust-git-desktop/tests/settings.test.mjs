@@ -105,6 +105,10 @@ test('按父路径和关键词搜索全部 13 页，单页撤销保留其他更�
   )
   const base = { ...defaultPreferences, ...defaultLayout(1380) }
   const draft = { fontSize: 15, proxy: { ...base.proxy, mode: 'system' } }
+  assert.equal(base.autoMergeEdits, false)
+  assert.deepEqual(settingsPages(filterSettingsTree('自动应用')), ['diff'])
+  assert.deepEqual([...changedPages(base, { ...base, autoMergeEdits: true }, false)], ['diff'])
+  assert.deepEqual(undoPage({ autoMergeEdits: true, fontSize: 15 }, 'diff'), { fontSize: 15 })
   assert.deepEqual([...changedPages(base, { ...base, ...draft }, false)].sort(), ['font', 'proxy'])
   assert.deepEqual(undoPage(draft, 'proxy'), { fontSize: 15 })
   assert.equal(defaultLayout(970).details, true)

@@ -15,6 +15,7 @@ import {
   Folder,
   GitBranch,
   GitBranchPlus,
+  GitCompare,
   GitCommitHorizontal,
   LocateFixed,
   PanelBottom,
@@ -29,6 +30,7 @@ import { api } from './api'
 import { explain } from './errors'
 import { useText } from './localeContext'
 import { FileIcon } from './FileIcon'
+import { BranchPicker } from './BranchList'
 import { copy, Menu, Option, Tool } from './ui'
 import {
   filename,
@@ -110,11 +112,13 @@ const Details = memo(function Details({
   commit,
   open,
   branch,
+  compare,
 }: {
   id: string
   commit: Commit
   open: (path: string, oid: string) => void
   branch: () => void
+  compare: Props['compare']
 }) {
   const t = useText()
   const time = new Date(commit.timestamp * 1000)
@@ -171,6 +175,18 @@ const Details = memo(function Details({
             <Option icon={GitBranchPlus} onClick={branch}>
               {t('从此处新建分支', 'New branch from here')}
             </Option>
+            <Option icon={GitCompare} onClick={() => compare('HEAD', commit.oid)}>
+              {t('与当前分支比较', 'Compare with current')}
+            </Option>
+            <Option icon={GitCompare} onClick={() => compare(commit.oid, ':worktree')}>
+              {t('与工作区比较', 'Show diff with working tree')}
+            </Option>
+            {commit.parents.map((parent) => (
+              <Option key={parent} icon={GitCompare} onClick={() => compare(parent, commit.oid)}>
+                {t('与父提交比较 ', 'Compare with parent ')}
+                {shortId(parent)}
+              </Option>
+            ))}
           </Menu>
           <Tool
             icon={GitBranchPlus}
@@ -240,6 +256,7 @@ type Props = {
   update: (v: Partial<View>) => void
   open: (path: string, oid: string) => void
   onBranch: (oid: string) => void
+  compare: (left: string, right: string) => void
 }
 export function LogView({
   rowHeight,
@@ -250,6 +267,7 @@ export function LogView({
   update,
   open,
   onBranch,
+  compare,
   children,
   hidden,
 }: Props) {
@@ -408,6 +426,7 @@ export function LogView({
   )
   const active = rows[activeIndex]
   const branchFromActive = useEventCallback(() => onBranch(active.oid))
+  const compareCommits = useEventCallback(compare)
   const { viewport: list, indices } = useRowWindow(rows.length, rowHeight, activeIndex)
   useLayoutEffect(() => {
     if (!focusSelection.current) return
@@ -493,7 +512,11 @@ export function LogView({
             aria-selected={active === c}
             title={c.title + '\n' + c.oid}
             tabIndex={active === c ? 0 : -1}
-            onClick={() => setSelected(c.oid)}
+            onClick={(e) =>
+              (e.ctrlKey || e.metaKey) && active !== c
+                ? compareCommits(active.oid, c.oid)
+                : setSelected(c.oid)
+            }
             onDoubleClick={showSelected}
             onKeyDown={(e) => {
               const next = rowDestination(
@@ -512,6 +535,9 @@ export function LogView({
               } else if (e.key === 'Enter') {
                 e.preventDefault()
                 showSelected()
+              } else if ((e.ctrlKey || e.metaKey) && e.key === 'd') {
+                e.preventDefault()
+                compareCommits(c.oid, ':worktree')
               } else if ((e.ctrlKey || e.metaKey) && e.key === 'c')
                 void copy(c.oid, t('提交号', 'Commit hash'), t)
             }}
@@ -549,6 +575,7 @@ export function LogView({
       base.branch,
       rowHeight,
       showSelected,
+      compareCommits,
       showLabels,
       dateFormat,
       shortDate,
@@ -656,11 +683,10 @@ export function LogView({
             <Option onClick={() => setFilter(null)} chosen={!filter}>
               {t('全部引用', 'All refs')}
             </Option>
-            {['HEAD', ...references.map((r) => r.name)].map((r) => (
-              <Option key={r} chosen={filter === r} onClick={() => setFilter(r)}>
-                {shortRef(r)}
-              </Option>
-            ))}
+            <Option chosen={filter === 'HEAD'} onClick={() => setFilter('HEAD')}>
+              HEAD
+            </Option>
+            {!!references.length && <BranchPicker s={s} filter={filter} onBranch={setFilter} autoFocus />}
           </Menu>
           <Menu onOpenChange={loadFacets} trigger={filterButton(UserRound, t('作者', 'Author'), author)}>
             <Option onClick={() => setAuthor('')} chosen={!author}>
@@ -748,7 +774,14 @@ export function LogView({
           )}
         </div>
         {showDetails && active && (
-          <Details key={active.oid} id={id} commit={active} open={openFile} branch={branchFromActive} />
+          <Details
+            key={active.oid}
+            id={id}
+            commit={active}
+            open={openFile}
+            branch={branchFromActive}
+            compare={compareCommits}
+          />
         )}
       </div>
     </>

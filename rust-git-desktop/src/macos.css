@@ -118,14 +118,14 @@
   }
   .sidebar,
   .log,
-  .commit-panel,
+  .right-panel,
   .welcome {
     border: 0;
     border-radius: var(--corner);
     background: var(--color-background);
   }
   .sidebar,
-  .commit-panel {
+  .right-panel {
     overflow: hidden;
   }
   .welcome {
@@ -199,10 +199,10 @@
     .workspace:has(> .sidebar) {
       --left-gap: var(--gap);
     }
-    .workspace:not(.stacked):has(> .commit-panel) {
+    .workspace:not(.stacked):has(> .right-panel) {
       --right-gap: var(--gap);
     }
-    .workspace.stacked:has(> .commit-panel) {
+    .workspace.stacked:has(> .right-panel) {
       row-gap: var(--gap);
     }
     .splitter {
@@ -448,10 +448,6 @@
     font-weight: 600;
   }
   [data-slot='dialog-close']:not([data-variant]) {
-    display: grid;
-    place-items: center;
-    width: 22px;
-    height: 22px;
     border-radius: 5px;
   }
   [data-slot='dialog-close']:not([data-variant]):hover {
@@ -559,9 +555,8 @@
     border-radius: 6px;
   }
   :is(.settings-choice, .diff-modes) button {
-    padding-block: 0;
+    min-height: calc(var(--control-height) - 2px);
     color: var(--color-foreground);
-    line-height: calc(var(--control-height) - 2px);
     border-radius: 5px;
     font-weight: 400;
   }

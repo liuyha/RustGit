@@ -205,6 +205,7 @@ export function SettingsDialog({
       | 'showLabels'
       | 'showHash'
       | 'showPaths'
+      | 'autoMergeEdits'
       | 'lineNumbers',
     label: string,
     hint?: string,
@@ -388,8 +389,8 @@ export function SettingsDialog({
         )}
         {toggle(
           'right',
-          t('提交面板', 'Commit panel'),
-          t('选择改动并编辑提交说明。', 'Select changes and edit commit messages.'),
+          t('右侧面板', 'Right panel'),
+          t('显示提交或仓库信息面板。', 'Show the Commit or Repository info panel.'),
         )}
         {toggle(
           'details',
@@ -568,6 +569,14 @@ export function SettingsDialog({
           t('统一', 'Unified'),
           t('左右对照', 'Side by side'),
         ])}
+        {toggle(
+          'autoMergeEdits',
+          t('自动应用不冲突的更改', 'Automatically apply non-conflicting changes'),
+          t(
+            '打开新的冲突文件时将这些更改填入中栏，保留已有的手动编辑。',
+            'Fill the result when opening a new conflict. Saved edits are preserved.',
+          ),
+        )}
         <SettingsPreview page="diff" draft={draft} />
       </>
     ),
