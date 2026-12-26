@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "macos-menu",
+  "description": "Install and release the macOS application menu",
+  "platforms": ["macOS"],
+  "windows": ["main"],
+  "permissions": [
+    "core:menu:allow-new",
+    "core:menu:allow-set-as-app-menu",
+    "core:resources:allow-close"
+  ]
+}

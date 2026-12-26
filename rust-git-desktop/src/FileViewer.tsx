@@ -18,6 +18,7 @@ import { filename, type Change, type FileCommit, type BlameRange } from './works
 import { BlameGutter, FileCommitBar, SourceMenu } from './SourceHistory'
 import { Tool, copy } from './ui'
 import { useText } from './localeContext'
+import { modifier } from './platform'
 import './file-viewer.css'
 
 const grammars = { bash, css, ini, json, markdown, python, rust, typescript, xml, yaml }
@@ -242,7 +243,7 @@ export function FileViewer({
           onClick={() => copy(source, t('文件内容', 'File contents'), t)}
         />
         <Tool
-          label={find + ' (Ctrl+F)'}
+          label={find + ' (' + modifier + 'F)'}
           icon={Search}
           aria-pressed={finding}
           onClick={finding ? closeFind : openFind}

@@ -1,3 +1,4 @@
+import { Select } from './ui'
 import { useRef, useState } from 'react'
 import { CircleCheck, Cpu } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -101,7 +102,7 @@ export function ClientEditor({ client, clients, onSave, onClose }: Props) {
               {field('name', t('客户端名称', 'Client name'), t('例如 团队助手', 'e.g. Team assistant'))}
               <label>
                 {t('客户端类型', 'Client type')}
-                <select
+                <Select
                   className="modal-input"
                   value={draft.provider}
                   onChange={(event) =>
@@ -116,7 +117,7 @@ export function ClientEditor({ client, clients, onSave, onClose }: Props) {
                       {label}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             </div>
             {cli

@@ -1,22 +1,12 @@
 import { memo, useState, type ReactElement, type RefObject } from 'react'
 import { ContextMenu } from 'radix-ui'
 import { Copy, EyeOff, GitCommitHorizontal, History, TextSelect } from 'lucide-react'
-import type { BlameRange, FileCommit } from './workspace'
+import { commitDate, type BlameRange, type FileCommit } from './workspace'
 import { useText } from './localeContext'
 import { copy } from './ui'
 
-function dateText(timestamp: number, compact = false) {
-  const date = new Date(timestamp * 1000)
-  const year = date.getFullYear()
-  const month = date.getMonth() + 1
-  const day = date.getDate()
-  if (compact) return [year, month, day].join('/')
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return [year, pad(month), pad(day)].join('-') + ' ' + date.toTimeString().slice(0, 8)
-}
-
 function details(commit: FileCommit) {
-  return [commit.author + '  ' + dateText(commit.timestamp), commit.title, commit.oid].join('\n')
+  return [commit.author + '  ' + commitDate(commit.timestamp), commit.title, commit.oid].join('\n')
 }
 
 export function FileCommitBar({ commit, status }: { commit?: FileCommit | null; status?: string }) {
@@ -48,7 +38,7 @@ export function FileCommitBar({ commit, status }: { commit?: FileCommit | null; 
         >
           {commit.oid.slice(0, 8)}
         </button>
-        <time className="truncate">{dateText(commit.timestamp)}</time>
+        <time className="truncate">{commitDate(commit.timestamp)}</time>
       </div>
     </div>
   )
@@ -61,7 +51,7 @@ export const BlameGutter = memo(function BlameGutter({ ranges }: { ranges: Blame
     <div className="source-blame" role="group" aria-label={t('Git 追溯注解', 'Git annotations')}>
       {ranges.map(({ commit, count }, i) => {
         const label = commit
-          ? dateText(commit.timestamp, true) + ' ' + commit.author.slice(0, 48)
+          ? commitDate(commit.timestamp, true) + ' ' + commit.author.slice(0, 48)
           : t('未提交', 'Uncommitted')
         return (
           <div

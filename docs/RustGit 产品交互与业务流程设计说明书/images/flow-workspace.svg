@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="t" width="1100" height="444" viewBox="0 0 1100 444"><title id="t">根据原路径状态和仓库身份选择恢复方式</title><defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L8 4 L0 8 Z" fill="#728aab"/></marker></defs><rect x=".5" y=".5" width="1099" height="443" rx="16" fill="white" stroke="#dce3ee"/><g font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, system-ui, sans-serif"><rect x="31" y="179" width="216" height="86" rx="10" fill="#ecf3ff" stroke="#8fb3f7" stroke-width="1.5"/>
+<text x="139" y="217" font-size="21" fill="#1648a1" font-weight="680" text-anchor="middle">打开工作空间</text>
+<text x="139" y="245" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">先核对原路径与身份</text>
+<path d="M247 222 L275 222" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1"/>
+<path d="M275 60 L275 384" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1"/>
+<rect x="326" y="17" width="310" height="86" rx="10" fill="#f6f8fc" stroke="#cbd6e7" stroke-width="1.5"/>
+<text x="481" y="55" font-size="21" fill="#233b56" font-weight="680" text-anchor="middle">原路径仍属原仓库</text>
+<text x="481" y="83" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">工作树与记录一致</text>
+<path d="M275 60 L322 60" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<rect x="714" y="17" width="354" height="86" rx="10" fill="#e5f7f1" stroke="#76c4ae" stroke-width="1.5"/>
+<text x="891" y="55" font-size="21" fill="#08664e" font-weight="680" text-anchor="middle">直接进入工作台</text>
+<text x="891" y="83" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">载入该记录的草稿与布局</text>
+<path d="M636 60 L710 60" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<rect x="326" y="125" width="310" height="86" rx="10" fill="#f6f8fc" stroke="#cbd6e7" stroke-width="1.5"/>
+<text x="481" y="163" font-size="21" fill="#233b56" font-weight="680" text-anchor="middle">原目录已搬迁</text>
+<text x="481" y="191" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">重新定位，目标匹配</text>
+<path d="M275 168 L322 168" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<rect x="714" y="125" width="354" height="86" rx="10" fill="#ecf3ff" stroke="#8fb3f7" stroke-width="1.5"/>
+<text x="891" y="163" font-size="21" fill="#1648a1" font-weight="680" text-anchor="middle">确认新路径</text>
+<text x="891" y="191" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">沿用原记录，应用不移动文件</text>
+<path d="M636 168 L710 168" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<rect x="326" y="233" width="310" height="86" rx="10" fill="#f6f8fc" stroke="#cbd6e7" stroke-width="1.5"/>
+<text x="481" y="271" font-size="21" fill="#233b56" font-weight="680" text-anchor="middle">目标有独立记录</text>
+<text x="481" y="299" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">重新定位时发现已有工作空间</text>
+<path d="M275 276 L322 276" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<rect x="714" y="233" width="354" height="86" rx="10" fill="#fff" stroke="#c7d5e3" stroke-width="1.5"/>
+<text x="891" y="271" font-size="21" fill="#34465d" font-weight="680" text-anchor="middle">打开已有记录</text>
+<text x="891" y="299" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">两套记录保留，草稿不合并</text>
+<path d="M636 276 L710 276" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<rect x="326" y="341" width="310" height="86" rx="10" fill="#f6f8fc" stroke="#cbd6e7" stroke-width="1.5"/>
+<text x="481" y="379" font-size="21" fill="#233b56" font-weight="680" text-anchor="middle">原路径已换仓</text>
+<text x="481" y="407" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">原仓库身份不匹配</text>
+<path d="M275 384 L322 384" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<rect x="714" y="341" width="354" height="86" rx="10" fill="#fff6e6" stroke="#e6b870" stroke-width="1.5"/>
+<text x="891" y="379" font-size="21" fill="#8d5107" font-weight="680" text-anchor="middle">作为新仓库打开</text>
+<text x="891" y="407" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">保留原记录，原仓库可另行定位</text>
+<path d="M636 384 L710 384" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/></g></svg>

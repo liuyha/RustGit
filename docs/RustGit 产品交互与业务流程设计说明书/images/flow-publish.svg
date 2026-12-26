@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="t" width="1100" height="320" viewBox="0 0 1100 320"><title id="t">从本地提交到远端发布的两次确认与取消结果</title><defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L8 4 L0 8 Z" fill="#728aab"/></marker></defs><rect x=".5" y=".5" width="1099" height="319" rx="16" fill="white" stroke="#dce3ee"/><g font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, system-ui, sans-serif"><rect x="31" y="33" width="226" height="86" rx="10" fill="#ecf3ff" stroke="#8fb3f7" stroke-width="1.5"/>
+<text x="144" y="71" font-size="21" fill="#1648a1" font-weight="680" text-anchor="middle">核对本地提交</text>
+<text x="144" y="99" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">分支、说明和实际补丁</text>
+<rect x="330" y="33" width="206" height="86" rx="10" fill="#e5f7f1" stroke="#76c4ae" stroke-width="1.5"/>
+<text x="433" y="71" font-size="21" fill="#08664e" font-weight="680" text-anchor="middle">本地提交成功</text>
+<text x="433" y="99" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">日志出现新提交号</text>
+<rect x="598" y="33" width="218" height="86" rx="10" fill="#ecf3ff" stroke="#8fb3f7" stroke-width="1.5"/>
+<text x="707" y="71" font-size="21" fill="#1648a1" font-weight="680" text-anchor="middle">核对推送</text>
+<text x="707" y="99" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">地址、目标及全部记录</text>
+<rect x="891" y="33" width="186" height="86" rx="10" fill="#e5f7f1" stroke="#76c4ae" stroke-width="1.5"/>
+<text x="984" y="71" font-size="21" fill="#08664e" font-weight="680" text-anchor="middle">已发布</text>
+<text x="984" y="99" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">检查上游状态</text>
+<path d="M257 76 L326 76" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<text x="293" y="61" font-size="16" fill="#415b78" font-weight="570" text-anchor="middle">确认</text>
+<path d="M536 76 L594 76" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<path d="M816 76 L887 76" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<text x="854" y="61" font-size="16" fill="#415b78" font-weight="570" text-anchor="middle">成功</text>
+<rect x="31" y="200" width="226" height="86" rx="10" fill="#fff" stroke="#c7d5e3" stroke-width="1.5"/>
+<text x="144" y="238" font-size="21" fill="#34465d" font-weight="680" text-anchor="middle">保留原稿和勾选</text>
+<text x="144" y="266" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">本地与远端都未改动</text>
+<path d="M144 119 L144 196" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<text x="174" y="163" font-size="16" fill="#415b78" font-weight="570" text-anchor="middle">取消</text>
+<rect x="382" y="200" width="258" height="86" rx="10" fill="#fff" stroke="#c7d5e3" stroke-width="1.5"/>
+<text x="511" y="238" font-size="21" fill="#34465d" font-weight="680" text-anchor="middle">保留待推送提交</text>
+<text x="511" y="266" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">稍后从顶栏重新核对</text>
+<rect x="710" y="200" width="320" height="86" rx="10" fill="#fff6e6" stroke="#e6b870" stroke-width="1.5"/>
+<text x="870" y="238" font-size="21" fill="#8d5107" font-weight="680" text-anchor="middle">查看推送反馈</text>
+<text x="870" y="266" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">未生效可重推，结果未知先核对</text>
+<path d="M707 119 L707 147 L511 147 L511 196" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<text x="551" y="177" font-size="16" fill="#415b78" font-weight="570" text-anchor="middle">取消</text>
+<path d="M707 147 L870 147 L870 196" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<text x="942" y="178" font-size="16" fill="#415b78" font-weight="570" text-anchor="middle">失败或中断</text></g></svg>

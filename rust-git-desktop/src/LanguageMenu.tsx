@@ -2,7 +2,7 @@ import { ChevronDown, Languages } from 'lucide-react'
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import type { LanguagePreference, Text } from './locale'
 import { useText } from './localeContext'
-import { Menu } from './ui'
+import { Menu, Select } from './ui'
 
 type Props = {
   value: LanguagePreference
@@ -20,7 +20,7 @@ function choices(t: Text) {
 export function LanguageSelect({ value, onChange }: Props) {
   const t = useText()
   return (
-    <select
+    <Select
       aria-label={t('界面语言', 'Interface language')}
       value={value}
       onChange={(event) => onChange(event.target.value as LanguagePreference)}
@@ -30,7 +30,7 @@ export function LanguageSelect({ value, onChange }: Props) {
           {option.label}
         </option>
       ))}
-    </select>
+    </Select>
   )
 }
 

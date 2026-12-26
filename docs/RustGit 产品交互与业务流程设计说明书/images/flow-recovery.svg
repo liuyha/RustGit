@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="t" width="1100" height="362" viewBox="0 0 1100 362"><title id="t">提交或推送被中断时，依据版本认定操作结果</title><defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L8 4 L0 8 Z" fill="#728aab"/></marker></defs><rect x=".5" y=".5" width="1099" height="361" rx="16" fill="white" stroke="#dce3ee"/><g font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, system-ui, sans-serif"><rect x="30" y="138" width="212" height="86" rx="10" fill="#ecf3ff" stroke="#8fb3f7" stroke-width="1.5"/>
+<text x="136" y="176" font-size="21" fill="#1648a1" font-weight="680" text-anchor="middle">结果待核对</text>
+<text x="136" y="204" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">核对… → 开始核对</text>
+<rect x="290" y="138" width="286" height="86" rx="10" fill="#f6f8fc" stroke="#cbd6e7" stroke-width="1.5"/>
+<text x="433" y="176" font-size="21" fill="#233b56" font-weight="680" text-anchor="middle">只查版本，不重复写入</text>
+<text x="433" y="204" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">查原分支历史或远端目标</text>
+<path d="M242 181 L286 181" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<path d="M576 181 L618 181" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1"/>
+<path d="M618 67 L618 295" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1"/>
+<rect x="741" y="24" width="330" height="86" rx="10" fill="#e5f7f1" stroke="#76c4ae" stroke-width="1.5"/>
+<text x="906" y="62" font-size="21" fill="#08664e" font-weight="680" text-anchor="middle">已生效</text>
+<text x="906" y="90" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">处理相应草稿或批次，继续剩余操作</text>
+<path d="M618 67 L737 67" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<text x="679" y="55" font-size="16" fill="#415b78" font-weight="570" text-anchor="middle">符合预期</text>
+<rect x="741" y="138" width="330" height="86" rx="10" fill="#fff" stroke="#c7d5e3" stroke-width="1.5"/>
+<text x="906" y="176" font-size="21" fill="#34465d" font-weight="680" text-anchor="middle">未生效</text>
+<text x="906" y="204" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">保留草稿或本地提交，按需重试</text>
+<path d="M618 181 L737 181" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<text x="679" y="169" font-size="16" fill="#415b78" font-weight="570" text-anchor="middle">仍在原版</text>
+<rect x="741" y="252" width="330" height="86" rx="10" fill="#fff6e6" stroke="#e6b870" stroke-width="1.5"/>
+<text x="906" y="290" font-size="21" fill="#8d5107" font-weight="680" text-anchor="middle">人工核对</text>
+<text x="906" y="318" font-size="16" fill="#42546a" font-weight="480" text-anchor="middle">不确定可暂缓，确认结果前再查一次</text>
+<path d="M618 295 L737 295" fill="none" stroke="#728aab" stroke-linejoin="round" stroke-width="2.1" marker-end="url(#arrow)"/>
+<text x="679" y="283" font-size="16" fill="#415b78" font-weight="570" text-anchor="middle">证据不足</text></g></svg>

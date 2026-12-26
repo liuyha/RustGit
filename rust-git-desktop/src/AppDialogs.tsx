@@ -4,6 +4,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Button } from '@/components/ui/button'
 import { explain } from './errors'
 import { copy } from './ui'
+import { mac, modifier } from './platform'
 import { BranchDialog, RepositoryDialog } from './Dialogs'
 import { lazy, Suspense } from 'react'
 import { Dialog } from '@/components/ui/dialog'
@@ -496,8 +497,8 @@ export function AppDialogs({
                 [
                   t('打开仓库', 'Open a repository'),
                   t(
-                    '按 Ctrl+O 选择 Git 工作树或其中的文件夹。新建或克隆可在仓库菜单中找到。',
-                    'Press Ctrl+O to open a worktree or a folder inside it. The repository menu also offers Create and Clone.',
+                    `按 ${modifier}O 选择 Git 工作树或其中的文件夹。新建或克隆可在「文件」菜单中找到。`,
+                    `Press ${modifier}O to open a worktree or a folder inside it. The File menu also offers Create and Clone.`,
                   ),
                 ],
                 [
@@ -517,8 +518,8 @@ export function AppDialogs({
                 [
                   t('分开确认提交与推送', 'Confirm commit and push separately'),
                   t(
-                    '按 Ctrl+Enter 核对本地提交。推送前检查远端、目标分支和全部待推记录。',
-                    'Press Ctrl+Enter to review the local commit. Before pushing, check the remote, target branch and every outgoing commit.',
+                    `按 ${modifier}Enter 核对本地提交。推送前检查远端、目标分支和全部待推记录。`,
+                    `Press ${modifier}Enter to review the local commit. Before pushing, check the remote, target branch and every outgoing commit.`,
                   ),
                 ],
               ].map(([title, detail], i) => (
@@ -537,17 +538,17 @@ export function AppDialogs({
         <Modal title={t('键盘快捷键', 'Keyboard shortcuts')} description="RustGit" close={close}>
           <div className="shortcut-list">
             {[
-              ['Ctrl+O', t('打开仓库', 'Open repository')],
-              ['Ctrl+,', t('设置', 'Settings')],
-              ['F10', t('主菜单', 'Main menu')],
+              [modifier + 'O', t('打开仓库', 'Open repository')],
+              [modifier + ',', t('设置', 'Settings')],
+              ...(mac ? [] : [['F10', t('主菜单', 'Main menu')]]),
               ['F5', t('刷新仓库', 'Refresh repository')],
-              ['Ctrl+F', t('查找日志或源码', 'Search log or source')],
-              ['Ctrl+K', t('聚焦提交面板', 'Focus commit panel')],
-              ['Ctrl+Enter', t('核对提交', 'Review commit')],
-              ['Ctrl+Shift+Enter', t('预览提交并推送', 'Review commit and push')],
-              ['Alt+F12 / Ctrl+`', t('开关终端', 'Toggle terminal')],
+              [modifier + 'F', t('查找日志或源码', 'Search log or source')],
+              [modifier + 'K', t('聚焦提交面板', 'Focus commit panel')],
+              [modifier + 'Enter', t('核对提交', 'Review commit')],
+              [mac ? '⇧⌘Enter' : 'Ctrl+Shift+Enter', t('预览提交并推送', 'Review commit and push')],
+              [mac ? '⌥F12' : 'Alt+F12 / Ctrl+`', t('开关终端', 'Toggle terminal')],
               ['↑ ↓ / Enter', t('移动选中项或展开详情', 'Select or show details')],
-              ['Ctrl+C', t('在日志复制提交号', 'Copy selected commit hash')],
+              [modifier + 'C', t('在日志复制提交号', 'Copy selected commit hash')],
               ['Enter / Shift+Enter', t('查找下一个或上一个', 'Next or previous search match')],
               ['Tab / Ctrl+L', t('终端补全或清屏', 'Complete or clear terminal')],
             ].map(([key, text]) => (

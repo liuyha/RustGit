@@ -4,6 +4,7 @@ import { resolveLocale } from '../src/locale.ts'
 import {
   cloneName,
   closeTab,
+  commitDate,
   graphLanes,
   groupedSubject,
   indexOnly,
@@ -15,6 +16,24 @@ import {
   togglePaths,
   WorkspaceSaver,
 } from '../src/workspace.ts'
+import { rowDestination } from '../src/useRowWindow.ts'
+
+test('推送时间按本地时区显示到秒，追溯注解保留简短日期', () => {
+  const timestamp = new Date(2026, 0, 5, 4, 3, 2).getTime() / 1000
+  assert.equal(commitDate(timestamp), '2026-01-05 04:03:02')
+  assert.equal(commitDate(timestamp, true), '2026/1/5')
+})
+
+test('提交和项目列表按可见行数翻页，并限制在首尾记录内', () => {
+  const move = (key, index) => rowDestination(key, index, 5000, 240, 24)
+  assert.equal(move('PageDown', 0), 9)
+  assert.equal(move('PageUp', 9), 0)
+  assert.equal(move('End', 1), 4999)
+  assert.equal(move('ArrowDown', 4999), 4999)
+  assert.equal(move('Home', 4999), 0)
+  assert.equal(move('ArrowUp', 0), 0)
+  assert.equal(move('Enter', 1), undefined)
+})
 
 test('克隆目录取自最后一段路径并去掉 .git 后缀', () => {
   assert.equal(cloneName('https://git.example.com/team/RustGit.git/'), 'RustGit')

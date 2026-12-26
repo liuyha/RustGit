@@ -1,3 +1,4 @@
+import { Select } from './ui'
 import { useText } from './localeContext'
 import { useState } from 'react'
 import { CircleCheck, Info } from 'lucide-react'
@@ -65,7 +66,7 @@ export function ProxyPanel({
           <div className="proxy-fields">
             <label className="settings-field">
               {t('协议', 'Protocol')}
-              <select
+              <Select
                 className="modal-input"
                 value={value.protocol}
                 onChange={(e) =>
@@ -74,7 +75,7 @@ export function ProxyPanel({
               >
                 <option>HTTP</option>
                 <option>SOCKS5</option>
-              </select>
+              </Select>
             </label>
             {field('host', t('主机', 'Host'), '127.0.0.1')}
             {field('port', t('端口', 'Port'), value.protocol === 'HTTP' ? '8080' : '1080')}

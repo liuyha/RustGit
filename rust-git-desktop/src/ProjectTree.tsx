@@ -2,9 +2,10 @@ import { memo, useMemo, useState, useLayoutEffect, useRef, type KeyboardEvent } 
 import { ChevronDown, ChevronRight, Folder } from 'lucide-react'
 import { FileIcon } from '@/FileIcon'
 import { useText } from './localeContext'
-import { useRowWindow } from './useRowWindow'
+import { rowDestination, useRowWindow } from './useRowWindow'
 
 type ProjectTreeProps = {
+  rowHeight: number
   repo: string
   location: string
   files: string[]
@@ -49,6 +50,7 @@ type TreeRow = {
 }
 
 function Tree({
+  rowHeight,
   repo,
   location,
   files,
@@ -93,7 +95,7 @@ function Tree({
       ),
     [rows, selected],
   )
-  const { viewport, indices } = useRowWindow(rows.length, 27, selectedIndex)
+  const { viewport, indices } = useRowWindow(rows.length, rowHeight, selectedIndex)
   const selectedRow = useRef<HTMLButtonElement>(null)
   const focusRequested = useRef(false)
   const lastPath = useRef('')
@@ -130,38 +132,21 @@ function Tree({
 
   function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const { entry, expanded, parent } = rows[index]
-    const jump = Math.max(1, Math.floor((viewport.current?.clientHeight ?? 0) / 27) - 1)
-    let next = index
-    switch (event.key) {
-      case 'ArrowUp':
-        next--
-        break
-      case 'ArrowDown':
-        next++
-        break
-      case 'Home':
-        next = 0
-        break
-      case 'End':
-        next = rows.length - 1
-        break
-      case 'PageUp':
-        next = Math.max(0, index - jump)
-        break
-      case 'PageDown':
-        next = Math.min(rows.length - 1, index + jump)
-        break
-      case 'ArrowRight':
-        if (expanded && rows[index + 1]?.parent === index) next++
-        else if (entry.children) toggle(entry.path)
-        break
-      case 'ArrowLeft':
-        if (expanded) toggle(entry.path)
-        else next = parent
-        break
-      default:
-        return
+    let next = rowDestination(
+      event.key,
+      index,
+      rows.length,
+      viewport.current?.clientHeight ?? 0,
+      rowHeight,
+    )
+    if (event.key === 'ArrowRight') {
+      next = expanded && rows[index + 1]?.parent === index ? index + 1 : index
+      if (next === index && entry.children) toggle(entry.path)
+    } else if (event.key === 'ArrowLeft') {
+      if (expanded) toggle(entry.path)
+      next = expanded ? index : parent
     }
+    if (next === undefined) return
     event.preventDefault()
     if (next !== index && rows[next]) {
       focusRequested.current = true
@@ -191,10 +176,11 @@ function Tree({
         aria-expanded={children ? open : undefined}
         tabIndex={selectedIndex === index ? 0 : -1}
         title={path || location}
-        className="flex h-[27px] w-full items-center gap-1 rounded-[4px] pr-1.5 text-left hover:bg-[#eef1f5] aria-selected:bg-[#dce9ff]"
+        className="flex w-full items-center gap-1 rounded-[4px] pr-1.5 text-left hover:bg-[#eef1f5] aria-selected:bg-[#dce9ff]"
         style={{
           position: 'absolute',
-          top: index * 27,
+          top: index * rowHeight,
+          height: rowHeight,
           paddingLeft: 'min(' + (4 + depth * 16) + 'px, 55%)',
         }}
         onKeyDown={(event) => navigate(event, index)}
@@ -236,7 +222,7 @@ function Tree({
       aria-label={t('项目', 'Project')}
       className="h-full overflow-auto px-1.5 py-1"
     >
-      <div className="relative" role="none" style={{ height: rows.length * 27 }}>
+      <div className="relative" role="none" style={{ height: rows.length * rowHeight }}>
         {indices.map(render)}
       </div>
     </div>

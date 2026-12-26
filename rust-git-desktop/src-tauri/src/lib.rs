@@ -394,6 +394,18 @@ fn cancel_generation(app: App<'_>, token: String) {
 
 pub fn run() {
     let context = tauri::generate_context!();
+    #[cfg(target_os = "macos")]
+    let context = {
+        let mut context = context;
+        let window = &mut context.config_mut().app.windows[0];
+        // Leave the window frame and traffic lights to AppKit, over the project toolbar.
+        window.decorations = true;
+        window.title_bar_style = tauri::TitleBarStyle::Overlay;
+        window.hidden_title = true;
+        window.traffic_light_position =
+            Some(tauri::utils::config::LogicalPosition { x: 14., y: 20. });
+        context
+    };
     #[cfg(all(windows, debug_assertions, feature = "e2e"))]
     let context = {
         let mut context = context;

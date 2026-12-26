@@ -1,9 +1,13 @@
+import { Select } from './ui'
 import { useText } from './localeContext'
 import { LanguageSelect } from './LanguageMenu'
 import { localizedPrompt } from './aiPrompts'
 import { native } from './api'
 import { useLayoutEffect, useState, type ReactNode } from 'react'
 import fontLicense from '@fontsource-variable/jetbrains-mono/LICENSE?raw'
+import interLicense from '@fontsource-variable/inter/LICENSE?raw'
+import { Checkbox } from '@/components/ui/checkbox'
+import { mac } from './platform'
 import { Switch } from 'radix-ui'
 import { Monitor, Moon, RotateCcw, Settings, Sun } from 'lucide-react'
 import { SettingsNavigation, useSettingsNavigation } from './SettingsNavigation'
@@ -128,6 +132,7 @@ export function SettingsDialog({
   const [changes, setChanges] = useState<Partial<SettingsValue>>({})
   const [resetLayout, setResetLayout] = useState(false)
   const draft = { ...value, ...(resetLayout ? defaultLayout(width) : {}), ...changes }
+  const fontLabel = mac ? t('代码与终端字体', 'Code and terminal font') : t('字体系列', 'Font family')
   if (width < 600 && draft.left && draft.right) draft.right = false
   const nav = useSettingsNavigation(initialPage)
   const [local, setLocal] = useState(!!value.aiProfiles.overrides[repo.id])
@@ -196,19 +201,34 @@ export function SettingsDialog({
     label: string,
     hint?: string,
   ) {
+    const change = (checked: boolean) => {
+      const patch = { [key]: checked }
+      if (width < 600 && checked && (key === 'left' || key === 'right')) {
+        patch[key === 'left' ? 'right' : 'left'] = false
+      }
+      edit(patch)
+    }
+    if (mac)
+      return (
+        <label className="settings-check">
+          <Checkbox
+            checked={draft[key]}
+            aria-label={label}
+            onCheckedChange={(checked) => change(checked === true)}
+          />
+          <span>
+            {label}
+            {hint && <small>{hint}</small>}
+          </span>
+        </label>
+      )
     return (
       <Row label={label} hint={hint}>
         <Switch.Root
           className="settings-switch"
           aria-label={label}
           checked={draft[key]}
-          onCheckedChange={(checked) => {
-            const patch = { [key]: checked }
-            if (width < 600 && checked && (key === 'left' || key === 'right')) {
-              patch[key === 'left' ? 'right' : 'left'] = false
-            }
-            edit(patch)
-          }}
+          onCheckedChange={change}
         >
           <Switch.Thumb />
         </Switch.Root>
@@ -237,7 +257,7 @@ export function SettingsDialog({
     const [values, unit] = numberOptions[key]
     return (
       <Row label={label} hint={hint}>
-        <select
+        <Select
           aria-label={label}
           value={draft[key]}
           onChange={(e) => edit({ [key]: Number(e.target.value) })}
@@ -253,7 +273,7 @@ export function SettingsDialog({
               {key === 'subjectLimit' ? t(' 字符', ' characters') : unit}
             </option>
           ))}
-        </select>
+        </Select>
       </Row>
     )
   }
@@ -363,9 +383,9 @@ export function SettingsDialog({
     ),
     font: (
       <>
-        <Row label={t('字体系列', 'Font family')}>
-          <select
-            aria-label={t('字体系列', 'Font family')}
+        <Row label={fontLabel}>
+          <Select
+            aria-label={fontLabel}
             value={draft.fontFamily}
             onChange={(event) => edit({ fontFamily: event.target.value as SettingsValue['fontFamily'] })}
           >
@@ -378,7 +398,7 @@ export function SettingsDialog({
                     : name}
               </option>
             ))}
-          </select>
+          </Select>
         </Row>
         {numberChoice(
           'fontSize',
@@ -399,15 +419,26 @@ export function SettingsDialog({
           <div>0O 1Il 0123456789 → 0a8c42f</div>
         </div>
         <p>
-          {t(
-            '已内置 JetBrains Mono。其他字体需本机支持，缺少的字符由系统字体补齐。',
-            'JetBrains Mono is bundled. Other fonts must be available locally. Missing characters use system fonts.',
-          )}
+          {mac
+            ? t(
+                '界面使用 Inter 和系统中文字体。代码与终端默认使用内置的 JetBrains Mono。',
+                'The interface uses Inter and system fonts. Code and the terminal default to the bundled JetBrains Mono.',
+              )
+            : t(
+                '已内置 JetBrains Mono。其他字体需本机支持，缺少的字符由系统字体补齐。',
+                'JetBrains Mono is bundled. Other fonts must be available locally. Missing characters use system fonts.',
+              )}
         </p>
         <details className="font-license">
           <summary>{t('JetBrains Mono 字体许可', 'JetBrains Mono license')}</summary>
           <pre>{fontLicense}</pre>
         </details>
+        {mac && (
+          <details className="font-license">
+            <summary>{t('Inter 界面字体许可', 'Inter UI font license')}</summary>
+            <pre>{interLicense}</pre>
+          </details>
+        )}
       </>
     ),
     proxy: <ProxyPanel value={draft.proxy} onChange={(proxy) => edit({ proxy })} invalid={invalid} />,

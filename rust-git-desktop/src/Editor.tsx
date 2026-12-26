@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react'
 import { api } from './api'
 import { explain } from './errors'
 import { useText } from './localeContext'
+import { listRowHeight } from './platform'
 import { FileTabs } from './FileTabs'
 import { DiffView } from './DiffView'
 import { LogView } from './LogView'
@@ -157,8 +158,7 @@ export function Editor(p: Props) {
   const { s, update, target, setTarget, filter, setFilter, terminal, saveTerminal } = p
   const view = s.saved.view
   const showFile = !!target || !!view.activeFile
-  const { fontSize, lineHeight, compact } = s.catalog.settings
-  const rowHeight = Math.max(compact ? 24 : 28, Math.ceil(fontSize * lineHeight) + 2)
+  const rowHeight = listRowHeight(s.catalog.settings)
   // Keep room for the tabs, filter bar, column labels and two complete rows.
   const reserve = 100 + 2 * Math.max(28, rowHeight)
   return (

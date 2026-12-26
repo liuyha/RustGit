@@ -11,7 +11,7 @@ import { ClientEditor } from './ClientEditor'
 import { PromptEditor } from './PromptEditor'
 import { modeLabels, type CommitMode } from './commitPlan'
 import { useText } from './localeContext'
-import { countText } from './ui'
+import { countText, Select } from './ui'
 import { localizedPrompt, savedPrompts } from './aiPrompts'
 import {
   appliedProfiles,
@@ -94,7 +94,7 @@ export function AiSettingsPage({
       <div className="ai-picker" key={field}>
         <label>
           {name}
-          <select
+          <Select
             className="modal-input"
             aria-label={name}
             value={profile[field]}
@@ -108,7 +108,7 @@ export function AiSettingsPage({
                 {item.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <button
           className="ai-link"
@@ -190,7 +190,7 @@ export function AiSettingsPage({
           <div className="ai-picker">
             <label>
               {t('输出语言', 'Output language')}
-              <select
+              <Select
                 className="modal-input"
                 value={profile.language}
                 onChange={(e) => change({ language: e.target.value as AiProfile['language'] })}
@@ -200,13 +200,13 @@ export function AiSettingsPage({
                     {languageName(lang, t.locale)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           </div>
           <div className="ai-picker">
             <label>
               {t('默认提交模式', 'Default commit mode')}
-              <select
+              <Select
                 className="modal-input"
                 value={profile.defaultMode}
                 onChange={(e) => {
@@ -215,7 +215,7 @@ export function AiSettingsPage({
                 }}
               >
                 {modeOptions}
-              </select>
+              </Select>
             </label>
           </div>
           {option('rememberMode', t('记住上次提交模式', 'Remember the last commit mode'))}
@@ -320,7 +320,7 @@ export function AiSettingsPage({
         <div className="ai-apply-mode">
           <label>
             {t('应用到', 'Apply to')}
-            <select
+            <Select
               className="modal-input"
               aria-label={t('提示词适用模式', 'Prompt target')}
               value={target}
@@ -331,12 +331,12 @@ export function AiSettingsPage({
                   {promptNames[id]}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           {batches.length > 0 && (
             <label>
               {t('预览', 'Preview')}
-              <select
+              <Select
                 className="modal-input"
                 aria-label={t('预览批次', 'Batch to preview')}
                 value={index}
@@ -347,7 +347,7 @@ export function AiSettingsPage({
                     {t(`第 ${i + 1} 批`, `Batch ${i + 1}`)} · {countText(b.paths.length, t)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           )}
         </div>

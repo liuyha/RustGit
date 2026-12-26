@@ -23,7 +23,8 @@ import {
 import { useText } from './localeContext'
 import { filename, shortRef, type Session, type View, type Workspace } from './workspace'
 import { ProjectTree } from './ProjectTree'
-import { Tool, Menu, Option, SearchField, copy } from './ui'
+import { Tool, Menu, Option, RepoIcon, SearchField, copy } from './ui'
+import { mac, listRowHeight } from './platform'
 
 export function RepositoryList({
   workspaces,
@@ -83,11 +84,6 @@ export function RepositoryList({
       <div className="repo-list overflow-auto px-2 pb-2">
         {results.map((space) => {
           const name = filename(space.root)
-          const short = name
-            .split(/[-_ .]/)
-            .map((n) => n[0])
-            .join('')
-            .slice(0, 2)
           const selected = space.id === active
           const label = selected ? (branch ?? 'HEAD') : space.lastBranch
           return (
@@ -98,16 +94,7 @@ export function RepositoryList({
                 aria-pressed={selected}
                 onClick={() => select(space.id)}
               >
-                <span
-                  className="repo-icon"
-                  style={{
-                    background: ['#4f7ecc', '#597d70', '#8666ba', '#a36d41', '#287997'][
-                      name.charCodeAt(0) % 5
-                    ],
-                  }}
-                >
-                  {(short.length > 1 ? short : name.slice(0, 2)).toUpperCase()}
-                </span>
+                <RepoIcon name={name} />
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="truncate pr-5 font-medium">{name}</span>
                   {unavailable.includes(space.id) && (
@@ -288,6 +275,7 @@ export function Sidebar({
       <div className="min-h-0 flex-1 overflow-auto py-1">
         {tree ? (
           <ProjectTree
+            rowHeight={mac ? listRowHeight(s.catalog.settings) : 27}
             repo={filename(s.workspace.root)}
             location={s.workspace.root}
             activeFile={view.activeFile ?? ''}

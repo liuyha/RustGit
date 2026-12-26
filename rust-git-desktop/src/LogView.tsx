@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useEventCallback } from './useEventCallback'
-import { useRowWindow } from './useRowWindow'
+import { rowDestination, useRowWindow } from './useRowWindow'
 import {
   ArrowDownWideNarrow,
   ArrowUpWideNarrow,
@@ -475,18 +475,15 @@ export function LogView({
             onClick={() => setSelected(c.oid)}
             onDoubleClick={showSelected}
             onKeyDown={(e) => {
-              if (['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'].includes(e.key)) {
+              const next = rowDestination(
+                e.key,
+                index,
+                rows.length,
+                list.current?.clientHeight ?? 0,
+                rowHeight,
+              )
+              if (next !== undefined) {
                 e.preventDefault()
-                const jump = Math.max(1, Math.floor((list.current?.clientHeight ?? 0) / rowHeight) - 1)
-                const destinations: Record<string, number> = {
-                  ArrowDown: index + 1,
-                  ArrowUp: index - 1,
-                  Home: 0,
-                  End: rows.length - 1,
-                  PageDown: index + jump,
-                  PageUp: index - jump,
-                }
-                const next = Math.max(0, Math.min(rows.length - 1, destinations[e.key]))
                 if (index !== next) {
                   focusSelection.current = true
                   setSelected(rows[next].oid)

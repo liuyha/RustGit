@@ -1,6 +1,7 @@
 import { useText } from './localeContext'
 import { GitCommitHorizontal } from 'lucide-react'
 import { FileIcon } from './FileIcon'
+import { mac } from './platform'
 import { fontStack, type SettingsValue } from './settings'
 import './settings-preview.css'
 
@@ -19,7 +20,7 @@ export function SettingsPreview({ page, draft }: PreviewProps) {
       <div
         className="settings-preview"
         style={{
-          fontFamily: fontStack(draft.fontFamily),
+          fontFamily: mac && !code ? 'var(--font-sans)' : fontStack(draft.fontFamily),
           fontSize: code && draft.codeSize ? draft.codeSize : draft.fontSize,
           lineHeight: draft.lineHeight,
         }}

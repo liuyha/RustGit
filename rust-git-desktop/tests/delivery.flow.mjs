@@ -105,6 +105,27 @@ export async function verify(app) {
     await modal().waitFor({ state: 'hidden' })
     await waitIdle()
   }
+  const checkOutgoing = async (run, range) => {
+    const list = modal().getByRole('listbox', { name: '待推送提交' })
+    const rows = list.getByRole('option')
+    const log = run('log', '--format=%H%x00%s%x00%an', range).split('\n')
+    assert.equal(await rows.count(), log.length)
+    for (const [i, line] of log.entries()) {
+      const [oid, title, author] = line.split('\0')
+      const cells = rows.nth(i).locator(':scope > *')
+      const values = await cells.allTextContents()
+      assert.deepEqual(values.slice(0, 3), [oid.slice(0, 8), title, author])
+      assert.match(values[3], /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/)
+      const aligned = await cells.evaluateAll((nodes) => {
+        const boxes = nodes.map((node) => node.getBoundingClientRect())
+        const mid = boxes[0].top + boxes[0].height / 2
+        return boxes.every(
+          (box, i) => box.top < mid && mid < box.bottom && (!i || boxes[i - 1].right <= box.left),
+        )
+      })
+      assert.ok(aligned, '提交号、提交说明、用户、日期时间应在同一行从左到右排列')
+    }
+  }
   const command = (name) => writeFileSync(join(home, 'scenario'), 'delivery-' + name)
   const stats = async (n, added, removed) => {
     assert.equal(await selected(), n)
@@ -161,6 +182,7 @@ export async function verify(app) {
   await button('推送').click()
   await button('确认推送').waitFor()
   assert.match(await modal().innerText(), /origin\/develop/)
+  await checkOutgoing(git, 'origin/develop..HEAD')
   await snap('delivery-push')
   await button('确认推送').click()
   await done()
@@ -293,9 +315,11 @@ export async function verify(app) {
   await button('提交并推送…').click()
   await button('先提交，再核对推送').waitFor()
   assert.match(await modal().innerText(), /已有待推送提交\s*·\s*1/)
+  await checkOutgoing(batches.git, 'origin/develop..HEAD')
   await button('先提交，再核对推送').click()
   await button('确认推送').waitFor()
   assert.match(await modal().innerText(), /全部待推送提交\s*·\s*2/)
+  await checkOutgoing(batches.git, 'origin/develop..HEAD')
   assert.equal(batches.git('rev-parse', 'HEAD^'), first)
   assert.equal(upstream(), batches.initial)
   await button('确认推送').click()
@@ -310,4 +334,21 @@ export async function verify(app) {
   console.log(
     'Verified §09 six-file planning, dependency warning, invalid agent groups, deferral, retry after batch two fails, and one final push',
   )
+
+  const publish = fixture(app, 'iccs-publish')
+  publish.git('switch', '-c', 'feature/export')
+  publish.git('commit', '--allow-empty', '-m', '导出审核结果', '-m', '附带批次说明')
+  await app.open(publish.path)
+  await button('推送').click()
+  await button('确认推送').waitFor()
+  assert.match(await modal().innerText(), /完整可达历史/)
+  await checkOutgoing(publish.git, 'HEAD')
+  const list = modal().getByRole('listbox', { name: '待推送提交' })
+  await list.press('Enter')
+  await modal().locator('.outgoing-details').filter({ hasText: '附带批次说明' }).waitFor()
+  await list.press('End')
+  await modal().locator('.outgoing-details').filter({ hasText: '初始化审核规则' }).waitFor()
+  await button('确认推送').click()
+  await done()
+  assert.equal(publish.git('rev-parse', '@{upstream}'), publish.git('rev-parse', 'HEAD'))
 }

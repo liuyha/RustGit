@@ -180,6 +180,15 @@ export function cloneName(url: string) {
 export const parent = (path: string) => path.split('/').slice(0, -1).join('/')
 export const shortRef = (name: string) => name.replace(/^refs\/(heads|remotes|tags)\//, '')
 export const shortId = (oid: string) => oid.slice(0, 8)
+export function commitDate(timestamp: number, compact = false) {
+  const date = new Date(timestamp * 1000)
+  const year = date.getFullYear()
+  const month = date.getMonth() + 1
+  const day = date.getDate()
+  if (compact) return [year, month, day].join('/')
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return [year, pad(month), pad(day)].join('-') + ' ' + date.toTimeString().slice(0, 8)
+}
 export function togglePaths(changes: Change[], selection: Selected[], paths: string[], checked: boolean) {
   const chosen = new Set(selection.map((f) => f.path))
   for (const path of paths) {

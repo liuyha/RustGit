@@ -17,6 +17,8 @@ import { FileIcon } from './FileIcon'
 import { Modal } from './Modal'
 import { DiffView } from './DiffView'
 import { useText } from './localeContext'
+import { OutgoingCommits } from './OutgoingCommits'
+import { listRowHeight } from './platform'
 import { indexOnly, filename, shortId, shortRef, type Approval, type Session } from './workspace'
 
 export function ReviewDialog({
@@ -58,30 +60,37 @@ export function ReviewDialog({
   } as const
   const [title, label, Icon] = actions[approval.kind]
   const base = 'base' in d ? d.base : s.snapshot.base
+  const destination = approval.kind === 'push' ? approval.data : approval.destination
+  const target = destination && destination.remote + '/' + shortRef(destination.target)
+  const outgoing = destination && destination.commits.length > 0 && (
+    <OutgoingCommits commits={destination.commits} rowHeight={listRowHeight(s.catalog.settings)} />
+  )
   return (
     <Modal
       title={title}
       close={close}
       locked={running}
-      wide={agent || approval.kind === 'commit'}
+      wide={agent || approval.kind === 'commit' || approval.kind === 'push'}
       description={
-        <span className="flex min-w-0 items-center gap-2">
-          <strong className="truncate" title={s.workspace.root}>
-            {filename(s.workspace.root)}
-          </strong>
-          <ChevronRight size={12} />
-          <GitBranch size={14} />
-          <b className="truncate">{base.branch ?? 'HEAD'}</b>
-          {base.oid && <span>{shortId(base.oid)}</span>}
-          {(approval.kind === 'push' || approval.destination) && (
-            <>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 select-text">
+          <span className="flex min-w-0 items-center gap-2">
+            <strong className="max-w-[min(32vw,20rem)] shrink-0 truncate" title={s.workspace.root}>
+              {filename(s.workspace.root)}
+            </strong>
+            <ChevronRight size={12} />
+            <GitBranch size={14} />
+            <b className="truncate" title={base.branch ?? 'HEAD'}>
+              {base.branch ?? 'HEAD'}
+            </b>
+            {base.oid && <span title={base.oid}>{shortId(base.oid)}</span>}
+          </span>
+          {target && (
+            <span className="flex min-w-0 items-center gap-2">
               <ArrowRight size={15} />
-              <b className="truncate text-foreground">
-                {approval.kind === 'push'
-                  ? approval.data.remote + '/' + shortRef(approval.data.target)
-                  : approval.destination?.remote + '/' + shortRef(approval.destination?.target ?? '')}
+              <b className="truncate text-foreground" title={target}>
+                {target}
               </b>
-            </>
+            </span>
           )}
         </span>
       }
@@ -221,33 +230,13 @@ export function ReviewDialog({
           {approval.data.setUpstream && (
             <p className="text-xs">
               {t('推送成功后将跟踪 ', 'After a successful push, track ')}
-              <code>
-                {approval.data.remote}/{shortRef(approval.data.target)}
-              </code>
+              <code className="break-all">{target}</code>
             </p>
           )}
           <strong>
             {t('全部待推送提交', 'All outgoing commits')} · {approval.data.commits.length}
           </strong>
-          <div className="overflow-auto rounded-md border">
-            {approval.data.commits.map((c) => (
-              <div key={c.oid} className="flex gap-3 border-b p-3 select-text last:border-none">
-                <code className="text-primary" title={c.oid}>
-                  {shortId(c.oid)}
-                </code>
-                <div className="min-w-0 break-words">
-                  <b>{c.title}</b>
-                  <p className="mt-1 text-xs text-muted-foreground">{c.author}</p>
-                  {c.body && (
-                    <details className="mt-1 text-xs">
-                      <summary className="cursor-pointer">{t('正文', 'Body')}</summary>
-                      <p className="mt-1 whitespace-pre-wrap">{c.body}</p>
-                    </details>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+          {outgoing}
           <p className="text-xs leading-relaxed text-muted-foreground">
             {t(
               '将核对远端当前版本，再推送以上提交。不会强制覆盖远端。',
@@ -305,14 +294,7 @@ export function ReviewDialog({
                   )}
                 </p>
               )}
-              {approval.destination.commits.map((c) => (
-                <div key={c.oid} className="mt-1 flex gap-2 text-xs">
-                  <code title={c.oid} className="text-primary">
-                    {shortId(c.oid)}
-                  </code>
-                  <span className="break-words">{c.title}</span>
-                </div>
-              ))}
+              {outgoing}
             </section>
           )}
           <div className="review-grid">

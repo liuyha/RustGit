@@ -1,5 +1,5 @@
 import { type ComponentProps, type ReactNode } from 'react'
-import { Check, Search, X, type LucideIcon } from 'lucide-react'
+import { Check, ChevronDown, Search, X, type LucideIcon } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
@@ -11,6 +11,35 @@ import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import type { Text } from './locale'
 import { useText } from './localeContext'
+import { mac } from './platform'
+
+export function Select(props: ComponentProps<'select'>) {
+  if (!mac) return <select {...props} />
+  return (
+    <span className="select-control">
+      <select {...props} />
+      <ChevronDown aria-hidden size={15} />
+    </span>
+  )
+}
+
+export function RepoIcon({ name }: { name: string }) {
+  const short = name
+    .split(/[-_ .]/)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+  const colors = ['#4f7ecc', '#597d70', '#8666ba', '#a36d41', '#287997']
+  return (
+    <span
+      className="repo-icon"
+      aria-hidden
+      style={{ background: colors[name.charCodeAt(0) % colors.length] }}
+    >
+      {(short.length > 1 ? short : name.slice(0, 2)).toUpperCase()}
+    </span>
+  )
+}
 
 export function Tool({
   icon: Icon,
@@ -99,7 +128,7 @@ export function SearchField({
 }) {
   const t = useText()
   return (
-    <div className="my-1 mx-2 flex h-[29px] shrink-0 items-center gap-1.5 rounded border border-input bg-white pl-2 text-muted-foreground focus-within:border-primary">
+    <div className="panel-search my-1 mx-2 flex h-[29px] shrink-0 items-center gap-1.5 rounded border border-input bg-white pl-2 text-muted-foreground focus-within:border-primary">
       <Search size={14} />
       <input
         autoFocus

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { previewInput } from './aiSettings'
 import type { Repo } from './preview'
 import { useText } from './localeContext'
-import { countText } from './ui'
+import { countText, Select } from './ui'
 
 type Props = {
   repo: Repo
@@ -45,7 +45,7 @@ export function InputPreview({ repo, input }: Props) {
               {t('2. 提交消息', '2. Commit message')} · {batchMessagePrompt.name}
             </h3>
             {batch && (
-              <select
+              <Select
                 className="modal-input"
                 aria-label={t('预览批次', 'Batch to preview')}
                 value={index}
@@ -56,7 +56,7 @@ export function InputPreview({ repo, input }: Props) {
                     {t(`第 ${i + 1} 批`, `Batch ${i + 1}`)} · {countText(entry.paths.length, t)}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </div>
           {batch ? (

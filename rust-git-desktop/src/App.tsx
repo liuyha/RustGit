@@ -1,4 +1,6 @@
 import { useEffect, useState, useLayoutEffect, useRef } from 'react'
+import { version } from '../package.json' with { type: 'json' }
+import appIcon from '../src-tauri/icons/source.svg'
 import { PanelSplitter } from './PanelSplitter'
 import {
   Check,
@@ -9,20 +11,27 @@ import {
   FolderOpen,
   FolderPlus,
   FolderSearch,
+  Folders,
   GitBranch,
+  GitCommitHorizontal,
   HardDrive,
   History,
+  Info,
   LoaderCircle,
+  Palette,
   RefreshCw,
+  Sparkles,
+  SquareTerminal,
   TriangleAlert,
   X,
 } from 'lucide-react'
 import { Toaster, toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Tool, Menu } from './ui'
+import { Tool, Menu, RepoIcon } from './ui'
 import { TextContext } from './localeContext'
 import { AppDialogs } from './AppDialogs'
 import { native } from './api'
+import { mac, modifier } from './platform'
 import { explain } from './errors'
 import { Toolbar } from './Toolbar'
 import { Editor } from './Editor'
@@ -39,12 +48,47 @@ function Welcome({ app: a }: { app: Workbench }) {
   const recent = boot.catalog.workspaces
   return (
     <main className="welcome">
+      {mac && (
+        <aside className="welcome-nav">
+          <div className="mb-5 flex items-center gap-3 px-3">
+            <img src={appIcon} alt="" width={40} height={40} />
+            <div>
+              <strong className="text-base">RustGit</strong>
+              <p className="mt-1 text-xs text-muted-foreground">{version}</p>
+            </div>
+          </div>
+          <span aria-current="page">
+            <Folders size={17} />
+            {t('仓库', 'Repositories')}
+          </span>
+          <button onClick={() => a.show({ kind: 'settings', page: 'appearance' })}>
+            <Palette size={17} />
+            {t('外观与布局', 'Appearance & Layout')}
+          </button>
+          <button onClick={() => a.show({ kind: 'settings', page: 'assistant' })}>
+            <Sparkles size={17} />
+            {t('提交助手', 'Commit Assistant')}
+          </button>
+          <button onClick={() => a.show({ kind: 'help', page: 'about' })}>
+            <Info size={17} />
+            {t('关于 RustGit', 'About RustGit')}
+          </button>
+        </aside>
+      )}
       <div className="welcome-inner">
         <div className="welcome-actions">
-          <div className="welcome-symbol">
-            <FolderOpen size={29} strokeWidth={1.7} />
-          </div>
-          <h1>{t('打开本地仓库', 'Open a local repository')}</h1>
+          {mac ? (
+            <img className="welcome-symbol" src={appIcon} alt="" />
+          ) : (
+            <div className="welcome-symbol">
+              <FolderOpen size={29} strokeWidth={1.7} />
+            </div>
+          )}
+          <h1>
+            {mac
+              ? t('欢迎使用 RustGit', 'Welcome to RustGit')
+              : t('打开本地仓库', 'Open a local repository')}
+          </h1>
           <p>
             {native
               ? t(
@@ -56,11 +100,11 @@ function Welcome({ app: a }: { app: Workbench }) {
                   'Open local repositories in the Tauri desktop window.',
                 )}
           </p>
-          <div className="mt-6 flex flex-wrap items-center gap-3">
+          <div className="welcome-buttons mt-6 flex flex-wrap items-center gap-3">
             <Button disabled={busy || !native} onClick={() => a.show({ kind: 'open' })}>
               <FolderOpen />
               {t('打开仓库…', 'Open repository…')}
-              <kbd>Ctrl+O</kbd>
+              <kbd>{modifier}O</kbd>
             </Button>
             <Button
               disabled={busy || !native || !!boot.storageError}
@@ -100,8 +144,8 @@ function Welcome({ app: a }: { app: Workbench }) {
                   className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left"
                   onClick={() => a.select(w.id)}
                 >
-                  <FolderOpen size={18} />
-                  <span className="grid">
+                  {mac ? <RepoIcon name={filename(w.root)} /> : <FolderOpen size={18} />}
+                  <span className="grid min-w-0">
                     <b className="truncate">{filename(w.root)}</b>
                     {a.unavailable.includes(w.id) && (
                       <span className="text-xs text-destructive">
@@ -134,7 +178,7 @@ function Welcome({ app: a }: { app: Workbench }) {
   )
 }
 
-function Status({ app: a }: { app: Workbench }) {
+function Status({ app: a, stripes }: { app: Workbench; stripes: boolean }) {
   const { t, session: s, busy } = a
   const snap = s?.snapshot
   let sync = t('同步状态未知', 'Sync status unknown')
@@ -198,49 +242,56 @@ function Status({ app: a }: { app: Workbench }) {
           )}
         </>
       )}
-      <Menu
-        trigger={
-          <button className="tool relative" aria-label={t('通知', 'Notifications')}>
-            <Bell size={14} />
-            {!!a.notifications.length && (
-              <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
-            )}
-          </button>
-        }
-      >
-        <div className="flex w-[min(320px,80vw)] items-center gap-2 px-2 py-1">
-          <b>{t('通知', 'Notifications')}</b>
-          <button
-            className="ml-auto text-xs text-primary disabled:text-muted-foreground"
-            disabled={!a.notifications.length}
-            onClick={a.clearNotifications}
-          >
-            {t('清空', 'Clear')}
-          </button>
-        </div>
-        {!a.notifications.length ? (
-          <div className="empty">{t('暂无通知', 'No notifications')}</div>
-        ) : (
-          <ol className="max-h-[60vh] w-[min(320px,80vw)] overflow-auto">
-            {a.notifications.map((event) => (
-              <li className="border-t px-2 py-2 text-sm" key={event.id}>
-                <div className="mb-1 flex gap-2 text-xs text-muted-foreground">
-                  <span className="truncate">{event.repo}</span>
-                  <time className="ml-auto">
-                    {new Date(event.time).toLocaleTimeString(t.locale === 'zh' ? 'zh-CN' : 'en-GB', {
-                      hour12: false,
-                    })}
-                  </time>
-                </div>
-                <p className="break-words whitespace-normal">
-                  {typeof event.message === 'string' ? explain(t, event.message) : t(...event.message)}
-                </p>
-              </li>
-            ))}
-          </ol>
-        )}
-      </Menu>
+      {!stripes && <Notifications app={a} />}
     </footer>
+  )
+}
+
+function Notifications({ app: a }: { app: Workbench }) {
+  const { t } = a
+  return (
+    <Menu
+      trigger={
+        <button className="tool relative" aria-label={t('通知', 'Notifications')}>
+          <Bell size={14} />
+          {!!a.notifications.length && (
+            <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
+          )}
+        </button>
+      }
+    >
+      <div className="flex w-[min(320px,80vw)] items-center gap-2 px-2 py-1">
+        <b>{t('通知', 'Notifications')}</b>
+        <button
+          className="ml-auto text-xs text-primary disabled:text-muted-foreground"
+          disabled={!a.notifications.length}
+          onClick={a.clearNotifications}
+        >
+          {t('清空', 'Clear')}
+        </button>
+      </div>
+      {!a.notifications.length ? (
+        <div className="empty">{t('暂无通知', 'No notifications')}</div>
+      ) : (
+        <ol className="max-h-[60vh] w-[min(320px,80vw)] overflow-auto">
+          {a.notifications.map((event) => (
+            <li className="border-t px-2 py-2 text-sm" key={event.id}>
+              <div className="mb-1 flex gap-2 text-xs text-muted-foreground">
+                <span className="truncate">{event.repo}</span>
+                <time className="ml-auto">
+                  {new Date(event.time).toLocaleTimeString(t.locale === 'zh' ? 'zh-CN' : 'en-GB', {
+                    hour12: false,
+                  })}
+                </time>
+              </div>
+              <p className="break-words whitespace-normal">
+                {typeof event.message === 'string' ? explain(t, event.message) : t(...event.message)}
+              </p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Menu>
   )
 }
 
@@ -327,6 +378,7 @@ export function App() {
   }, [a.resetKey])
   const narrow = width < 600
   const stacked = !narrow && width < 970
+  const stripes = mac && width >= 1120 && !!s
   const left = narrow ? drawer === 'left' : v?.showLeft
   const right = (a.generation && !a.modal) || (narrow ? drawer === 'right' : v?.showRight)
   const screen =
@@ -344,16 +396,17 @@ export function App() {
           },
         }
       : null
+  const detailsVisible =
+    !!screen?.saved.view.details && v?.terminal === 'hidden' && !v.activeFile && !a.target
   const updatePanel = ({ details, ...part }: Partial<View>) => {
     if (details === undefined) view(part)
     else view({ ...part, ...(stacked ? { stackedDetails: details } : { details }) })
   }
   function toggleDetails() {
     if (!v) return
-    const reveal = !!v.activeFile || !!a.target || v.terminal !== 'hidden' || !screen?.saved.view.details
     a.setTarget(null)
     setDrawer(null)
-    updatePanel({ details: reveal, activeFile: null, terminal: 'hidden' })
+    updatePanel({ details: !detailsVisible, activeFile: null, terminal: 'hidden' })
   }
   const open = () => show({ kind: 'open' })
   const create = () => show({ kind: 'new' })
@@ -479,10 +532,14 @@ export function App() {
   const rightSize = right && !narrow && !stacked ? Math.min(v!.rightWidth, rightLimit) : 0
   return (
     <TextContext.Provider value={t}>
-      <div className={a.settings.compact ? 'app compact' : 'app'}>
+      <div className={a.settings.compact ? 'app compact' : 'app'} data-stripes={stripes}>
         <Toolbar
           s={screen}
+          stripes={stripes}
           busy={busy}
+          dialogOpen={!!a.modal}
+          storageError={!!boot.storageError}
+          detailsVisible={detailsVisible}
           catalog={boot.catalog}
           open={open}
           create={create}
@@ -510,6 +567,33 @@ export function App() {
             )
           }}
         />
+        {stripes && v && (
+          <div className="tool-stripe">
+            <Tool
+              icon={Folders}
+              label={t('仓库侧栏', 'Repository sidebar')}
+              aria-pressed={left}
+              data-panel="left"
+              onClick={() => toggle('left')}
+            />
+            <Tool
+              className="mt-auto"
+              data-panel="terminal"
+              icon={SquareTerminal}
+              label={t('终端', 'Terminal') + ' (⌥F12)'}
+              aria-label={t('终端', 'Terminal')}
+              aria-pressed={v.terminal !== 'hidden'}
+              onClick={() => toggle('terminal')}
+            />
+            <Tool
+              icon={History}
+              label={t('打开日志', 'Show log')}
+              data-panel="log"
+              aria-pressed={!v.activeFile && !a.target && v.terminal !== 'maximized'}
+              onClick={() => file('')}
+            />
+          </div>
+        )}
         <div className="surface">
           <Messages app={a} />
           {s && v && id ? (
@@ -518,7 +602,7 @@ export function App() {
               className={'workspace ' + (stacked ? 'stacked' : '')}
               aria-busy={busy}
               style={{
-                gridTemplateColumns: leftSize + 'px 0 minmax(0,1fr) 0 ' + rightSize + 'px',
+                gridTemplateColumns: `${leftSize}px var(--left-gap, 0px) minmax(0,1fr) var(--right-gap, 0px) ${rightSize}px`,
                 gridTemplateRows:
                   stacked && right
                     ? 'minmax(0,1fr) clamp(162px,min(38dvh,100% - 254px),315px)'
@@ -624,7 +708,19 @@ export function App() {
             <Welcome app={a} />
           )}
         </div>
-        <Status app={a} />
+        {stripes && (
+          <div className="tool-stripe">
+            <Tool
+              icon={GitCommitHorizontal}
+              label={t('提交面板', 'Commit panel')}
+              aria-pressed={right}
+              data-panel="right"
+              onClick={() => toggle('right')}
+            />
+            <Notifications app={a} />
+          </div>
+        )}
+        <Status app={a} stripes={stripes} />
       </div>
       <AppDialogs
         app={a}
@@ -633,22 +729,17 @@ export function App() {
         panels={{
           left: screen || narrow ? !!left : a.settings.left,
           right: screen || narrow ? !!right : a.settings.right,
-          details: screen
-            ? screen.saved.view.details &&
-              screen.saved.view.terminal === 'hidden' &&
-              !screen.saved.view.activeFile &&
-              !a.target
-            : a.settings.details,
+          details: screen ? detailsVisible : a.settings.details,
         }}
       />
       <Toaster
-        position="bottom-center"
+        position={mac ? 'bottom-right' : 'bottom-center'}
         closeButton
         theme={a.settings.theme}
         containerAriaLabel={t('通知', 'Notifications')}
         toastOptions={{
           closeButtonAriaLabel: t('关闭通知', 'Close notification'),
-          style: { fontFamily: 'var(--app-font-family)' },
+          style: { fontFamily: 'var(--font-sans)' },
         }}
       />
     </TextContext.Provider>

@@ -263,6 +263,7 @@
   width: min(500px, calc(100vw - 40px));
   max-width: none;
   max-height: calc(100dvh - 54px);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 0;
   padding: 0;
@@ -332,6 +333,93 @@
 }
 .review-stack > .notice {
   flex-shrink: 0;
+}
+.outgoing {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--color-background);
+  user-select: text;
+}
+.outgoing-list {
+  min-height: 0;
+  overflow: auto;
+}
+.outgoing-list,
+.outgoing-heading {
+  scrollbar-gutter: stable;
+}
+.review-stack > .outgoing {
+  min-height: 82px;
+}
+.review-stack > .outgoing:has(.outgoing-details) {
+  min-height: calc(82px + min(18vh, 150px));
+}
+.outgoing-row {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr) 17% 140px;
+  gap: clamp(6px, 1vw, 14px);
+  padding-inline: clamp(6px, 1vw, 12px);
+  align-items: center;
+  white-space: nowrap;
+}
+.outgoing-heading {
+  flex: none;
+  height: 27px;
+  overflow: hidden;
+  background: var(--panel);
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 500;
+}
+.outgoing-list .outgoing-row {
+  position: absolute;
+  width: 100%;
+  cursor: pointer;
+}
+.outgoing-row code,
+.outgoing-row time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.outgoing-row code {
+  color: var(--link);
+}
+.outgoing-row svg {
+  color: var(--icon);
+}
+.outgoing-list .outgoing-row:hover {
+  background: var(--hover);
+}
+.outgoing-list:focus-visible {
+  outline: none;
+}
+.outgoing-list:focus-visible [aria-selected='true'],
+.outgoing:has(.outgoing-details) [aria-selected='true'] {
+  background: var(--select);
+}
+.outgoing-details {
+  flex: none;
+  max-height: min(18vh, 150px);
+  overflow: auto;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.outgoing-details .tool {
+  float: right;
+}
+.planned-push .outgoing {
+  margin-top: 6px;
+}
+.planned-push .outgoing-list {
+  max-height: 96px;
 }
 .review-grid {
   display: grid;

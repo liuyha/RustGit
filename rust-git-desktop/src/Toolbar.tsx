@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Menu as NativeMenu } from '@tauri-apps/api/menu'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
   Menu as Hamburger,
@@ -33,14 +34,15 @@ import {
 } from 'lucide-react'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { native } from './api'
-import { Menu, Option, Tool, copy } from './ui'
+import { macMenu } from './macMenu'
+import { mac, macHost, modifier } from './platform'
+import { useEventCallback } from './useEventCallback'
+import { Menu, Option, RepoIcon, Tool, copy } from './ui'
 import { LanguageMenu } from './LanguageMenu'
 import type { LanguagePreference } from './locale'
 import { useText } from './localeContext'
 import { filename, shortRef, type Catalog, type Session } from './workspace'
 
-const platform = new URLSearchParams(location.search).get('platform')
-const mac = platform === 'macos' || (platform !== 'windows' && /Mac OS X/.test(navigator.userAgent))
 const win = native ? getCurrentWindow() : null
 function WindowControls() {
   const t = useText()
@@ -53,6 +55,9 @@ function WindowControls() {
     window.addEventListener('resize', check)
     return () => window.removeEventListener('resize', check)
   }, [])
+  if (mac && win && macHost) {
+    return max ? null : <div className="traffic-light-space" data-tauri-drag-region />
+  }
   const minimize = (
     <button
       className="window-minimize"
@@ -106,10 +111,14 @@ function WindowControls() {
   )
 }
 
-type Props = {
+export type ToolbarProps = {
   s: Session | null
+  stripes: boolean
   catalog: Catalog
   busy: boolean
+  dialogOpen: boolean
+  storageError: boolean
+  detailsVisible: boolean
   open: () => void
   create: () => void
   clone: () => void
@@ -129,29 +138,31 @@ type Props = {
   toggle: (which: 'left' | 'right' | 'terminal') => void
   resetLayout: () => void
 }
-export function Toolbar({
-  s,
-  catalog,
-  busy,
-  open,
-  create,
-  clone,
-  select,
-  refresh,
-  branch,
-  push,
-  sync,
-  settings,
-  changeLanguage,
-  help,
-  goLog,
-  focusCommit,
-  details,
-  compact,
-  focusLog,
-  toggle,
-  resetLayout,
-}: Props) {
+export function Toolbar(props: ToolbarProps) {
+  const {
+    s,
+    stripes,
+    catalog,
+    busy,
+    open,
+    create,
+    clone,
+    select,
+    refresh,
+    branch,
+    push,
+    sync,
+    settings,
+    changeLanguage,
+    help,
+    goLog,
+    focusCommit,
+    details,
+    compact,
+    focusLog,
+    toggle,
+    resetLayout,
+  } = props
   const t = useText()
   const [expanded, setExpanded] = useState(false)
   const [menu, setMenu] = useState<number | null>(null)
@@ -187,6 +198,46 @@ export function Toolbar({
   const snapshot = s?.snapshot
   const current = snapshot?.base.branch
   const hasChanges = !!snapshot?.ahead
+  const copyBranch = () => {
+    if (current) void copy(current, t('分支名', 'Branch'), t)
+  }
+  const quit = () => void win?.close()
+  const runNative = useEventCallback((command: (toolbar: ToolbarProps) => void) => {
+    if (!busy && !props.dialogOpen) command(props)
+  })
+  useEffect(() => {
+    if (!win || !macHost || !mac) return
+    let active = true
+    async function install() {
+      const next = await NativeMenu.new(macMenu(t, props, recent, runNative, copyBranch, quit))
+      try {
+        if (!active) return
+        const previous = await next.setAsAppMenu()
+        await previous?.close()
+      } finally {
+        // Tauri retains the installed menu after the webview releases its handle.
+        await next.close()
+      }
+    }
+    void install().catch((error) => console.error('macOS menu', error))
+    return () => {
+      active = false
+    }
+  }, [
+    t,
+    catalog,
+    busy || props.dialogOpen,
+    props.storageError,
+    props.detailsVisible,
+    s?.workspace.id,
+    !!s?.pending,
+    current,
+    snapshot?.references,
+    view?.showLeft,
+    view?.showRight,
+    view?.terminal,
+    !!view?.activeFile,
+  ])
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (mac || document.querySelector('[role=dialog]')) return
@@ -261,7 +312,7 @@ export function Toolbar({
       <Option icon={Settings} onClick={run(settings)}>
         {t('设置…', 'Settings…')} <kbd>Ctrl+,</kbd>
       </Option>
-      <Option icon={LogOut} onClick={run(() => void win?.close())}>
+      <Option icon={LogOut} onClick={run(quit)}>
         {t('退出', 'Exit')}
       </Option>
     </>
@@ -272,7 +323,7 @@ export function Toolbar({
         {t('新建分支…', 'New branch…')}
       </Option>
       {current && (
-        <Option icon={Copy} onClick={run(() => void copy(current, t('分支名', 'Branch'), t))}>
+        <Option icon={Copy} onClick={run(copyBranch)}>
           {t('复制分支名', 'Copy branch name')}
         </Option>
       )}
@@ -362,12 +413,7 @@ export function Toolbar({
             >
               {t('终端', 'Terminal')}
             </Option>
-            <Option
-              icon={PanelBottom}
-              disabled={!s}
-              chosen={view?.details && view.terminal === 'hidden'}
-              onClick={run(details)}
-            >
+            <Option icon={PanelBottom} disabled={!s} chosen={props.detailsVisible} onClick={run(details)}>
               {t('提交详情', 'Commit details')}
             </Option>
             <Option icon={Rows3} disabled={busy} chosen={catalog.settings.compact} onClick={run(compact)}>
@@ -422,7 +468,7 @@ export function Toolbar({
             align="start"
             trigger={
               <button className="top-button repo-switch" title={s?.workspace.root ?? repo}>
-                <FolderOpen size={17} />
+                {mac && s ? <RepoIcon name={filename(s.workspace.root)} /> : <FolderOpen size={17} />}
                 <span className="truncate">
                   {s ? filename(s.workspace.root) : t('仓库', 'Repositories')}
                 </span>
@@ -530,12 +576,12 @@ export function Toolbar({
           )}
           <div className="min-w-1 flex-1 self-stretch" data-tauri-drag-region />
           <div className="window-actions flex items-center gap-1">
-            {s && view && (
+            {view && !stripes && (
               <>
                 <button
                   className="top-button terminal-toggle"
                   aria-label={t('终端', 'Terminal')}
-                  title={t('终端', 'Terminal') + ' (Alt+F12)'}
+                  title={t('终端', 'Terminal') + (mac ? ' (⌥F12)' : ' (Alt+F12)')}
                   aria-pressed={view.terminal !== 'hidden'}
                   onClick={() => toggle('terminal')}
                 >
@@ -543,12 +589,18 @@ export function Toolbar({
                   <span>{t('终端', 'Terminal')}</span>
                 </button>
                 <div className="separator terminal-separator" />
-                <Tool
-                  icon={Search}
-                  label={t('搜索日志', 'Search log')}
-                  className="top-search"
-                  onClick={focusLog}
-                />
+              </>
+            )}
+            {view && (
+              <Tool
+                icon={Search}
+                label={t('搜索日志', 'Search log')}
+                className="top-search"
+                onClick={focusLog}
+              />
+            )}
+            {view && !stripes && (
+              <>
                 <Tool
                   data-panel="left"
                   icon={PanelLeft}
@@ -566,7 +618,11 @@ export function Toolbar({
               </>
             )}
             <LanguageMenu value={catalog.settings.uiLanguage} onChange={changeLanguage} disabled={busy} />
-            <Tool icon={Settings} label={t('设置', 'Settings') + ' (Ctrl+,)'} onClick={settings} />
+            <Tool
+              icon={Settings}
+              label={t('设置', 'Settings') + ' (' + modifier + ',)'}
+              onClick={settings}
+            />
           </div>
         </div>
       )}
