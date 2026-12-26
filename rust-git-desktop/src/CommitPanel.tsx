@@ -13,7 +13,6 @@ import {
   PenLine,
   Settings2,
   ChevronDown,
-  Files,
   GitCommitHorizontal,
   Layers3,
   ListChecks,
@@ -66,8 +65,6 @@ export function CommitPanel({
   readOnly: boolean
 }) {
   const t = useText()
-  const showPath = s.catalog.settings.showPaths
-  const setShowPath = (showPaths: boolean) => void a.apply({ ...a.settings, showPaths }, false, false)
   const { changes, blocked } = s.snapshot
   const needsRepair = missingProfile(a.settings, s.workspace.id)
   const prep = s.saved.commit
@@ -160,7 +157,7 @@ export function CommitPanel({
   const filterChanges = (text: string) => {
     setQuery(text)
     if (text.trim()) foldAll(false)
-    if (list.current) list.current.scrollTop = 0
+    list.current?.scrollTo(0, 0)
   }
   return (
     <aside
@@ -205,14 +202,6 @@ export function CommitPanel({
             onClick={clearSelection}
           />
           <div className="separator" />
-          <Tool
-            className="extra-action"
-            icon={Files}
-            aria-pressed={showPath}
-            label={t('显示文件目录', 'Show directories')}
-            caption={t('目录', 'Paths')}
-            onClick={() => setShowPath(!showPath)}
-          />
           <Tool
             className="extra-action"
             icon={foldIcon}
@@ -273,9 +262,6 @@ export function CommitPanel({
           )}
           <Option icon={PenLine} chosen={a.signoff} onClick={() => a.setSignoff(!a.signoff)}>
             {t('添加签署行', 'Add sign-off')}
-          </Option>
-          <Option icon={Files} chosen={showPath} onClick={() => setShowPath(!showPath)}>
-            {t('显示文件目录', 'Show directories')}
           </Option>
           <Option icon={Sparkles} onClick={() => a.show({ kind: 'input' })}>
             {t('预览本次输入…', 'Preview current input…')}

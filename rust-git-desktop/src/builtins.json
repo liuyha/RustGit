@@ -87,7 +87,6 @@
     "initialBranch": "main",
     "showLabels": true,
     "showHash": true,
-    "showPaths": true,
     "subjectLimit": 72,
     "codeSize": 0,
     "lineNumbers": true,

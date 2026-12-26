@@ -66,7 +66,19 @@ fn executable(name: &str) -> Option<PathBuf> {
         let fixture = PathBuf::from(home).join("mock-agent.exe");
         return fixture.is_file().then_some(fixture);
     }
-    crate::executable(name)
+    let program = crate::executable(name);
+    // Finder launches apps without the shell's Homebrew and user bin paths.
+    #[cfg(target_os = "macos")]
+    let program = program.or_else(|| {
+        ["/opt/homebrew/bin", "/usr/local/bin"]
+            .into_iter()
+            .map(PathBuf::from)
+            .chain(env::home_dir().map(|home| home.join(".local/bin")))
+            .filter(|dir| dir.is_absolute())
+            .map(|dir| dir.join(name))
+            .find(|file| file.is_file())
+    });
+    program
 }
 
 pub fn available() -> Vec<String> {
@@ -372,9 +384,10 @@ impl AgentInput {
                 "--color",
                 "never",
                 "--ignore-user-config",
-                "--web-search",
-                "disabled",
-                "--no-read-memories",
+                "-c",
+                "web_search=\"disabled\"",
+                "--disable",
+                "memories",
                 "--no-subagents",
                 "--model",
                 &self.client.model,

@@ -40,7 +40,7 @@
 }
 .change-folder .folder-chevron {
   position: absolute;
-  transform: translateX(-40px);
+  transform: translateX(-43px);
   color: var(--icon);
 }
 .commit-panel .change-groups [data-marked='true'] {

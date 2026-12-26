@@ -31,7 +31,7 @@ const pageFields: Record<SettingsPage, (keyof SettingsValue)[]> = {
   editor: ['codeSize', 'lineNumbers'],
   diff: ['defaultSplit', 'autoMergeEdits'],
   repository: ['directory', 'initialBranch'],
-  commit: ['showPaths', 'subjectLimit'],
+  commit: ['subjectLimit'],
   log: ['showLabels', 'showHash'],
   terminal: ['terminalSize'],
 }
@@ -150,7 +150,7 @@ function makeSettingsTree(locale: Locale): SettingsNode[] {
           id: 'commit',
           label: t('提交', 'Commit'),
           keywords:
-            'panel show directory file paths message subject length limit characters Git 提交面板 显示文件目录 路径 提交说明首行长度 标题长度 首行字数提醒 commit',
+            'panel message subject length limit characters Git 提交面板 提交说明首行长度 标题长度 首行字数提醒 commit',
         },
         {
           id: 'log',

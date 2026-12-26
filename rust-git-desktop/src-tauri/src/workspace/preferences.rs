@@ -202,7 +202,6 @@ pub struct Settings {
     pub proxy: Proxy,
     pub show_labels: bool,
     pub show_hash: bool,
-    pub show_paths: bool,
     pub subject_limit: usize,
     pub code_size: u8,
     pub terminal_size: u8,

@@ -135,7 +135,7 @@
   height: 100%;
   min-width: 0;
   flex: 1;
-  gap: 6px;
+  gap: 4px;
 }
 .file-name,
 .file-status {

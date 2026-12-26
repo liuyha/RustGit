@@ -14,6 +14,11 @@ fn main() {
     if args[0] == "exec" {
         assert!(args.iter().any(|a| a == "--ephemeral"));
         assert!(args.iter().any(|a| a == "read-only"));
+        assert!(args
+            .windows(2)
+            .any(|a| a == ["-c", "web_search=\"disabled\""]));
+        assert!(args.windows(2).any(|a| a == ["--disable", "memories"]));
+        assert!(args.iter().any(|a| a == "--no-subagents"));
         assert_eq!(args.last().unwrap(), "-");
     } else {
         assert_eq!(args[0], "-p");

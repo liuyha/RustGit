@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export async function verify({ page, repo, git, save, button, menuItem, waitIdle, modal, snap }) {
@@ -14,6 +14,11 @@ export async function verify({ page, repo, git, save, button, menuItem, waitIdle
   const index = git('write-tree')
   const readme = file('README.md')
   const review = file('src/review.ts')
+  assert.equal(await page.locator('.commit-header [aria-label="显示文件目录"]').count(), 0)
+  await button('提交选项').click()
+  await menuItem('添加签署行').waitFor()
+  assert.equal(await menuItem('显示文件目录').count(), 0)
+  await page.keyboard.press('Escape')
   await right(review)
   await menuItem('跳转到源').waitFor()
   await snap('change-file-menu')
@@ -49,10 +54,33 @@ export async function verify({ page, repo, git, save, button, menuItem, waitIdle
   assert.equal(await checked(), 3)
 
   save('src/keep.tmp', 'leave this file alone')
+  mkdirSync(join(repo, 'app/main/agent/client'), { recursive: true })
+  mkdirSync(join(repo, 'app/main/framework/service'), { recursive: true })
+  save('app/main/agent/client/Api.ts', 'export class Api {}\n')
+  save('app/main/framework/service/File.ts', 'export class File {}\n')
   await page.keyboard.press('F5')
   await file('src/keep.tmp').waitFor()
   const untracked = page.getByRole('list', { name: '未跟踪文件' })
   const folder = untracked.getByRole('button', { name: '文件夹 src', exact: true })
+  const shared = button('文件夹 app/main')
+  const selectShared = untracked.getByRole('checkbox', { name: '勾选文件夹 app/main', exact: true })
+  await shared.getByText('app/main', { exact: true }).waitFor()
+  for (const path of ['agent/client', 'framework/service']) {
+    await button('文件夹 app/main/' + path)
+      .getByText(path, { exact: true })
+      .waitFor()
+  }
+  await folder.waitFor()
+  assert.equal(await untracked.locator('.change-folder').count(), 4)
+  await shared.click()
+  await file('app/main/agent/client/Api.ts').waitFor({ state: 'hidden' })
+  await file('local.txt').waitFor()
+  await selectShared.click()
+  await shared.click()
+  assert.equal(await untracked.locator('.change-row [aria-checked=true]').count(), 2)
+  assert.equal(await untracked.getByLabel('勾选 local.txt').getAttribute('aria-checked'), 'false')
+  await selectShared.click()
+  await snap('change-tree')
   await right(folder)
   await menuItem('添加到 .gitignore').hover()
   await menuItem('整个目录…').waitFor()

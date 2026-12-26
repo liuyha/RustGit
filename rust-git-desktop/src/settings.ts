@@ -37,7 +37,6 @@ export const defaultPreferences = {
   initialBranch: 'main',
   showLabels: true,
   showHash: true,
-  showPaths: true,
   subjectLimit: 72,
   // Zero keeps these views in sync with the global font size.
   codeSize: 0,

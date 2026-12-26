@@ -283,12 +283,36 @@ test('区分仅暂存文件，自动分组说明遵循助手输出语言', () =>
   assert.equal(groupedSubject(files, '简体中文'), '更新 a.ts、b.rs +1')
 })
 
+test('提交面板合并连续目录，在分叉处显示相对路径，根文件直接列出', () => {
+  const files = [
+    'app/src/main/agent/contract/agent/Client.java',
+    'app/src/main/framework/file/service/FileService.java',
+    'README.md',
+  ].map((path) => ({ path, status: '.M' }))
+  const rows = changeRows(files, new Set())
+  assert.deepEqual(
+    rows.map((row) => [row.depth, row.label ?? row.file.path]),
+    [
+      [0, 'app/src/main'],
+      [1, 'agent/contract/agent'],
+      [2, files[0].path],
+      [1, 'framework/file/service'],
+      [2, files[1].path],
+      [0, 'README.md'],
+    ],
+  )
+  assert.equal(rows[1].path, 'app/src/main/agent/contract/agent')
+  const folded = changeRows(files, new Set(['app/src/main']))
+  assert.deepEqual(folded[0].files, files.slice(0, 2))
+  assert.deepEqual(folded.slice(1), [rows.at(-1)])
+})
+
 test('提交面板目录操作仅包含当前列表匹配的文件，折叠不改变目录范围与文件位置', () => {
   const files = ['src/api/a.ts', 'src/api/b.ts', 'src/c.ts', 'src-old/a.ts', 'README.md'].map((path) => ({
     path,
     status: '.M',
   }))
-  const rows = changeRows(files, true, new Set(['src/api']))
+  const rows = changeRows(files, new Set(['src/api']))
   assert.deepEqual(
     rows.map((row) => row.path),
     ['src', 'src/api', 'src/c.ts', 'src-old', 'src-old/a.ts', 'README.md'],
@@ -298,11 +322,10 @@ test('提交面板目录操作仅包含当前列表匹配的文件，折叠不�
   assert.equal(rows[2].position, 3)
   assert.equal(rows[2].depth, 1)
   const matches = files.filter((f) => f.path.endsWith('a.ts'))
-  assert.deepEqual(changeRows(matches, true, new Set())[0].files, [files[0]])
-  assert.deepEqual(
-    changeRows(matches, false, new Set()).map((row) => row.file),
-    matches,
-  )
+  const filtered = changeRows(matches, new Set())
+  assert.equal(filtered[0].label, 'src/api')
+  assert.deepEqual(filtered[0].files, [files[0]])
+  assert.equal(filtered[2].label, 'src-old')
 })
 
 test('更改列表移动不产生重复路径，移回默认列表恢复未跟踪分组，冲突独立显示', () => {

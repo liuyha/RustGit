@@ -1,4 +1,4 @@
-import type { Change, Selected } from './workspace.ts'
+import { parent, type Change, type Selected } from './workspace.ts'
 
 export type ChangeList = { name: string; paths: string[] }
 export type ChangeAction =
@@ -39,30 +39,35 @@ export function groupChanges(changes: Change[], lists: ChangeList[]) {
 
 export type ChangeRow =
   | { path: string; depth: number; file: Change; position: number }
-  | { path: string; depth: number; files: Change[] }
+  | { path: string; label: string; depth: number; files: Change[] }
 
 // A directory belongs to one group. Its actions include folded descendants, never filtered-out files.
-export function changeRows(files: Change[], folders: boolean, closed: Set<string>) {
+export function changeRows(files: Change[], closed: Set<string>) {
   const rows: ChangeRow[] = []
   let position = 0
   function visit(items: Change[], depth: number, start: number) {
     const entries = new Map<string, Change | Change[]>()
     for (const file of items) {
-      const slash = folders ? file.path.indexOf('/', start) : -1
+      const slash = file.path.indexOf('/', start)
       if (slash < 0) entries.set(file.path, file)
       else {
-        const path = file.path.slice(0, slash)
+        const path = file.path.slice(0, slash + 1)
         const children = entries.get(path)
         if (Array.isArray(children)) children.push(file)
         else entries.set(path, [file])
       }
     }
-    for (const [path, entry] of entries) {
+    for (const entry of entries.values()) {
       if (Array.isArray(entry)) {
-        rows.push({ path, depth, files: entry })
+        // Collapse the shared directory chain, stopping at the first branch or direct file.
+        let path = parent(entry[0].path)
+        for (const file of entry) {
+          while (!file.path.startsWith(path + '/')) path = parent(path)
+        }
+        rows.push({ path, label: path.slice(start), depth, files: entry })
         if (!closed.has(path)) visit(entry, depth + 1, path.length + 1)
         else position += entry.length
-      } else rows.push({ path, depth, file: entry, position: ++position })
+      } else rows.push({ path: entry.path, depth, file: entry, position: ++position })
     }
   }
   visit(files, 0, 0)

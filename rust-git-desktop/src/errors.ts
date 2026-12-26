@@ -287,8 +287,8 @@ const reasons: Record<string, [string, string]> = {
   ],
   expired: ['预览已失效，请重新核对。', 'The preview expired. Review again.'],
   agent_missing: [
-    '未找到所选客户端。请检查 PATH 或手写说明。',
-    'Selected client unavailable. Check PATH or write a message manually.',
+    '未找到所选客户端。请在「设置 → AI → LLM 客户端」中核对配置，本机 CLI 可填写程序的绝对路径。',
+    'Client not found. Check Settings → AI → LLM Clients. For a local CLI, enter the absolute path to the executable.',
   ],
   agent_key: [
     '未读取到配置的密钥环境变量。请检查变量名。',

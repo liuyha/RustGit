@@ -12,6 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { useEventCallback } from './useEventCallback'
 import { useRowWindow } from './useRowWindow'
 import { useText } from './localeContext'
+import { countText } from './ui'
 import { explain } from './errors'
 import { FileIcon } from './FileIcon'
 import { filename, indexOnly, type Change, type Session } from './workspace'
@@ -23,7 +24,7 @@ import './change-menu.css'
 function rowStyle(index: number, depth: number) {
   return {
     top: 'calc(var(--change-height) * ' + index + ')',
-    paddingLeft: 'min(' + (32 + 15 * depth) + 'px, 42%)',
+    paddingLeft: 'min(' + (42 + 19 * depth) + 'px, 42%)',
   }
 }
 
@@ -191,7 +192,7 @@ const ChangeGroup = memo(function ChangeGroup({
         >
           {fold ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
           <span className="truncate">{title}</span>
-          <span className="text-xs text-muted-foreground">{items.length}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{countText(items.length, t)}</span>
         </button>
       </div>
       {!fold && (
@@ -210,7 +211,7 @@ const ChangeGroup = memo(function ChangeGroup({
               const Arrow = expanded ? ChevronDown : ChevronRight
               return (
                 <div
-                  className="change-folder"
+                  className="change-folder min-w-max whitespace-nowrap"
                   key={'dir:' + path}
                   title={path}
                   data-marked={activeFolder === path}
@@ -227,9 +228,11 @@ const ChangeGroup = memo(function ChangeGroup({
                     onClick={() => foldPath(list, path)}
                   >
                     <Arrow size={14} className="folder-chevron" />
-                    <Folder size={15} className="shrink-0 fill-primary/15 text-[var(--link)]" />
-                    <span className="truncate">{filename(path)}</span>
-                    <span className="text-xs text-muted-foreground">{row.files.length}</span>
+                    <Folder size={15} className="shrink-0 fill-current/15" />
+                    <span>{row.label}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {countText(row.files.length, t)}
+                    </span>
                   </button>
                 </div>
               )
@@ -288,7 +291,6 @@ export function ChangeTree({
 }) {
   const t = useText()
   const lists = s.saved.view.changeLists?.length ? s.saved.view.changeLists : defaultLists
-  const folders = s.catalog.settings.showPaths
   const [closed, setClosed] = useState(new Map<number, Set<string>>())
   const foldPath = useEventCallback((list: number, path: string) => {
     const next = new Set(closed.get(list) ?? (allFolded ? [''] : []))
@@ -306,10 +308,10 @@ export function ChangeTree({
       .filter((group) => group.items.length || (group.list > 0 && !filtered))
       .map((group) => {
         const folded = closed.get(group.list) ?? new Set(allFolded ? [''] : [])
-        const rows = folded.has('') ? [] : changeRows(group.items, folders, folded)
+        const rows = folded.has('') ? [] : changeRows(group.items, folded)
         return { ...group, rows, closed: folded }
       })
-  }, [items, lists, t, filtered, closed, allFolded, folders])
+  }, [items, lists, t, filtered, closed, allFolded])
   const [target, setTarget] = useState<ChangeTarget>()
   const [marked, mark] = useState(new Set<string>())
   const anchor = useRef('')
