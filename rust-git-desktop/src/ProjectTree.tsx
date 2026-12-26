@@ -102,9 +102,8 @@ function Tree({
   useLayoutEffect(() => {
     if (activeFile === lastPath.current) return
     lastPath.current = activeFile
-    const match = activeFile && activeFile.toLowerCase().includes(search)
-    setSelected(match ? activeFile : '')
-    if (match) {
+    if (activeFile && activeFile.toLowerCase().includes(search)) {
+      setSelected(activeFile)
       const ancestors = ['']
       for (let i = activeFile.indexOf('/'); i >= 0; i = activeFile.indexOf('/', i + 1))
         ancestors.push(activeFile.slice(0, i))
@@ -194,7 +193,7 @@ function Tree({
         {children ? (
           <>
             <Arrow size={13} className="shrink-0 text-[#788293]" />
-            <Folder size={15} strokeWidth={1.6} className="shrink-0 fill-[#e6e9ef] text-[#667284]" />
+            <Folder size={16} strokeWidth={1.6} className="shrink-0 fill-primary/15 text-[var(--link)]" />
           </>
         ) : (
           <span className="ml-[17px] flex w-[15px] shrink-0 justify-center">
@@ -202,11 +201,10 @@ function Tree({
           </span>
         )}
         <span
-          className={`truncate ${!path ? 'max-w-[85%] shrink-0 font-semibold' : name === 'node_modules' ? 'text-[#ad581a]' : ''}`}
+          className={`truncate ${!path ? 'font-semibold' : name === 'node_modules' ? 'text-[#ad581a]' : ''}`}
         >
           {name}
         </span>
-        {!path && <span className="truncate text-xs text-[#68758b]">{location}</span>}
       </button>
     )
   }

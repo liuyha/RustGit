@@ -155,32 +155,40 @@ export function Terminal({ reserve, s, update, session, save, onFile, onSwitch }
               >
                 {t('会话 ', 'Session ') + tab.number}
               </button>
-              <button
+              <Tool
                 className="tab-close"
-                aria-label={t('关闭会话 ', 'Close session ') + tab.number}
+                label={t('关闭会话 ', 'Close session ') + tab.number}
+                caption={t('关闭', 'Close')}
+                icon={X}
                 onClick={() => close(tab.id)}
-              >
-                <X size={13} />
-              </button>
+              />
             </div>
           ))}
         </div>
-        <Tool icon={Plus} label={t('新建终端', 'New terminal')} onClick={add} />
+        <Tool
+          icon={Plus}
+          label={t('新建终端', 'New terminal')}
+          caption={t('新建', 'New')}
+          onClick={add}
+        />
         <div className="flex-1" />
         <Tool
           icon={Trash2}
           disabled={!current || current.busy}
           label={t('清屏', 'Clear terminal')}
+          caption={t('清屏', 'Clear')}
           onClick={() => patch({ entries: [], matches: [] })}
         />
         <Tool
           icon={max ? Minimize2 : Maximize2}
           label={max ? t('还原终端', 'Restore terminal') : t('最大化终端', 'Maximize terminal')}
+          caption={max ? t('还原', 'Restore') : t('最大化', 'Max')}
           onClick={() => update({ terminal: max ? 'docked' : 'maximized' })}
         />
         <Tool
           icon={X}
           label={t('隐藏终端', 'Hide terminal')}
+          caption={t('隐藏', 'Hide')}
           onClick={() => update({ terminal: 'hidden' })}
         />
       </header>

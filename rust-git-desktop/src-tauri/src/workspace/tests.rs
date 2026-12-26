@@ -303,6 +303,8 @@ fn typed_profiles_inherit_and_defaults_apply_atomically_across_restarts() {
     let id = store.activate(&a, &a).unwrap().id;
     let other = store.activate(&b, &b).unwrap().id;
     let mut prefs = store.settings().unwrap();
+    assert!(prefs.show_icon_labels);
+    prefs.show_icon_labels = false;
     let mut profile = prefs.profile(&id).clone();
     profile.language = "English".into();
     profile.remember_mode = false;
@@ -417,6 +419,7 @@ fn upgrades_legacy_preferences_without_destroying_workspace_data() {
     assert_eq!(prefs.ai_profiles.global.language, "日本語");
     assert_eq!(prefs.ai_clients[1].timeout, 160);
     assert!(prefs.default_split);
+    assert!(prefs.show_icon_labels);
     store.apply(&prefs).unwrap();
     assert_eq!(prefs, store.settings().unwrap());
 }

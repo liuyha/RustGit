@@ -112,10 +112,11 @@ export function ReviewDialog({
               <Button
                 variant={approval.kind === 'rollback' ? 'destructive' : 'default'}
                 disabled={running}
+                title={label}
                 onClick={submit}
               >
                 <Icon />
-                {label}
+                <span className="icon-label">{label}</span>
               </Button>
             </>
           )}

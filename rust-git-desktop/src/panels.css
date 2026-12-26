@@ -1,22 +1,43 @@
+.repo-picker {
+  width: min(390px, 80vw);
+}
 .repo-list {
-  max-height: 38vh;
-  min-height: 74px;
+  max-height: min(40vh, 360px);
+  margin-top: 6px;
+}
+.repo-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-bottom: 2px;
 }
 .repo {
   display: flex;
-  width: 100%;
-  padding: 9px 9px;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
   gap: 10px;
-  align-items: flex-start;
-  border-radius: 6px;
-  text-align: left;
-  margin-bottom: 2px;
+  padding: 7px 8px;
+  border-radius: 5px;
+  outline: none;
 }
-.repo:hover,
+.repo-branch {
+  max-width: 42%;
+}
+.repo-path {
+  margin-top: 3px;
+}
+.repo-more {
+  margin-right: 3px;
+  outline: none;
+}
+.repo[data-highlighted],
+.repo-more[data-highlighted],
+.repo-row:has(.repo-more[data-state='open']) .repo,
 .tree-row:hover {
   background: var(--hover);
 }
-.repo[aria-pressed='true'],
+.repo[aria-current='true'],
 .tree-row[aria-pressed='true'] {
   background: var(--select);
 }
@@ -34,33 +55,13 @@
   color: white;
   flex-shrink: 0;
 }
-.repo[aria-pressed='true'] .text-muted-foreground {
+.repo[aria-current='true'] .text-muted-foreground {
   color: #50627d;
 }
-.repo-path {
-  display: flex;
-  min-width: 0;
-  white-space: nowrap;
-}
-.repo-path span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.repo-path .short-path {
-  display: none;
-}
-@container (max-width:282px) {
-  .repo-path .full-path {
-    display: none;
-  }
-  .repo-path .short-path {
-    display: block;
-  }
+.repo[aria-current='true'][data-highlighted] {
+  box-shadow: inset 0 0 0 1px var(--blue);
 }
 @container (max-width:250px) {
-  .repo-path {
-    font-size: 11.5px;
-  }
   .sidebar .panel-title {
     padding-left: 10px;
     padding-right: 5px;
@@ -89,14 +90,6 @@
 .group-row {
   font-weight: 500;
 }
-@container (max-width:233px) {
-  .repo-path .parent-path {
-    display: none;
-  }
-}
-.compact .repo {
-  padding-block: 4px;
-}
 .group-check,
 .change-row,
 .file-button {
@@ -106,20 +99,23 @@
   text-align: left;
 }
 .group-check {
+  position: relative;
   min-height: max(var(--row) + 1px, 1lh + 2px);
   border-radius: 4px;
   gap: 8px;
   background: #f3f5f8;
 }
-.group-check > button:not([role='checkbox']) {
+.group-toggle {
   align-self: stretch;
+  padding-left: 47px;
 }
-.group-check button:first-child {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  margin-right: -5px;
+.group-check [role='checkbox'] {
+  position: absolute;
+  left: 23px;
+}
+.group-toggle > svg {
+  position: absolute;
+  left: 3px;
   color: var(--icon);
 }
 .group-check:hover {

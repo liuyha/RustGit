@@ -73,9 +73,6 @@
   filter: brightness(0.85);
 }
 @media (max-width: 969px) {
-  [data-platform='windows'] .git-actions span {
-    display: none;
-  }
   [data-platform='windows'] .window-controls {
     padding-left: 4px;
   }

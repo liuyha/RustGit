@@ -111,6 +111,7 @@ export function AiSettingsPage({
           </Select>
         </label>
         <button
+          title={t('管理', 'Manage')}
           className="ai-link"
           onClick={() => {
             if (target) setPromptMode(target)
@@ -118,7 +119,7 @@ export function AiSettingsPage({
           }}
           aria-label={t(`管理${name}`, `Manage ${name}`)}
         >
-          {t('管理', 'Manage')} <ChevronRight size={13} />
+          <span className="icon-label">{t('管理', 'Manage')}</span> <ChevronRight size={13} />
         </button>
       </div>
     )
@@ -148,13 +149,22 @@ export function AiSettingsPage({
             role="group"
             aria-label={t('配置范围', 'Settings scope')}
           >
-            <button aria-pressed={!local} onClick={() => changeScope(false)}>
+            <button
+              title={t('全局默认', 'Global defaults')}
+              aria-pressed={!local}
+              onClick={() => changeScope(false)}
+            >
               <Globe size={14} />
-              {t('全局默认', 'Global defaults')}
+              <span className="icon-label">{t('全局默认', 'Global defaults')}</span>
             </button>
-            <button disabled={!repo.id} aria-pressed={local} onClick={() => changeScope(true)}>
+            <button
+              title={t('当前仓库', 'This repository')}
+              disabled={!repo.id}
+              aria-pressed={local}
+              onClick={() => changeScope(true)}
+            >
               <FolderGit2 size={14} />
-              {t('当前仓库', 'This repository')}
+              <span className="icon-label">{t('当前仓库', 'This repository')}</span>
             </button>
           </div>
           <div className="ai-scope-note">
@@ -176,12 +186,13 @@ export function AiSettingsPage({
             )}
           </div>
           <Button
+            title={t('输入预览…', 'Preview input…')}
             variant="outline"
             size="sm"
             className="ai-open-preview"
             onClick={() => setPreviewMode(mode)}
           >
-            <Eye size={14} /> {t('输入预览…', 'Preview input…')}
+            <Eye size={14} /> <span className="icon-label">{t('输入预览…', 'Preview input…')}</span>
           </Button>
         </div>
         <h3>{t('通用', 'General')}</h3>

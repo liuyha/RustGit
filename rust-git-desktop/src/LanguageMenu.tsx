@@ -48,7 +48,7 @@ export function LanguageMenu({ value, onChange, disabled }: Props & { disabled?:
           disabled={disabled}
         >
           <Languages size={17} />
-          <span>{t('中文', 'EN')}</span>
+          <span className="icon-label">{t('中文', 'EN')}</span>
           <ChevronDown size={13} />
         </button>
       }

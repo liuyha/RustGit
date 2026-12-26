@@ -51,8 +51,6 @@
 }
 .tab-close {
   border-radius: 4px;
-  display: grid;
-  place-items: center;
   height: 18px;
   width: 18px;
   color: #657082;
@@ -228,7 +226,6 @@
   }
 }
 @media (max-width: 730px) {
-  .window-actions .terminal-toggle span,
   .terminal-separator {
     display: none;
   }

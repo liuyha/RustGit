@@ -193,6 +193,7 @@ export function Editor(p: Props) {
         />
         <Tool
           label={t('刷新仓库', 'Refresh repository')}
+          caption={t('刷新', 'Refresh')}
           className="ml-auto"
           icon={RefreshCw}
           onClick={p.refresh}

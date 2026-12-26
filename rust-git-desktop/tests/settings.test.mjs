@@ -83,6 +83,19 @@ test('中英文搜索语言切换直达外观设置，输出语言单独指向�
   }
 })
 
+test('图标按钮名称默认开启，独立于日志引用标签并可在外观页撤销', () => {
+  const base = { ...defaultPreferences, ...defaultLayout(1380) }
+  assert.equal(base.showIconLabels, true)
+  for (const query of ['显示图标按钮名称', '图标文字', 'show icon button labels']) {
+    assert.deepEqual(settingsPages(filterSettingsTree(query)), ['appearance'])
+  }
+  const draft = { ...base, showIconLabels: false }
+  assert.deepEqual([...changedPages(base, draft, false)], ['appearance'])
+  assert.deepEqual(undoPage({ showIconLabels: false, showLabels: false }, 'appearance'), {
+    showLabels: false,
+  })
+})
+
 test('按父路径和关键词搜索全部 13 页，单页撤销保留其他更改', () => {
   assert.equal(settingsPages(settingsTree).length, 13)
   assert.deepEqual(settingsPages(filterSettingsTree('系统设置 SOCKS5')), ['proxy'])

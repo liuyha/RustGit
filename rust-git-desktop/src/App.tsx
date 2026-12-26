@@ -36,7 +36,7 @@ import { explain } from './errors'
 import { Toolbar } from './Toolbar'
 import { Editor } from './Editor'
 import { CommitPanel } from './CommitPanel'
-import { Sidebar } from './Sidebar'
+import { Sidebar, SidebarTools } from './Sidebar'
 import { useDesktop, type Workbench } from './useDesktop'
 import { filename, shortId, type View } from './workspace'
 import { newTerminal, type TerminalState } from './terminalCommands'
@@ -61,17 +61,26 @@ function Welcome({ app: a }: { app: Workbench }) {
             <Folders size={17} />
             {t('仓库', 'Repositories')}
           </span>
-          <button onClick={() => a.show({ kind: 'settings', page: 'appearance' })}>
+          <button
+            title={t('外观与布局', 'Appearance & Layout')}
+            onClick={() => a.show({ kind: 'settings', page: 'appearance' })}
+          >
             <Palette size={17} />
-            {t('外观与布局', 'Appearance & Layout')}
+            <span className="icon-label">{t('外观与布局', 'Appearance & Layout')}</span>
           </button>
-          <button onClick={() => a.show({ kind: 'settings', page: 'assistant' })}>
+          <button
+            title={t('提交助手', 'Commit Assistant')}
+            onClick={() => a.show({ kind: 'settings', page: 'assistant' })}
+          >
             <Sparkles size={17} />
-            {t('提交助手', 'Commit Assistant')}
+            <span className="icon-label">{t('提交助手', 'Commit Assistant')}</span>
           </button>
-          <button onClick={() => a.show({ kind: 'help', page: 'about' })}>
+          <button
+            title={t('关于 RustGit', 'About RustGit')}
+            onClick={() => a.show({ kind: 'help', page: 'about' })}
+          >
             <Info size={17} />
-            {t('关于 RustGit', 'About RustGit')}
+            <span className="icon-label">{t('关于 RustGit', 'About RustGit')}</span>
           </button>
         </aside>
       )}
@@ -101,26 +110,32 @@ function Welcome({ app: a }: { app: Workbench }) {
                 )}
           </p>
           <div className="welcome-buttons mt-6 flex flex-wrap items-center gap-3">
-            <Button disabled={busy || !native} onClick={() => a.show({ kind: 'open' })}>
+            <Button
+              title={t('打开仓库…', 'Open repository…')}
+              disabled={busy || !native}
+              onClick={() => a.show({ kind: 'open' })}
+            >
               <FolderOpen />
-              {t('打开仓库…', 'Open repository…')}
-              <kbd>{modifier}O</kbd>
+              <span className="icon-label">{t('打开仓库…', 'Open repository…')}</span>
+              <kbd className="icon-label">{modifier}O</kbd>
             </Button>
             <Button
+              title={t('新建仓库…', 'New repository…')}
               disabled={busy || !native || !!boot.storageError}
               variant="outline"
               onClick={() => a.show({ kind: 'new' })}
             >
               <FolderPlus />
-              {t('新建仓库…', 'New repository…')}
+              <span className="icon-label">{t('新建仓库…', 'New repository…')}</span>
             </Button>
             <Button
+              title={t('克隆…', 'Clone…')}
               disabled={busy || !native || !!boot.storageError}
               variant="outline"
               onClick={() => a.show({ kind: 'clone' })}
             >
               <CloudDownload />
-              {t('克隆…', 'Clone…')}
+              <span className="icon-label">{t('克隆…', 'Clone…')}</span>
             </Button>
           </div>
           {busy && (
@@ -161,12 +176,14 @@ function Welcome({ app: a }: { app: Workbench }) {
                 <Tool
                   icon={FolderSearch}
                   label={t('重新定位', 'Locate workspace') + ' ' + filename(w.root)}
+                  caption={t('定位', 'Locate')}
                   disabled={busy}
                   onClick={() => a.show({ kind: 'locate', workspace: w })}
                 />
                 <Tool
                   icon={X}
                   label={t('移除记录', 'Remove record')}
+                  caption={t('移除', 'Remove')}
                   onClick={() => a.show({ kind: 'remove', workspace: w })}
                 />
               </div>
@@ -252,12 +269,16 @@ function Notifications({ app: a }: { app: Workbench }) {
   return (
     <Menu
       trigger={
-        <button className="tool relative" aria-label={t('通知', 'Notifications')}>
-          <Bell size={14} />
+        <Tool
+          className="relative"
+          icon={Bell}
+          label={t('通知', 'Notifications')}
+          caption={t('通知', 'Alerts')}
+        >
           {!!a.notifications.length && (
             <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
           )}
-        </button>
+        </Tool>
       }
     >
       <div className="flex w-[min(320px,80vw)] items-center gap-2 px-2 py-1">
@@ -356,11 +377,23 @@ function Messages({ app: a }: { app: Workbench }) {
             {action}
           </button>
           {!boot.storageError && !saveError && !s?.pending && !s?.retryPush && (
-            <Tool icon={X} label={t('关闭提示', 'Dismiss')} onClick={() => setHidden(true)} />
+            <Tool
+              icon={X}
+              label={t('关闭提示', 'Dismiss')}
+              caption={t('关闭', 'Dismiss')}
+              onClick={() => setHidden(true)}
+            />
           )}
         </>
       ) : (
-        !boot.storageError && <Tool icon={X} label={t('关闭提示', 'Dismiss')} onClick={click} />
+        !boot.storageError && (
+          <Tool
+            icon={X}
+            label={t('关闭提示', 'Dismiss')}
+            caption={t('关闭', 'Dismiss')}
+            onClick={click}
+          />
+        )
       )}
     </div>
   )
@@ -378,7 +411,7 @@ export function App() {
   }, [a.resetKey])
   const narrow = width < 600
   const stacked = !narrow && width < 970
-  const stripes = mac && width >= 1120 && !!s
+  const stripes = width >= 1120 && !!s
   const left = narrow ? drawer === 'left' : v?.showLeft
   const right = (a.generation && !a.modal) || (narrow ? drawer === 'right' : v?.showRight)
   const screen =
@@ -545,6 +578,9 @@ export function App() {
           create={create}
           clone={() => show({ kind: 'clone' })}
           select={a.select}
+          remove={(workspace) => show({ kind: 'remove', workspace })}
+          locate={(workspace) => show({ kind: 'locate', workspace })}
+          unavailable={a.unavailable}
           refresh={refresh}
           branch={checkout}
           push={() => a.review('push')}
@@ -569,25 +605,24 @@ export function App() {
         />
         {stripes && v && (
           <div className="tool-stripe">
-            <Tool
-              icon={Folders}
-              label={t('仓库侧栏', 'Repository sidebar')}
-              aria-pressed={left}
-              data-panel="left"
-              onClick={() => toggle('left')}
+            <SidebarTools
+              active={left ? v.sidebar : undefined}
+              onSelect={(sidebar) => view({ sidebar, showLeft: !left || v.sidebar !== sidebar })}
             />
             <Tool
               className="mt-auto"
               data-panel="terminal"
               icon={SquareTerminal}
-              label={t('终端', 'Terminal') + ' (⌥F12)'}
+              label={t('终端', 'Terminal') + (mac ? ' (⌥F12)' : ' (Alt+F12)')}
               aria-label={t('终端', 'Terminal')}
+              caption={t('终端', 'Terminal')}
               aria-pressed={v.terminal !== 'hidden'}
               onClick={() => toggle('terminal')}
             />
             <Tool
               icon={History}
               label={t('打开日志', 'Show log')}
+              caption={t('日志', 'Log')}
               data-panel="log"
               aria-pressed={!v.activeFile && !a.target && v.terminal !== 'maximized'}
               onClick={() => file('')}
@@ -628,11 +663,8 @@ export function App() {
                   }}
                   onFile={file}
                   onBranch={checkout}
-                  select={a.select}
-                  open={open}
-                  remove={(workspace) => show({ kind: 'remove', workspace })}
-                  locate={(workspace) => show({ kind: 'locate', workspace })}
-                  unavailable={a.unavailable}
+                  stripes={stripes}
+                  key={v.sidebar}
                 />
               )}
               {left && !narrow && (
@@ -713,6 +745,7 @@ export function App() {
             <Tool
               icon={GitCommitHorizontal}
               label={t('提交面板', 'Commit panel')}
+              caption={t('提交', 'Commit')}
               aria-pressed={right}
               data-panel="right"
               onClick={() => toggle('right')}
@@ -735,6 +768,14 @@ export function App() {
       <Toaster
         position={mac ? 'bottom-right' : 'bottom-center'}
         closeButton
+        icons={{
+          close: (
+            <>
+              <X size={14} />
+              <span className="icon-label">{t('关闭', 'Close')}</span>
+            </>
+          ),
+        }}
         theme={a.settings.theme}
         containerAriaLabel={t('通知', 'Notifications')}
         toastOptions={{

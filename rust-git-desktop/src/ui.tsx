@@ -44,14 +44,20 @@ export function RepoIcon({ name }: { name: string }) {
 export function Tool({
   icon: Icon,
   label,
+  caption = label,
   className,
+  children,
   ...props
-}: ComponentProps<'button'> & { icon: LucideIcon; label: string }) {
+}: ComponentProps<'button'> & { icon: LucideIcon; label: string; caption?: string }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button type="button" className={cn('tool', className)} aria-label={label} {...props}>
           <Icon size={16} />
+          <span className="icon-label" aria-hidden>
+            {caption}
+          </span>
+          {children}
         </button>
       </TooltipTrigger>
       <TooltipContent sideOffset={4} className="bg-[#31343b] px-2 py-1 text-white">
@@ -145,7 +151,12 @@ export function SearchField({
           }
         }}
       />
-      <Tool label={t('关闭搜索', 'Close search')} icon={X} onClick={onClose} />
+      <Tool
+        label={t('关闭搜索', 'Close search')}
+        caption={t('关闭', 'Close')}
+        icon={X}
+        onClick={onClose}
+      />
     </div>
   )
 }

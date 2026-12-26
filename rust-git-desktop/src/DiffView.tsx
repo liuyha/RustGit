@@ -97,7 +97,7 @@ export function DiffView({
   }, [long, patch, rows, selectable, picks, indices, choose, t])
   return (
     <section className="git-diff">
-      <div className="flex min-w-0 shrink-0 items-center gap-2 border-b px-3 py-2">
+      <div className="diff-header flex min-w-0 shrink-0 items-center gap-2 border-b px-3 py-2">
         <FileIcon path={path} />
         <strong className="truncate" title={path}>
           {path}
@@ -110,24 +110,33 @@ export function DiffView({
         {!long && (
           <div className="diff-modes flex">
             <button
+              title={t('统一', 'Unified')}
               aria-label={t('统一', 'Unified')}
               aria-pressed={!paired}
               onClick={() => setPaired(false)}
             >
               <Rows3 size={14} />
-              <span>{t('统一', 'Unified')}</span>
+              <span className="icon-label">{t('统一', 'Unified')}</span>
             </button>
             <button
+              title={t('左右对照', 'Side by side')}
               aria-label={t('左右对照', 'Side by side')}
               aria-pressed={paired}
               onClick={() => setPaired(true)}
             >
               <Columns2 size={14} />
-              <span>{t('左右对照', 'Side by side')}</span>
+              <span className="icon-label">{t('左右对照', 'Side by side')}</span>
             </button>
           </div>
         )}
-        {close && <Tool icon={X} label={t('关闭差异', 'Close diff')} onClick={close} />}
+        {close && (
+          <Tool
+            icon={X}
+            label={t('关闭差异', 'Close diff')}
+            caption={t('关闭', 'Close')}
+            onClick={close}
+          />
+        )}
       </div>
       {indexView && (
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-muted/40 px-3 py-1.5 text-xs">

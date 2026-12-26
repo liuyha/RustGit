@@ -108,23 +108,6 @@
   max-height: 55vh;
   overflow: auto;
 }
-.repo-more {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  opacity: 0;
-}
-.repo-row:hover .repo-more,
-.repo-more:focus,
-.repo-more[data-state='open'] {
-  opacity: 1;
-}
-.repo-path {
-  display: block;
-}
-.repo-path > span {
-  display: block;
-}
 .push-count,
 .batch-number {
   display: inline-grid;
@@ -615,54 +598,12 @@
   min-height: 190px;
 }
 
-/* Keep the current repository and branch readable before displaying optional labels. */
-@media (max-width: 1230px) {
-  .git-actions:lang(en) span {
-    display: none;
-  }
-}
 @media (max-width: 699px) {
   .topbar .git-actions .top-button:first-child {
     display: none;
   }
   .topbar .separator.after-branch {
     margin: 0 1px;
-  }
-}
-@container (width < 256px) {
-  .sidebar .sidebar-tabs:lang(en) .tab svg {
-    display: none;
-  }
-}
-@container (width < 235px) {
-  .sidebar .sidebar-tabs .tab {
-    white-space: nowrap;
-  }
-  .sidebar .sidebar-tabs .tab > svg {
-    display: none;
-  }
-  .sidebar .sidebar-tabs:lang(en) {
-    padding-inline: 6px 2px;
-    gap: 5px;
-  }
-  .sidebar .sidebar-tabs:lang(en) .tab {
-    font-size: 12px;
-  }
-}
-@container (width < 190px) {
-  .sidebar .sidebar-tabs:lang(en) .tab {
-    width: 26px;
-    justify-content: center;
-  }
-  .sidebar .sidebar-tabs:lang(en) .tab > svg {
-    display: block;
-  }
-  .sidebar .sidebar-tabs:lang(en) .tab span {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
   }
 }
 
@@ -759,13 +700,6 @@
   }
 }
 @container (width < 470px) {
-  .stacked .commit-mode-row .mode-picker svg:first-child,
-  .stacked .generation-tools:lang(en) svg.lucide-sparkles {
-    display: none;
-  }
-  .stacked .generation-tools:lang(en) .tool {
-    width: 18px;
-  }
   .stacked .generation-tools:has(.cancel-generation) {
     flex-wrap: wrap;
   }

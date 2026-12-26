@@ -225,12 +225,12 @@ export function BatchDialog({
               <Button
                 className="generate-action"
                 data-generating="false"
-                title={hint}
+                title={t('一键生成提交说明', 'Generate all messages') + ' · ' + hint}
                 disabled={!ok}
                 onClick={() => generate({ plan })}
               >
                 <Sparkles />
-                {t('一键生成提交说明', 'Generate all messages')}
+                <span className="icon-label">{t('一键生成提交说明', 'Generate all messages')}</span>
               </Button>
             )}
           </>
@@ -344,6 +344,7 @@ export function BatchDialog({
                 )}
           </span>
           <Button
+            title={replacing ? t('确认替换', 'Replace plan') : t('重新分组', 'Regroup')}
             variant="outline"
             size="sm"
             disabled={busy || !prep.selection.length}
@@ -356,7 +357,9 @@ export function BatchDialog({
             }}
           >
             <RefreshCw />
-            {replacing ? t('确认替换', 'Replace plan') : t('重新分组', 'Regroup')}
+            <span className="icon-label">
+              {replacing ? t('确认替换', 'Replace plan') : t('重新分组', 'Regroup')}
+            </span>
           </Button>
         </div>
       )}
@@ -411,18 +414,19 @@ export function BatchDialog({
                 <Tool
                   icon={Sparkles}
                   label={t('重新生成说明…', 'Regenerate message…')}
+                  caption={t('重新生成', 'Redo')}
                   disabled={stale || !canCommit}
                   onClick={() => generate({ batchId: batch.id })}
                 />
                 <Menu
                   trigger={
-                    <button
-                      className="tool"
-                      aria-label={t('合并批次 ', 'Merge group ') + (i + 1)}
+                    <Tool
+                      icon={Merge}
+
+                      label={t('合并批次 ', 'Merge group ') + (i + 1)}
                       disabled={stale || plan.batches.length === 1}
-                    >
-                      <Merge size={15} />
-                    </button>
+                      caption={t('合并', 'Merge')}
+                    />
                   }
                 >
                   {plan.batches.map((b, j) =>
@@ -440,12 +444,14 @@ export function BatchDialog({
                   icon={ArrowUp}
                   disabled={stale || i === 0}
                   label={t('向上移动', 'Move up')}
+                  caption={t('上移', 'Up')}
                   onClick={() => shift(i, -1)}
                 />
                 <Tool
                   icon={ArrowDown}
                   disabled={stale || i === plan.batches.length - 1}
                   label={t('向下移动', 'Move down')}
+                  caption={t('下移', 'Down')}
                   onClick={() => shift(i, 1)}
                 />
               </div>
@@ -484,13 +490,13 @@ export function BatchDialog({
                     {stats([path])}
                     <Menu
                       trigger={
-                        <button
+                        <Tool
+                          icon={ChevronDown}
                           disabled={stale}
-                          className="tool"
-                          aria-label={t('移动文件 ', 'Move file ') + path}
-                        >
-                          <ChevronDown size={15} />
-                        </button>
+
+                          label={t('移动文件 ', 'Move file ') + path}
+                          caption={t('移动', 'Move')}
+                        />
                       }
                     >
                       {plan.batches.map((target, j) =>

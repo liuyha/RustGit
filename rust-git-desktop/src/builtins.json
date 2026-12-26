@@ -71,6 +71,7 @@
       "overrides": {}
     },
     "uiLanguage": "system",
+    "showIconLabels": true,
     "theme": "light",
     "fontFamily": "JetBrains Mono",
     "fontSize": 13,

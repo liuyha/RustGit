@@ -21,7 +21,7 @@ export type SettingsNode =
   | { id: SettingsPage; label: string; keywords: string }
 
 const pageFields: Record<SettingsPage, (keyof SettingsValue)[]> = {
-  appearance: ['uiLanguage', 'theme', 'compact', 'left', 'right', 'details'],
+  appearance: ['uiLanguage', 'theme', 'compact', 'showIconLabels', 'left', 'right', 'details'],
   font: ['fontFamily', 'fontSize', 'lineHeight'],
   proxy: ['proxy'],
   records: [],
@@ -65,7 +65,8 @@ function makeSettingsTree(locale: Locale): SettingsNode[] {
             'internationalization theme light dark follow system default density compact ' +
             'workspace repository sidebar commit panel details restore layout ' +
             '主题 亮色 浅色 深色 暗色 跟随系统 界面密度 标准 紧凑模式 ' +
-            '工作区面板 仓库侧栏 提交面板 提交详情 恢复默认布局',
+            '显示图标按钮名称 图标文字 工具栏 show icon button labels names toolbar ' +
+            '工作区面板 仓库侧栏 分支与项目 提交面板 提交详情 恢复默认布局',
         },
         {
           id: 'font',

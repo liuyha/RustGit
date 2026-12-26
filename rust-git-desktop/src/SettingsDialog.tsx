@@ -197,7 +197,15 @@ export function SettingsDialog({
     if (all) setInvalid(false)
   }
   function toggle(
-    key: 'left' | 'right' | 'details' | 'showLabels' | 'showHash' | 'showPaths' | 'lineNumbers',
+    key:
+      | 'left'
+      | 'right'
+      | 'details'
+      | 'showIconLabels'
+      | 'showLabels'
+      | 'showHash'
+      | 'showPaths'
+      | 'lineNumbers',
     label: string,
     hint?: string,
   ) {
@@ -346,9 +354,14 @@ export function SettingsDialog({
         <Row label={t('主题', 'Theme')}>
           <div className="settings-choice theme-choice" role="group" aria-label={t('主题', 'Theme')}>
             {themes.map(([id, label, Icon]) => (
-              <button key={id} aria-pressed={draft.theme === id} onClick={() => edit({ theme: id })}>
+              <button
+                key={id}
+                title={label}
+                aria-pressed={draft.theme === id}
+                onClick={() => edit({ theme: id })}
+              >
                 <Icon size={14} />
-                {label}
+                <span className="icon-label">{label}</span>
               </button>
             ))}
           </div>
@@ -359,11 +372,19 @@ export function SettingsDialog({
           [t('标准', 'Default'), t('紧凑', 'Compact')],
           t('调整工具栏高度和列表行距。', 'Adjust toolbar height and list spacing.'),
         )}
+        {toggle(
+          'showIconLabels',
+          t('显示图标按钮名称', 'Show icon button labels'),
+          t('关闭后，将鼠标移到图标上仍可查看名称。', 'When off, hover over an icon to see its name.'),
+        )}
         <h3>{t('工作区面板', 'Workspace panels')}</h3>
         {toggle(
           'left',
-          t('仓库侧栏', 'Repository sidebar'),
-          t('浏览仓库、分支和项目文件。', 'Browse repositories, branches, and project files.'),
+          t('分支与项目侧栏', 'Branches and project sidebar'),
+          t(
+            '浏览分支和项目文件。点击顶部仓库名切换仓库。',
+            'Browse branches and files. Click the repository name at the top to switch.',
+          ),
         )}
         {toggle(
           'right',
@@ -375,9 +396,13 @@ export function SettingsDialog({
           t('提交详情', 'Commit details'),
           t('在日志下方显示，开启后会收起终端。', 'Show details below the log and hide the terminal.'),
         )}
-        <button className="restore-layout" onClick={() => restore(false)}>
+        <button
+          title={t('恢复默认布局', 'Restore default layout')}
+          className="restore-layout"
+          onClick={() => restore(false)}
+        >
           <RotateCcw size={14} />
-          {t('恢复默认布局', 'Restore default layout')}
+          <span className="icon-label">{t('恢复默认布局', 'Restore default layout')}</span>
         </button>
       </>
     ),

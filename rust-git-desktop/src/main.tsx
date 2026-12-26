@@ -7,6 +7,7 @@ import './styles.css'
 import './theme.css'
 import './desktop.css'
 import './macos.css'
+import './icon-labels.css'
 
 // Include menus, tooltips and dialogs portalled outside the workbench.
 document.documentElement.dataset.platform = mac ? 'macos' : 'windows'

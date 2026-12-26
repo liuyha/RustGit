@@ -27,7 +27,7 @@ export function PanelSplitter({ side, size, limit, resize }: SplitterProps) {
         horizontal
           ? t('调节终端高度', 'Resize terminal')
           : left
-            ? t('调整仓库侧栏宽度', 'Resize repository sidebar')
+            ? t('调整分支与项目侧栏宽度', 'Resize branches and project sidebar')
             : t('调整提交面板宽度', 'Resize commit panel')
       }
       aria-orientation={horizontal ? 'horizontal' : 'vertical'}

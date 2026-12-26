@@ -4,6 +4,7 @@ import { rowDestination, useRowWindow } from './useRowWindow'
 import {
   ArrowDownWideNarrow,
   ArrowUpWideNarrow,
+  CalendarDays,
   CaseSensitive,
   Regex,
   Ellipsis,
@@ -11,6 +12,7 @@ import {
   Check,
   ChevronDown,
   Copy,
+  Folder,
   GitBranch,
   GitBranchPlus,
   GitCommitHorizontal,
@@ -18,7 +20,9 @@ import {
   PanelBottom,
   Search,
   Tag,
+  UserRound,
   X,
+  type LucideIcon,
 } from 'lucide-react'
 import { bounds, type Facets } from './logFilter'
 import { api } from './api'
@@ -150,9 +154,12 @@ const Details = memo(function Details({
           </span>
           <Menu
             trigger={
-              <button className="tool ml-auto" aria-label={t('详情选项', 'Detail options')}>
-                <Ellipsis size={16} />
-              </button>
+              <Tool
+                className="ml-auto"
+                icon={Ellipsis}
+                label={t('详情选项', 'Detail options')}
+                caption={t('更多', 'More')}
+              />
             }
           >
             <Option icon={Copy} onClick={() => void copy(commit.title, t('标题', 'Title'), t)}>
@@ -168,6 +175,7 @@ const Details = memo(function Details({
           <Tool
             icon={GitBranchPlus}
             label={t('从此处新建分支', 'New branch from here')}
+            caption={t('新建', 'Branch')}
             onClick={branch}
           />
         </div>
@@ -177,10 +185,11 @@ const Details = memo(function Details({
         </div>
         <button
           className="copy-hash mt-2 flex items-center gap-1"
-          title={commit.oid}
+          title={t('复制提交号', 'Copy commit hash') + ' · ' + commit.oid}
           onClick={() => copy(commit.oid, t('提交号', 'Commit hash'), t)}
         >
           <Copy size={13} />
+          <span className="icon-label">{t('复制', 'Copy')}</span>
           {shortId(commit.oid)}
         </button>
       </section>
@@ -271,7 +280,19 @@ export function LogView({
   const [facetsError, setFacetsError] = useState('')
   const facetRequest = useRef(0)
   const loadingFacets = useRef(false)
-  const { showLabels, showHash } = s.catalog.settings
+  const { showLabels, showHash, showIconLabels } = s.catalog.settings
+  function filterButton(Icon: LucideIcon, label: string, value?: string) {
+    return (
+      <button className="filter" aria-label={label} title={value || label} aria-pressed={!!value}>
+        {value || showIconLabels ? (
+          <span className="truncate">{value || label}</span>
+        ) : (
+          <Icon size={15} />
+        )}
+        <ChevronDown size={12} />
+      </button>
+    )
+  }
   const filtered = !!(query || author || directory || days || filter)
   const dateOptions = new Map([
     [0, t('全部日期', 'All dates')],
@@ -542,23 +563,28 @@ export function LogView({
         {children}
         {!hidden && (
           <div className="log-actions flex items-center gap-1">
-            <Tool label={t('定位到 HEAD', 'Go to HEAD')} icon={LocateFixed} onClick={locate} />
+            <Tool
+              label={t('定位到 HEAD', 'Go to HEAD')}
+              caption={t('定位', 'HEAD')}
+              icon={LocateFixed}
+              onClick={locate}
+            />
             <Tool
               label={t('切换提交顺序', 'Toggle order')}
+              caption={t('排序', 'Sort')}
               icon={ascending ? ArrowUpWideNarrow : ArrowDownWideNarrow}
               onClick={() => setAscending(!ascending)}
             />
             <Tool
               label={t('提交详情', 'Commit details')}
+              caption={t('详情', 'Details')}
               icon={PanelBottom}
               aria-pressed={showDetails}
               onClick={toggleDetails}
             />
             <Menu
               trigger={
-                <button className="tool" aria-label={t('日志选项', 'Log options')}>
-                  <Ellipsis size={16} />
-                </button>
+                <Tool icon={Ellipsis} label={t('日志选项', 'Log options')} caption={t('更多', 'More')} />
               }
             >
               <Option chosen={showLabels} onClick={() => toggleLog('showLabels')}>
@@ -599,11 +625,19 @@ export function LogView({
                 if (e.key === 'Escape' && !e.nativeEvent.isComposing) setQuery('')
               }}
             />
-            {query && <Tool label={t('清空搜索', 'Clear')} icon={X} onClick={() => setQuery('')} />}
+            {query && (
+              <Tool
+                label={t('清空搜索', 'Clear')}
+                caption={t('清空', 'Clear')}
+                icon={X}
+                onClick={() => setQuery('')}
+              />
+            )}
             <Tool
               className="mode"
               icon={CaseSensitive}
               label={t('区分大小写', 'Match case')}
+              caption={t('大小写', 'Case')}
               aria-pressed={matchCase}
               onClick={() => setMatchCase(!matchCase)}
             />
@@ -611,17 +645,13 @@ export function LogView({
               className="mode"
               icon={Regex}
               label={t('正则表达式', 'Regular expression')}
+              caption={t('正则', 'Regex')}
               aria-pressed={regex}
               onClick={() => setRegex(!regex)}
             />
           </label>
           <Menu
-            trigger={
-              <button className="filter" aria-pressed={!!filter}>
-                <span className="truncate">{filter ? shortRef(filter) : t('分支', 'Branch')}</span>
-                <ChevronDown size={12} />
-              </button>
-            }
+            trigger={filterButton(GitBranch, t('分支', 'Branch'), filter ? shortRef(filter) : undefined)}
           >
             <Option onClick={() => setFilter(null)} chosen={!filter}>
               {t('全部引用', 'All refs')}
@@ -632,15 +662,7 @@ export function LogView({
               </Option>
             ))}
           </Menu>
-          <Menu
-            onOpenChange={loadFacets}
-            trigger={
-              <button className="filter" aria-label={t('作者', 'Author')} aria-pressed={!!author}>
-                <span className="truncate">{author || t('作者', 'Author')}</span>
-                <ChevronDown size={12} />
-              </button>
-            }
-          >
+          <Menu onOpenChange={loadFacets} trigger={filterButton(UserRound, t('作者', 'Author'), author)}>
             <Option onClick={() => setAuthor('')} chosen={!author}>
               {t('所有作者', 'All authors')}
             </Option>
@@ -653,12 +675,11 @@ export function LogView({
                 ))}
           </Menu>
           <Menu
-            trigger={
-              <button className="filter" aria-pressed={!!days}>
-                <span className="truncate">{days ? dateOptions.get(days) : t('日期', 'Date')}</span>
-                <ChevronDown size={12} />
-              </button>
-            }
+            trigger={filterButton(
+              CalendarDays,
+              t('日期', 'Date'),
+              days ? dateOptions.get(days) : undefined,
+            )}
           >
             {[...dateOptions].map(([n, label]) => (
               <Option key={n} chosen={days === n} onClick={() => setDays(n)}>
@@ -666,20 +687,7 @@ export function LogView({
               </Option>
             ))}
           </Menu>
-          <Menu
-            onOpenChange={loadFacets}
-            trigger={
-              <button
-                className="filter"
-                aria-label={t('路径', 'Path')}
-                aria-pressed={!!directory}
-                title={directory || undefined}
-              >
-                <span className="truncate">{directory || t('路径', 'Path')}</span>
-                <ChevronDown size={12} />
-              </button>
-            }
-          >
+          <Menu onOpenChange={loadFacets} trigger={filterButton(Folder, t('路径', 'Path'), directory)}>
             <Option chosen={!directory} onClick={() => setDirectory('')}>
               {t('所有路径', 'All paths')}
             </Option>
@@ -694,6 +702,7 @@ export function LogView({
           <Tool
             icon={RotateCcw}
             label={t('重置筛选', 'Reset filters')}
+            caption={t('重置', 'Reset')}
             disabled={!filtered && !ascending && !matchCase && !regex}
             onClick={locate}
           />

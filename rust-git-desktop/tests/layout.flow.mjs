@@ -100,7 +100,7 @@ export async function verify(app) {
   await draft.waitFor({ state: 'hidden' })
 
   await viewport(1380, 880)
-  const left = page.getByRole('separator', { name: '调整仓库侧栏宽度' })
+  const left = page.getByRole('separator', { name: '调整分支与项目侧栏宽度' })
   const right = page.getByRole('separator', { name: '调整提交面板宽度' })
   for (const [handle, key, original] of [
     [left, 'ArrowRight', 248],

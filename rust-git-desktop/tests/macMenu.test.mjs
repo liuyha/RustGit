@@ -69,7 +69,7 @@ test('最近仓库和分支按原始标识执行操作，菜单保留同名路�
 
 test('macOS 菜单跟随面板和源码查找状态，弹窗、后台任务和待核对操作限制相应命令', () => {
   const items = menu({ s: session })
-  assert.equal(find(items, '视图', '仓库侧栏').checked, true)
+  assert.equal(find(items, '视图', '分支与项目侧栏').checked, true)
   assert.equal(find(items, '视图', '提交面板').checked, false)
   assert.equal(find(items, '视图', '搜索日志').accelerator, 'Cmd+F')
   const file = menu({ s: { ...session, saved: { view: { activeFile: 'index.ts' } } } })

@@ -13,6 +13,8 @@
 }
 
 .diff-modes {
+  flex-shrink: 0;
+  white-space: nowrap;
   background: #f3f4f6;
   padding: 2px;
   border: 1px solid #dfe1e5;
@@ -98,8 +100,7 @@
 }
 
 @container (max-width: 560px) {
-  .diff-directory,
-  .diff-modes button span {
+  .diff-directory {
     display: none;
   }
   .diff-line > span {
@@ -108,5 +109,20 @@
   }
   .diff-line > .diff-sign {
     flex-basis: 2ch;
+  }
+}
+@container (width < 490px) {
+  :root[data-icon-labels='true'] .diff-header:has(.diff-modes) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    row-gap: 5px;
+  }
+  .diff-header .diff-modes {
+    grid-column: 1 / 3;
+    justify-self: start;
+  }
+  .diff-header .tool {
+    grid-column: 3 / -1;
+    justify-self: end;
   }
 }

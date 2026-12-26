@@ -1,10 +1,17 @@
 import { useLayoutEffect } from 'react'
 import { fontStack, resolveTheme, type SettingsValue } from './settings'
 
-type Appearance = Pick<SettingsValue, 'theme' | 'fontFamily' | 'fontSize' | 'lineHeight'>
+type Appearance = Pick<
+  SettingsValue,
+  'theme' | 'fontFamily' | 'fontSize' | 'lineHeight' | 'showIconLabels'
+>
 
 // Dialogs, tooltips and menus render in portals outside the main application.
-export function useAppearance({ theme, fontFamily, fontSize, lineHeight }: Appearance) {
+export function useAppearance({ theme, fontFamily, fontSize, lineHeight, showIconLabels }: Appearance) {
+  useLayoutEffect(() => {
+    document.documentElement.dataset.iconLabels = String(showIconLabels)
+  }, [showIconLabels])
+
   useLayoutEffect(() => {
     const root = document.documentElement
     const system = window.matchMedia('(prefers-color-scheme: dark)')

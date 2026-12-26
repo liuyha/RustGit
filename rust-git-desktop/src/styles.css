@@ -413,11 +413,6 @@
   }
 }
 @media (max-width: 1100px) {
-  .language-switch {
-    width: 29px;
-    padding: 0;
-  }
-  .language-switch span,
   .language-switch svg:last-child {
     display: none;
   }
@@ -453,9 +448,6 @@
   }
 }
 @media (max-width: 859px) {
-  .git-actions span {
-    display: none;
-  }
   .app {
     grid-template-rows: 44px minmax(0, 1fr) 25px;
   }
@@ -591,23 +583,7 @@
 .stacked .commit-actions [data-slot='button'] {
   padding-inline: 10px;
 }
-@container (max-width:270px) {
-  .sidebar .panel-title:lang(en) {
-    gap: 8px;
-    padding-inline: 8px 4px;
-  }
-  .sidebar .panel-title:lang(en) .tab {
-    font-size: min(var(--app-font-size), 5.9cqw);
-  }
-}
 @container (max-width:215px) {
-  .sidebar .panel-title:lang(en) {
-    gap: 5px;
-    padding-inline: 6px 2px;
-  }
-  .sidebar .panel-title:lang(en) .tab {
-    font-size: 12px;
-  }
   .sidebar .panel-title {
     padding-left: 9px;
     gap: 8px;
@@ -616,26 +592,11 @@
   .sidebar .tool {
     width: 21px;
   }
-  .sidebar .panel-title .tab {
-    font-size: 12.5px;
-  }
-  .repo {
-    padding-inline: 5px;
-    gap: 6px;
-  }
-  .repo-icon {
-    width: 21px;
-    height: 21px;
-    font-size: 11px;
-  }
   .tree {
     font-size: 12.5px;
   }
   .tree-row {
     gap: 5px;
-  }
-  .repo-list {
-    padding-inline: 5px;
   }
 }
 @container (max-width:550px) {

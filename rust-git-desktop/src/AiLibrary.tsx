@@ -148,14 +148,14 @@ export function AiLibrary<T extends LibraryItem>({
           </div>
           <Menu
             trigger={
-              <button
-                className="tool ai-filter"
-                aria-label={filterLabel}
+              <Tool
+                icon={Funnel}
+                className="ai-filter"
+                label={filterLabel}
                 aria-pressed={!!category}
                 title={filterLabel + ' · ' + (category || allLabel)}
-              >
-                <Funnel size={15} />
-              </button>
+                caption={t('筛选', 'Filter')}
+              />
             }
           >
             {['', ...categories].map((name) => (
@@ -164,11 +164,17 @@ export function AiLibrary<T extends LibraryItem>({
               </Option>
             ))}
           </Menu>
-          <Tool icon={Plus} label={addLabel} onClick={() => setEditing('new')} />
+          <Tool
+            icon={Plus}
+            label={addLabel}
+            caption={t('新增', 'Add')}
+            onClick={() => setEditing('new')}
+          />
           <Tool
             icon={Trash2}
             className="ai-delete"
             label={t('删除 ', 'Delete ') + (item?.name ?? label)}
+            caption={t('删除', 'Delete')}
             disabled={!item || items.length === 1}
             title={items.length === 1 ? t('至少保留一项', 'Keep at least one item') : undefined}
             onClick={() => setRemoving(item)}
@@ -176,6 +182,7 @@ export function AiLibrary<T extends LibraryItem>({
           <Tool
             icon={Copy}
             label={t('复制 ', 'Copy ') + (item?.name ?? label)}
+            caption={t('复制', 'Copy')}
             disabled={!item}
             onClick={() => {
               if (item)
@@ -247,6 +254,7 @@ export function AiLibrary<T extends LibraryItem>({
               <Tool
                 icon={Pencil}
                 label={t('编辑 ', 'Edit ') + item.name}
+                caption={t('编辑', 'Edit')}
                 onClick={() => setEditing(item)}
               />
             </div>
@@ -267,8 +275,9 @@ export function AiLibrary<T extends LibraryItem>({
           </div>
           <div className="ai-details-scope">
             <span title={scope}>{scope}</span>
-            <button className="ai-link" onClick={back}>
-              {t('前往提交助手', 'Commit Assistant')} <ChevronRight size={13} />
+            <button title={t('前往提交助手', 'Commit Assistant')} className="ai-link" onClick={back}>
+              <span className="icon-label">{t('前往提交助手', 'Commit Assistant')}</span>{' '}
+              <ChevronRight size={13} />
             </button>
           </div>
           {target}

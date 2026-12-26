@@ -221,7 +221,7 @@
     color: var(--muted);
   }
   .entry[aria-selected='true'] :is(.date, .hash),
-  .repo[aria-pressed='true'] .text-muted-foreground {
+  .repo[aria-current='true'] .text-muted-foreground {
     color: #bdcae0;
   }
   .changed {

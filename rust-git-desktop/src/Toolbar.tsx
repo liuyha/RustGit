@@ -38,10 +38,11 @@ import { macMenu } from './macMenu'
 import { mac, macHost, modifier } from './platform'
 import { useEventCallback } from './useEventCallback'
 import { Menu, Option, RepoIcon, Tool, copy } from './ui'
+import { RepositoryList, type RepositoryListProps } from './RepositoryList'
 import { LanguageMenu } from './LanguageMenu'
 import type { LanguagePreference } from './locale'
 import { useText } from './localeContext'
-import { filename, shortRef, type Catalog, type Session } from './workspace'
+import { filename, shortRef } from './workspace'
 
 const win = native ? getCurrentWindow() : null
 function WindowControls() {
@@ -58,15 +59,24 @@ function WindowControls() {
   if (mac && win && macHost) {
     return max ? null : <div className="traffic-light-space" data-tauri-drag-region />
   }
+  const zoomLabel = mac
+    ? max
+      ? t('退出全屏', 'Exit fullscreen')
+      : t('全屏', 'Fullscreen')
+    : max
+      ? t('还原', 'Restore')
+      : t('最大化', 'Maximize')
   const minimize = (
     <button
       className="window-minimize"
+      title={t('最小化', 'Minimize')}
       onClick={() => win?.minimize()}
       aria-label={t('最小化', 'Minimize')}
     >
       <span>
         <Minus size={14} />
       </span>
+      {!mac && <span className="icon-label">{t('最小化', 'Min')}</span>}
     </button>
   )
   const zoom = (
@@ -77,28 +87,24 @@ function WindowControls() {
           ? void win?.setFullscreen(!max).catch(() => win?.toggleMaximize())
           : void win?.toggleMaximize()
       }
-      aria-label={
-        mac
-          ? max
-            ? t('退出全屏', 'Exit fullscreen')
-            : t('全屏', 'Fullscreen')
-          : max
-            ? t('还原', 'Restore')
-            : t('最大化', 'Maximize')
-      }
+      title={zoomLabel}
+      aria-label={zoomLabel}
     >
       <span>{max ? <Copy size={12} /> : <Square size={12} />}</span>
+      {!mac && <span className="icon-label">{max ? zoomLabel : t('最大化', 'Max')}</span>}
     </button>
   )
   const close = (
     <button
       className="window-close"
+      title={t('关闭窗口', 'Close window')}
       onClick={() => win?.close()}
       aria-label={t('关闭窗口', 'Close window')}
     >
       <span>
         <X size={15} />
       </span>
+      {!mac && <span className="icon-label">{t('关闭', 'Close')}</span>}
     </button>
   )
   return (
@@ -111,18 +117,14 @@ function WindowControls() {
   )
 }
 
-export type ToolbarProps = {
-  s: Session | null
+export type ToolbarProps = RepositoryListProps & {
   stripes: boolean
-  catalog: Catalog
-  busy: boolean
   dialogOpen: boolean
   storageError: boolean
   detailsVisible: boolean
   open: () => void
   create: () => void
   clone: () => void
-  select: (id: string) => void
   refresh: () => void
   branch: (name?: string) => void
   push: () => void
@@ -373,6 +375,7 @@ export function Toolbar(props: ToolbarProps) {
         <Tool
           icon={Hamburger}
           label={t('主菜单', 'Main menu') + ' (F10)'}
+          caption={t('菜单', 'Menu')}
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
         />
@@ -395,7 +398,7 @@ export function Toolbar(props: ToolbarProps) {
               disabled={!s}
               onClick={run(() => toggle('left'))}
             >
-              {t('仓库侧栏', 'Sidebar')}
+              {t('分支与项目侧栏', 'Sidebar')}
             </Option>
             <Option
               icon={PanelRight}
@@ -469,28 +472,21 @@ export function Toolbar(props: ToolbarProps) {
             trigger={
               <button className="top-button repo-switch" title={s?.workspace.root ?? repo}>
                 {mac && s ? <RepoIcon name={filename(s.workspace.root)} /> : <FolderOpen size={17} />}
-                <span className="truncate">
-                  {s ? filename(s.workspace.root) : t('仓库', 'Repositories')}
-                </span>
+                {s ? (
+                  <span className="truncate">{filename(s.workspace.root)}</span>
+                ) : (
+                  <span className="icon-label">{t('仓库', 'Repositories')}</span>
+                )}
                 <ChevronDown size={13} />
               </button>
             }
           >
-            {workspaces.map((w) => (
-              <Option
-                key={w.id}
-                chosen={w.id === s?.workspace.id}
-                disabled={busy}
-                onClick={run(() => select(w.id))}
-              >
-                <span className="block max-w-60 truncate" title={w.root}>
-                  {filename(w.root)}
-                  {catalog.unbound.includes(w.id) ? t(' · 待定位', ' · Locate') : ''}
-                </span>
-                <span className="block max-w-60 text-xs truncate text-muted-foreground">{w.root}</span>
-              </Option>
-            ))}
-            {!!workspaces.length && <DropdownMenuSeparator />}
+            {!!workspaces.length && (
+              <>
+                <RepositoryList {...props} />
+                <DropdownMenuSeparator />
+              </>
+            )}
             {s && (
               <>
                 <Option icon={RefreshCw} disabled={busy} onClick={run(refresh)}>
@@ -532,12 +528,13 @@ export function Toolbar(props: ToolbarProps) {
               <div className="git-actions flex">
                 <button
                   className="top-button"
+                  aria-label={t('刷新', 'Refresh')}
                   title={t('刷新仓库 (F5)', 'Refresh repository (F5)')}
                   disabled={busy}
                   onClick={refresh}
                 >
                   <RefreshCw size={16} className={busy ? 'animate-spin' : ''} />
-                  <span>{t('刷新', 'Refresh')}</span>
+                  <span className="icon-label">{t('刷新', 'Refresh')}</span>
                 </button>
                 <button
                   className="top-button"
@@ -547,7 +544,7 @@ export function Toolbar(props: ToolbarProps) {
                   onClick={() => sync('fetch')}
                 >
                   <Download size={16} />
-                  <span>{fetchLabel}</span>
+                  <span className="icon-label">{fetchLabel}</span>
                 </button>
                 <button
                   className="top-button pull"
@@ -557,7 +554,7 @@ export function Toolbar(props: ToolbarProps) {
                   onClick={() => sync('pull')}
                 >
                   <ArrowDown size={17} />
-                  <span>{pullLabel}</span>
+                  <span className="icon-label">{pullLabel}</span>
                   {!!snapshot?.behind && <b className="push-count">{snapshot.behind}</b>}
                 </button>
                 <button
@@ -568,7 +565,7 @@ export function Toolbar(props: ToolbarProps) {
                   disabled={busy || !!s.pending}
                 >
                   <ArrowUp size={17} />
-                  <span>{pushLabel}</span>
+                  <span className="icon-label">{pushLabel}</span>
                   {hasChanges && <b className="push-count">{snapshot?.ahead}</b>}
                 </button>
               </div>
@@ -586,7 +583,7 @@ export function Toolbar(props: ToolbarProps) {
                   onClick={() => toggle('terminal')}
                 >
                   <SquareTerminal size={17} />
-                  <span>{t('终端', 'Terminal')}</span>
+                  <span className="icon-label">{t('终端', 'Terminal')}</span>
                 </button>
                 <div className="separator terminal-separator" />
               </>
@@ -595,6 +592,7 @@ export function Toolbar(props: ToolbarProps) {
               <Tool
                 icon={Search}
                 label={t('搜索日志', 'Search log')}
+                caption={t('搜索', 'Search')}
                 className="top-search"
                 onClick={focusLog}
               />
@@ -604,7 +602,8 @@ export function Toolbar(props: ToolbarProps) {
                 <Tool
                   data-panel="left"
                   icon={PanelLeft}
-                  label={t('仓库侧栏', 'Repository sidebar')}
+                  label={t('分支与项目侧栏', 'Branches and project sidebar')}
+                  caption={t('侧栏', 'Sidebar')}
                   aria-pressed={view.showLeft}
                   onClick={() => toggle('left')}
                 />
@@ -612,6 +611,7 @@ export function Toolbar(props: ToolbarProps) {
                   data-panel="right"
                   icon={PanelRight}
                   label={t('提交面板', 'Commit panel')}
+                  caption={t('提交', 'Commit')}
                   aria-pressed={view.showRight}
                   onClick={() => toggle('right')}
                 />
@@ -621,6 +621,7 @@ export function Toolbar(props: ToolbarProps) {
             <Tool
               icon={Settings}
               label={t('设置', 'Settings') + ' (' + modifier + ',)'}
+              caption={t('设置', 'Settings')}
               onClick={settings}
             />
           </div>

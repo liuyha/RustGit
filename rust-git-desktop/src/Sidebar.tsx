@@ -8,146 +8,40 @@ import {
   CircleDot,
   GitBranch,
   Folder,
-  GitFork,
   Plus,
   Search,
   Tag,
   Cloud,
-  MoreHorizontal,
-  FolderOpen,
-  FolderSearch,
-  Copy,
-  Trash2,
   ChevronsDownUp,
 } from 'lucide-react'
 import { useText } from './localeContext'
-import { filename, shortRef, type Session, type View, type Workspace } from './workspace'
+import { filename, shortRef, type Session, type View } from './workspace'
 import { ProjectTree } from './ProjectTree'
-import { Tool, Menu, Option, RepoIcon, SearchField, copy } from './ui'
+import { Tool, SearchField } from './ui'
 import { mac, listRowHeight } from './platform'
 
-export function RepositoryList({
-  workspaces,
+export function SidebarTools({
   active,
-  select,
-  open,
-  remove,
-  locate,
-  unavailable,
-  unbound,
-  branch,
+  onSelect,
 }: {
-  workspaces: Workspace[]
-  active?: string
-  select: (id: string) => void
-  open: () => void
-  remove: (space: Workspace) => void
-  locate: (space: Workspace) => void
-  unavailable: string[]
-  unbound: string[]
-  branch?: string | null
+  active?: View['sidebar']
+  onSelect: (tab: View['sidebar']) => void
 }) {
   const t = useText()
-  const [search, setSearch] = useState(false)
-  const [query, setQuery] = useState('')
-  const results = workspaces.filter((w) =>
-    filename(w.root).toLowerCase().includes(query.trim().toLowerCase()),
-  )
   return (
     <>
-      <div className="panel-title">
-        <h2 className="flex-1">{t('仓库', 'Repositories')}</h2>
-        <div className="flex">
-          <Tool
-            icon={Search}
-            label={t('搜索仓库', 'Find repository')}
-            aria-pressed={search}
-            onClick={() => {
-              setQuery('')
-              setSearch(!search)
-            }}
-          />
-          <Tool icon={Plus} label={t('打开仓库', 'Open repository')} onClick={open} />
-        </div>
-      </div>
-      {search && (
-        <SearchField
-          value={query}
-          setValue={setQuery}
-          placeholder={t('搜索仓库', 'Find repository')}
-          onClose={() => {
-            setQuery('')
-            setSearch(false)
-          }}
-        />
-      )}
-      <div className="repo-list overflow-auto px-2 pb-2">
-        {results.map((space) => {
-          const name = filename(space.root)
-          const selected = space.id === active
-          const label = selected ? (branch ?? 'HEAD') : space.lastBranch
-          return (
-            <div key={space.id} className="repo-row group relative">
-              <button
-                className="repo"
-                title={space.root}
-                aria-pressed={selected}
-                onClick={() => select(space.id)}
-              >
-                <RepoIcon name={name} />
-                <span className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="truncate pr-5 font-medium">{name}</span>
-                  {unavailable.includes(space.id) && (
-                    <span className="text-xs text-destructive">
-                      {unbound.includes(space.id)
-                        ? t('原仓库 · 重新定位', 'Original · Locate')
-                        : t('不可用 · 点击重试', 'Unavailable · click to retry')}
-                    </span>
-                  )}
-                  <span className="repo-path text-xs text-muted-foreground">
-                    <span dir="rtl" className="text-left">
-                      <bdi>{space.root}</bdi>
-                    </span>
-                  </span>
-                  {label && !unavailable.includes(space.id) && (
-                    <span
-                      className="repo-branch flex items-center gap-1 text-xs text-muted-foreground"
-                      title={selected ? label : t('上次查看的分支 · ', 'Last viewed branch · ') + label}
-                    >
-                      <GitBranch size={12} />
-                      <span className="truncate">{label}</span>
-                    </span>
-                  )}
-                </span>
-              </button>
-              <Menu
-                trigger={
-                  <button
-                    className="repo-more tool"
-                    aria-label={t('仓库操作', 'Repository actions') + ' ' + name}
-                  >
-                    <MoreHorizontal size={15} />
-                  </button>
-                }
-              >
-                <Option icon={FolderOpen} onClick={() => select(space.id)}>
-                  {t('打开', 'Open')}
-                </Option>
-                <Option icon={Copy} onClick={() => copy(space.root, t('仓库路径', 'Path'), t)}>
-                  {t('复制路径', 'Copy path')}
-                </Option>
-                <Option icon={FolderSearch} onClick={() => locate(space)}>
-                  {t('重新定位…', 'Locate workspace…')}
-                </Option>
-                <Option icon={Trash2} onClick={() => remove(space)}>
-                  {t('移除记录…', 'Remove from list…')}
-                </Option>
-              </Menu>
-            </div>
-          )
-        })}
-        {!results.length && <p className="empty">{t('未找到仓库', 'No repositories found')}</p>}
-      </div>
+      <Tool
+        icon={GitBranch}
+        label={t('分支', 'Branches')}
+        aria-pressed={active === 'branches'}
+        onClick={() => onSelect('branches')}
+      />
+      <Tool
+        icon={Folder}
+        label={t('项目', 'Project')}
+        aria-pressed={active === 'project'}
+        onClick={() => onSelect('project')}
+      />
     </>
   )
 }
@@ -160,11 +54,7 @@ export function Sidebar({
   onFilter,
   onFile,
   onBranch,
-  select,
-  open,
-  remove,
-  locate,
-  unavailable,
+  stripes,
 }: {
   s: Session
   view: View
@@ -173,11 +63,7 @@ export function Sidebar({
   onFilter: (name: string | null) => void
   onFile: (path: string) => void
   onBranch: (branch?: string) => void
-  select: (id: string) => void
-  open: () => void
-  remove: (space: Workspace) => void
-  locate: (space: Workspace) => void
-  unavailable: string[]
+  stripes: boolean
 }) {
   const t = useText()
   const [search, setSearch] = useState(false)
@@ -209,37 +95,15 @@ export function Sidebar({
   return (
     <aside
       tabIndex={-1}
-      aria-label={t('仓库侧栏', 'Repository sidebar')}
+      aria-label={t('分支与项目侧栏', 'Branches and project sidebar')}
       className="sidebar flex min-h-0 flex-col border-r"
     >
-      <RepositoryList
-        active={s.workspace.id}
-        branch={base.branch}
-        workspaces={s.catalog.workspaces}
-        unbound={s.catalog.unbound}
-        select={select}
-        open={open}
-        remove={remove}
-        locate={locate}
-        unavailable={unavailable}
-      />
-      <div className="panel-title sidebar-tabs border-y">
-        {(['branches', 'project'] as const).map((tab, i) => (
-          <button
-            key={tab}
-            className="tab"
-            title={i ? t('项目', 'Project') : t('分支', 'Branches')}
-            aria-pressed={view.sidebar === tab}
-            onClick={() => {
-              setQuery('')
-              setSearch(false)
-              update({ sidebar: tab })
-            }}
-          >
-            {i ? <Folder size={15} /> : <GitFork size={15} />}
-            <span>{i ? t('项目', 'Project') : t('分支', 'Branches')}</span>
-          </button>
-        ))}
+      <div className="panel-title sidebar-tabs border-b">
+        {stripes ? (
+          <h2>{tree ? t('项目', 'Project') : t('分支', 'Branches')}</h2>
+        ) : (
+          <SidebarTools active={view.sidebar} onSelect={(sidebar) => update({ sidebar })} />
+        )}
         <div className="ml-auto flex">
           <Tool
             label={t('搜索', 'Search')}
@@ -253,12 +117,22 @@ export function Sidebar({
           <Tool
             className="toggle-tree"
             label={t('折叠或展开', 'Collapse or expand')}
+            caption={
+              (tree ? view.expanded.length : !closed.length) ? t('折叠', 'Fold') : t('展开', 'Expand')
+            }
             icon={ChevronsDownUp}
             onClick={() =>
               tree ? toggleTree() : setClosed(closed.length ? [] : groups.map((g) => g[0]))
             }
           />
-          {!tree && <Tool label={t('新建分支', 'New branch')} icon={Plus} onClick={() => onBranch()} />}
+          {!tree && (
+            <Tool
+              label={t('新建分支', 'New branch')}
+              caption={t('新建', 'New')}
+              icon={Plus}
+              onClick={() => onBranch()}
+            />
+          )}
         </div>
       </div>
       {search && (
@@ -275,7 +149,7 @@ export function Sidebar({
       <div className="min-h-0 flex-1 overflow-auto py-1">
         {tree ? (
           <ProjectTree
-            rowHeight={mac ? listRowHeight(s.catalog.settings) : 27}
+            rowHeight={listRowHeight(s.catalog.settings) + (mac && !s.catalog.settings.compact ? 4 : 0)}
             repo={filename(s.workspace.root)}
             location={s.workspace.root}
             activeFile={view.activeFile ?? ''}

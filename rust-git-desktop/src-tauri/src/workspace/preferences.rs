@@ -192,6 +192,7 @@ impl Proxy {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Settings {
     pub ui_language: String,
+    pub show_icon_labels: bool,
     pub theme: String,
     pub font_size: u8,
     pub font_family: String,

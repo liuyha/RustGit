@@ -27,6 +27,7 @@ export function fontStack(name: keyof typeof fonts) {
 export const defaultPreferences = {
   ...defaultAi,
   uiLanguage: 'system' as LanguagePreference,
+  showIconLabels: values.settings.showIconLabels,
   theme: 'light' as Theme,
   fontFamily: 'JetBrains Mono' as keyof typeof fonts,
   fontSize: 13,

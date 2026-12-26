@@ -235,15 +235,22 @@ export function FileViewer({
           ))}
         </div>
         {change && (
-          <Tool label={t('查看差异', 'Show diff')} icon={FileDiff} onClick={() => onDiff(change)} />
+          <Tool
+            label={t('查看差异', 'Show diff')}
+            caption={t('差异', 'Diff')}
+            icon={FileDiff}
+            onClick={() => onDiff(change)}
+          />
         )}
         <Tool
           label={t('复制文件内容', 'Copy file contents')}
+          caption={t('复制', 'Copy')}
           icon={Copy}
           onClick={() => copy(source, t('文件内容', 'File contents'), t)}
         />
         <Tool
           label={find + ' (' + modifier + 'F)'}
+          caption={t('查找', 'Find')}
           icon={Search}
           aria-pressed={finding}
           onClick={finding ? closeFind : openFind}
@@ -291,17 +298,24 @@ export function FileViewer({
           </div>
           <Tool
             label={t('上一个匹配项', 'Previous match') + ' (Shift+Enter)'}
+            caption={t('上一个', 'Prev')}
             icon={ChevronUp}
             disabled={!matches.length}
             onClick={() => next(-1)}
           />
           <Tool
             label={t('下一个匹配项', 'Next match') + ' (Enter)'}
+            caption={t('下一个', 'Next')}
             icon={ChevronDown}
             disabled={!matches.length}
             onClick={() => next(1)}
           />
-          <Tool label={t('关闭查找', 'Close find') + ' (Esc)'} icon={X} onClick={closeFind} />
+          <Tool
+            label={t('关闭查找', 'Close find') + ' (Esc)'}
+            caption={t('关闭', 'Close')}
+            icon={X}
+            onClick={closeFind}
+          />
         </div>
       )}
       <SourceMenu

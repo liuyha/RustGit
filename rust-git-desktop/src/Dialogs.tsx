@@ -187,9 +187,15 @@ export function RepositoryDialog({
               placeholder={t('输入绝对路径', 'Enter an absolute path')}
               spellCheck={false}
             />
-            <Button type="button" variant="outline" onClick={pick} disabled={busy || picking}>
+            <Button
+              title={t('浏览…', 'Browse…')}
+              type="button"
+              variant="outline"
+              onClick={pick}
+              disabled={busy || picking}
+            >
               <FolderOpen />
-              {t('浏览…', 'Browse…')}
+              <span className="icon-label">{t('浏览…', 'Browse…')}</span>
             </Button>
           </div>
         </div>

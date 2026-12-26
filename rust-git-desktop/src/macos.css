@@ -72,9 +72,6 @@
     --corner: 8px;
     grid-template-rows: 40px minmax(0, 1fr) 24px;
   }
-  .app[data-stripes='true'] {
-    grid-template-columns: 40px minmax(0, 1fr) 40px;
-  }
   .topbar,
   .status {
     grid-column: 1 / -1;
@@ -112,33 +109,6 @@
   .window-actions .tool {
     width: 30px;
     height: 30px;
-  }
-  .tool-stripe {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    padding-block: 2px;
-  }
-  .tool-stripe .tool {
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-  }
-  .tool-stripe svg {
-    width: 19px;
-    height: 19px;
-  }
-  .tool-stripe .tool[aria-pressed='true'] {
-    background: var(--tool-hover);
-    color: var(--color-foreground);
-  }
-  .app:has(.sidebar:focus-within) [data-panel='left'],
-  .app:has(.commit-panel:focus-within) [data-panel='right'],
-  .app:has(.terminal-panel:focus-within) [data-panel='terminal'],
-  .app:has(.log-history:focus-within) [data-panel='log'] {
-    background: var(--color-primary);
-    color: white;
   }
   .surface {
     margin-inline: var(--gap);
@@ -291,17 +261,6 @@
   }
   .workspace-title .tab::after {
     display: none;
-  }
-  .repo {
-    padding: 6px 8px;
-    gap: 8px;
-  }
-  .repo > span:last-child {
-    gap: 2px;
-  }
-  .repo-branch,
-  .repo-path {
-    font-size: 11px;
   }
   .tree-row,
   .change-row,

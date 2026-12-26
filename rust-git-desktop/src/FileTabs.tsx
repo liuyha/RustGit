@@ -3,7 +3,7 @@ import { ChevronDown, History, X } from 'lucide-react'
 import { FileIcon } from './FileIcon'
 import { filename } from './workspace'
 
-import { Menu, Option } from './ui'
+import { Menu, Option, Tool } from './ui'
 import { useText } from './localeContext'
 
 export type EditorState = {
@@ -29,9 +29,14 @@ export function FileTabs({ editor }: { editor: EditorState }) {
 
   return (
     <>
-      <button className="tab shrink-0" aria-pressed={!active} onClick={() => open('')}>
+      <button
+        title={t('日志', 'Log')}
+        className="tab shrink-0"
+        aria-pressed={!active}
+        onClick={() => open('')}
+      >
         <History size={15} />
-        {t('日志', 'Log')}
+        <span className="icon-label">{t('日志', 'Log')}</span>
       </button>
       {paths.length > 0 && (
         <div className="editor-tabs flex h-full min-w-0 items-stretch">
@@ -60,22 +65,25 @@ export function FileTabs({ editor }: { editor: EditorState }) {
                   <FileIcon path={path} />
                   <span className="truncate">{label(path)}</span>
                 </button>
-                <button
+                <Tool
                   className="tab-close"
-                  aria-label={t('关闭 ', 'Close ') + path}
+                  label={t('关闭 ', 'Close ') + path}
+                  caption={t('关闭', 'Close')}
+                  icon={X}
                   onClick={() => close(path)}
-                >
-                  <X size={13} />
-                </button>
+                />
               </div>
             ))}
           </div>
           {paths.length > 1 && (
             <Menu
               trigger={
-                <button aria-label={t('已打开的文件', 'Open files')} className="tool ml-1 self-center">
-                  <ChevronDown size={15} />
-                </button>
+                <Tool
+                  icon={ChevronDown}
+                  label={t('已打开的文件', 'Open files')}
+                  className="ml-1 self-center"
+                  caption={t('文件', 'Files')}
+                />
               }
             >
               {paths.map((path) => (

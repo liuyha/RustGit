@@ -90,6 +90,7 @@ export function OutgoingCommits({ commits, rowHeight }: { commits: Commit[]; row
           <Tool
             icon={X}
             label={t('关闭详情', 'Close details')}
+            caption={t('关闭', 'Close')}
             onClick={() => {
               setExpanded(false)
               viewport.current?.focus()

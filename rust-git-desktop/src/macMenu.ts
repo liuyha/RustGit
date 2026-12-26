@@ -96,7 +96,7 @@ export function macMenu(
             accelerator: view?.activeFile ? undefined : 'Cmd+F',
           }),
           separator,
-          command(t('仓库侧栏', 'Sidebar'), (a) => a.toggle('left'), {
+          command(t('分支与项目侧栏', 'Sidebar'), (a) => a.toggle('left'), {
             enabled: repo,
             checked: !!view?.showLeft,
           }),

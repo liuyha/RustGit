@@ -170,9 +170,6 @@ const ChangeGroup = memo(function ChangeGroup({
   return (
     <section className="mb-3">
       <div className="group-check">
-        <button aria-expanded={!fold} aria-label={title} onClick={() => setFold(!fold)}>
-          {fold ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-        </button>
         <Checkbox
           aria-label={t('勾选', 'Select ') + title}
           disabled={locked || !paths.length}
@@ -180,9 +177,13 @@ const ChangeGroup = memo(function ChangeGroup({
           onCheckedChange={(v) => toggle(paths, v === true)}
         />
         <button
-          className="flex flex-1 items-center gap-2 text-left font-medium"
+          className="group-toggle flex flex-1 items-center gap-2 text-left font-medium"
+          aria-expanded={!fold}
+          aria-label={title}
+          title={fold ? t('展开', 'Expand') : t('折叠', 'Collapse')}
           onClick={() => setFold(!fold)}
         >
+          {fold ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
           {title}
           <span className="text-xs text-muted-foreground">{items.length}</span>
         </button>
@@ -279,6 +280,9 @@ export function CommitPanel({
   const ModeIcon = mode[2]
   const titleLength = Array.from(draft.split('\n', 1)[0]).length
   const batch = lastMode === 'batch'
+  const generateLabel = batch
+    ? t('生成提交计划', 'Suggest batches')
+    : t('生成提交说明', 'Generate message')
   const generating = a.generation && !a.modal ? a.generation : undefined
   const hint = generationHint(resolveProfile(a.settings, s.workspace.id).client, t.locale)
   const disabled = locked || !!blocked || readOnly || (!chosen.size && !a.amend)
@@ -364,18 +368,23 @@ export function CommitPanel({
             ref={searchButton}
             icon={Search}
             label={t('筛选变更', 'Filter changes')}
+            caption={t('筛选', 'Filter')}
             aria-pressed={search}
             onClick={toggleSearch}
           />
           <Tool
+            className="reload-changes"
             icon={RefreshCw}
             label={t('刷新变更', 'Refresh changes')}
+            caption={t('刷新', 'Reload')}
             onClick={refresh}
             disabled={locked}
           />
           <Tool
+            className="select-changes"
             icon={CheckCheck}
             label={selectLabel}
+            caption={t('全选', 'All')}
             disabled={locked || !canSelect}
             onClick={selectAll}
           />
@@ -383,6 +392,7 @@ export function CommitPanel({
             className="clear-changes"
             icon={Square}
             label={clearLabel}
+            caption={t('清空', 'None')}
             disabled={locked || !selectedVisible}
             onClick={clearSelection}
           />
@@ -392,6 +402,7 @@ export function CommitPanel({
             icon={Files}
             aria-pressed={showPath}
             label={t('显示文件目录', 'Show directories')}
+            caption={t('目录', 'Paths')}
             onClick={() => setShowPath(!showPath)}
           />
           <Tool
@@ -399,12 +410,14 @@ export function CommitPanel({
             icon={foldIcon}
             disabled={!changes.length}
             label={foldLabel}
+            caption={allFolded ? t('展开', 'Expand') : t('折叠', 'Fold')}
             onClick={() => foldAll(!allFolded)}
           />
           <Tool
             className="extra-action"
             icon={Undo2}
             label={t('回滚所选变更', 'Roll back selected changes')}
+            caption={t('回滚', 'Undo')}
             title={rollbackHint}
             disabled={rollbackDisabled}
             onClick={() => review('rollback')}
@@ -412,11 +425,17 @@ export function CommitPanel({
         </div>
         <Menu
           trigger={
-            <button className="tool" disabled={locked} aria-label={t('提交选项', 'Commit options')}>
-              <Ellipsis size={16} />
-            </button>
+            <Tool
+              icon={Ellipsis}
+              disabled={locked}
+              label={t('提交选项', 'Commit options')}
+              caption={t('更多', 'More')}
+            />
           }
         >
+          <Option icon={RefreshCw} disabled={locked} onClick={refresh}>
+            {t('刷新变更', 'Refresh changes')}
+          </Option>
           <Option icon={CheckCheck} disabled={!canSelect} onClick={selectAll}>
             {selectLabel}
           </Option>
@@ -461,6 +480,7 @@ export function CommitPanel({
           icon={PanelRightClose}
           disabled={!!generating}
           label={t('隐藏提交面板', 'Hide commit panel')}
+          caption={t('隐藏', 'Hide')}
           onClick={close}
         />
       </div>
@@ -536,9 +556,9 @@ export function CommitPanel({
           <Menu
             align="start"
             trigger={
-              <button className="mode-picker" disabled={locked}>
+              <button className="mode-picker" title={mode[1]} disabled={locked}>
                 <ModeIcon size={15} />
-                {mode[1]}
+                <span className="icon-label">{mode[1]}</span>
                 <ChevronDown size={13} />
               </button>
             }
@@ -642,20 +662,25 @@ export function CommitPanel({
                   data-generating="false"
                   disabled={locked || needsRepair || !chosen.size}
                   onClick={() => a.generate()}
-                  title={chosen.size ? hint : t('请先勾选变更', 'Select changes first')}
+                  aria-label={generateLabel}
+                  title={
+                    generateLabel +
+                    ' · ' +
+                    (chosen.size ? hint : t('请先勾选变更', 'Select changes first'))
+                  }
                 >
                   <Sparkles size={15} />
-                  {batch ? t('生成提交计划', 'Suggest batches') : t('生成提交说明', 'Generate message')}
+                  <span className="icon-label">{generateLabel}</span>
                 </button>
                 <Menu
                   trigger={
-                    <button
-                      className="tool"
+                    <Tool
+                      icon={ChevronDown}
+
                       disabled={locked}
-                      aria-label={t('生成选项', 'Generation options')}
-                    >
-                      <ChevronDown size={13} />
-                    </button>
+                      label={t('生成选项', 'Generation options')}
+                      caption={t('选项', 'Options')}
+                    />
                   }
                 >
                   <Option onClick={() => a.show({ kind: 'input' })}>
@@ -678,13 +703,16 @@ export function CommitPanel({
         <div className="commit-actions mt-3 flex items-center gap-2">
           {batch ? (
             <Button
+              title={plan ? t('查看计划', 'View plan') : t('手动分组', 'Group files')}
               id="edit-plan"
               variant="default"
               disabled={locked || (!plan && !chosen.size)}
               onClick={batches}
             >
               <SquarePen />
-              {plan ? t('查看计划', 'View plan') : t('手动分组', 'Group files')}
+              <span className="icon-label">
+                {plan ? t('查看计划', 'View plan') : t('手动分组', 'Group files')}
+              </span>
             </Button>
           ) : (
             <>

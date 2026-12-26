@@ -21,6 +21,14 @@ export async function verify(app) {
   const draft = () => query('#commit-message')
   const input = () => app.page.getByLabel('终端输入')
   const row = (name) => query('.repo').filter({ has: app.page.getByText(name, { exact: true }) })
+  const repositories = async () => {
+    await query('.repo-switch').click()
+    await query('.repo-picker input').waitFor()
+  }
+  const dismiss = async () => {
+    await app.page.keyboard.press('Escape')
+    await query('.repo-picker').waitFor({ state: 'hidden' })
+  }
   const done = async () => {
     await modal().waitFor({ state: 'hidden' })
     await waitIdle()
@@ -30,6 +38,7 @@ export async function verify(app) {
     await waitIdle()
   }
   const select = async (name) => {
+    await repositories()
     await row(name).click()
     await current(name)
   }
@@ -63,14 +72,18 @@ export async function verify(app) {
   await tab('review.ts').click()
   await query('.source-text').waitFor()
   await open(join(repo.toUpperCase(), 'SRC'))
+  await repositories()
   assert.equal(await query('.repo').count(), 1)
+  await dismiss()
   assert.equal(await draft().inputValue(), primary)
   await settings('appearance')
   await button('深色').click()
   await finish()
   await open(branch)
+  await repositories()
   assert.equal(await row('review-web').locator('.repo-branch').innerText(), 'main')
   assert.match(await row('review-web').locator('.repo-branch').getAttribute('title'), /上次查看/)
+  await dismiss()
   assert.equal(await draft().inputValue(), '')
   await draft().fill(linked)
   await mode('聚合模式')
@@ -81,7 +94,10 @@ export async function verify(app) {
   await input().fill('open rev')
   await button('最大化终端').click()
   await select('review-web')
+  await repositories()
   assert.equal(await row('linked').locator('.repo-branch').innerText(), 'feature/linked')
+  await dismiss()
+  await query('.tool-stripe [aria-label="项目"][aria-pressed=true]').waitFor()
   await query('.source-text').waitFor()
   assert.equal(await draft().inputValue(), primary)
   assert.equal(await input().count(), 0)
@@ -184,12 +200,14 @@ export async function verify(app) {
     mkdirSync(fresh)
     git('-C', fresh, 'init', '-b', 'other')
   })
+  await repositories()
   await row('standalone').click()
   await button('作为新仓库打开').waitFor()
   await snap('identity')
   await button('作为新仓库打开').click()
   await done()
   assert.equal(await draft().inputValue(), '')
+  await repositories()
   assert.equal(await row('standalone').count(), 2)
   await row('standalone').filter({ hasText: '原仓库' }).click()
   await query('#repo-path').fill(moved)
@@ -208,7 +226,9 @@ export async function verify(app) {
     await open(path)
   }
   await restart('team-9')
+  await repositories()
   assert.equal(await query('.repo').count(), 14)
+  await dismiss()
   const recent = async () => {
     await app.page.keyboard.press('F10')
     await app.page.keyboard.press('Enter')

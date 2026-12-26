@@ -1,0 +1,279 @@
+/* Keep the accessible name when an action has no separate aria-label. */
+:root[data-icon-labels='false'] .icon-label {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+:root[data-icon-labels='false'] [aria-label] > .icon-label {
+  display: none;
+}
+
+.app[data-stripes='true'] {
+  --stripe: 40px;
+  grid-template-columns: var(--stripe) minmax(0, 1fr) var(--stripe);
+}
+.app[data-stripes='true'] :is(.topbar, .status) {
+  grid-column: 1 / -1;
+}
+.tool-stripe {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-block: 3px;
+  background: var(--frame, var(--panel));
+}
+.tool-stripe .tool {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+.tool-stripe .tool svg {
+  width: 19px;
+  height: 19px;
+}
+.app .tool-stripe .tool[aria-pressed='true'] {
+  background: var(--tool-hover, var(--hover));
+  color: var(--color-foreground);
+}
+.app .tool-stripe .tool[aria-pressed='true']:not([data-panel]) {
+  color: var(--active-foreground);
+  background: var(--select);
+}
+
+:root[data-icon-labels='true'] {
+  .app[data-stripes='true'] {
+    --stripe: 62px;
+  }
+  .app[data-stripes='true']:lang(en) {
+    --stripe: 72px;
+  }
+  .app .tool,
+  .tool {
+    width: auto;
+    padding-inline: 5px;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1.1;
+  }
+  .tool-stripe .tool {
+    width: calc(100% - 10px);
+    height: 60px;
+    flex-direction: column;
+    gap: 6px;
+    font-weight: 500;
+  }
+  .compact .tool-stripe .tool {
+    height: 48px;
+  }
+  .sidebar-tabs {
+    padding-inline: 10px 5px;
+    gap: 2px;
+    flex-wrap: wrap;
+    height: auto;
+  }
+  .panel-title {
+    min-height: max(36px, var(--title));
+  }
+  .compact .panel-title {
+    min-height: max(33px, var(--title));
+  }
+  .stacked .panel-title {
+    min-height: 34px;
+  }
+  :is(.panel-title, .terminal-header, .ai-browser-tools, .recent) .tool:not(.tab-close) {
+    min-width: 30px;
+    height: 32px;
+    flex-direction: column;
+    gap: 2px;
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+  .tab-close {
+    padding-inline: 2px;
+    font-size: 11px;
+    gap: 2px;
+  }
+  .tab-close svg {
+    width: 12px;
+    height: 12px;
+  }
+  .app .log-search .tool {
+    gap: 2px;
+    padding-inline: 3px;
+    font-size: 11px;
+  }
+  .log-search {
+    min-width: 172px;
+  }
+  @container editor (width <= 526px) and (height >= 335px) {
+    .log .filters {
+      flex-wrap: wrap;
+      padding-block: 4px;
+      row-gap: 2px;
+    }
+    .log-search {
+      flex: 1 0 100%;
+      max-width: none;
+      margin: 0;
+    }
+    .log .filter {
+      max-width: 21%;
+    }
+    .log-search + .filter {
+      margin-left: 0;
+    }
+    .filters > .tool {
+      margin-left: auto;
+    }
+  }
+  @container editor (width <= 526px) and (height < 335px) {
+    .log .filters {
+      gap: 2px;
+      padding-inline: 5px;
+    }
+    .log .filter {
+      padding-inline: 3px;
+      font-size: 11px;
+    }
+    .log .filter svg {
+      display: none;
+    }
+    .log-search {
+      min-width: 150px;
+    }
+  }
+  [data-slot='dialog-close']:not([data-variant]) {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding-inline: 4px;
+    width: auto;
+    font-size: 12px;
+  }
+  .ai-browser-tools {
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+  .ai-browser-tools .settings-search {
+    flex: 1 0 100px;
+  }
+  .generation-tools,
+  .batch-card > header {
+    flex-wrap: wrap;
+  }
+  .window-controls button {
+    align-content: center;
+    min-width: 36px;
+    gap: 2px;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+  [data-sonner-toast] [data-close-button] {
+    width: auto;
+    gap: 2px;
+    padding-inline: 5px;
+    font-size: 11px;
+    border-radius: 6px;
+    transform: translate(-10%, -55%);
+  }
+  @container change-header (width < 324px) {
+    .commit-header :is(.extra-action, .separator) {
+      display: none;
+    }
+  }
+  @container change-header (width < 465px) {
+    .commit-header:lang(en) :is(.extra-action, .separator) {
+      display: none;
+    }
+  }
+  @container change-header (width < 309px) {
+    .commit-header:lang(en) .clear-changes {
+      display: none;
+    }
+  }
+  @container change-header (width < 263px) {
+    .commit-header:lang(en) .select-changes {
+      display: none;
+    }
+  }
+  @container change-header (width < 222px) {
+    .commit-header:lang(en) .reload-changes,
+    .commit-header .select-changes {
+      display: none;
+    }
+  }
+  @container editor (width < 520px) {
+    .workspace-title,
+    .workspace-title .log-actions {
+      gap: 1px;
+      padding-inline: 1px;
+      margin: 0;
+    }
+    .workspace-title .editor-tab:only-child {
+      max-width: 100%;
+      gap: 1px;
+      padding-inline: 4px;
+    }
+    .workspace-title .editor-tabs,
+    .workspace-title .file-strip {
+      min-width: 0;
+      flex: 1;
+    }
+    .workspace-title .tool:not(.tab-close) {
+      padding-inline: 2px;
+      font-size: 10px;
+    }
+  }
+  @media (max-width: 1119px) {
+    .topbar .tool,
+    .window-actions .top-button,
+    .git-actions .top-button {
+      flex-direction: column;
+      font-size: 11px;
+      gap: 2px;
+      height: 35px;
+      width: auto;
+      padding-inline: 4px;
+      flex-shrink: 0;
+    }
+    .git-actions .top-button:has(.push-count) {
+      position: relative;
+      padding-right: 14px;
+    }
+    .git-actions .push-count {
+      position: absolute;
+      right: 0;
+      top: 0;
+      height: 15px;
+      min-width: 15px;
+      font-size: 10px;
+    }
+    .language-switch svg:last-child {
+      display: none;
+    }
+  }
+  @media (max-width: 739px) {
+    .topbar :is(.git-actions, .after-branch) {
+      display: none;
+    }
+  }
+  @media (max-width: 829px) {
+    .topbar:lang(en) :is(.git-actions, .after-branch) {
+      display: none;
+    }
+  }
+  @media (max-width: 559px) {
+    .window-actions .terminal-toggle:lang(en),
+    .topbar .branch-switch svg:first-child {
+      display: none;
+    }
+    .window-actions .tool {
+      padding-inline: 2px;
+      font-size: 10px;
+    }
+  }
+}

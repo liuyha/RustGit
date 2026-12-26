@@ -1,3 +1,4 @@
+import { Tool } from './ui'
 import { useText } from './localeContext'
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
@@ -197,12 +198,13 @@ export function SettingsNavigation({ nav, changed, onUndo, children, narrow }: P
         <div className="settings-tools">
           {narrow && (
             <button
+              title={menuOpen ? t('返回', 'Back') : t('目录', 'Categories')}
               className="settings-directory"
               aria-expanded={menuOpen}
               onClick={() => nav.setMenuOpen(!menuOpen)}
             >
               {menuOpen ? <ArrowLeft size={16} /> : <ListTree size={16} />}
-              {menuOpen ? t('返回', 'Back') : t('目录', 'Categories')}
+              <span className="icon-label">{menuOpen ? t('返回', 'Back') : t('目录', 'Categories')}</span>
             </button>
           )}
           <div className="settings-search">
@@ -231,15 +233,15 @@ export function SettingsNavigation({ nav, changed, onUndo, children, narrow }: P
               }}
             />
             {query && (
-              <button
-                aria-label={t('清空搜索', 'Clear search')}
+              <Tool
+                icon={X}
+                label={t('清空搜索', 'Clear search')}
+                caption={t('清空', 'Clear')}
                 onClick={() => {
                   nav.setQuery('')
                   search.current?.focus()
                 }}
-              >
-                <X size={14} />
-              </button>
+              />
             )}
           </div>
         </div>
@@ -253,24 +255,24 @@ export function SettingsNavigation({ nav, changed, onUndo, children, narrow }: P
           <>
             <div className="settings-heading">
               <div className="settings-history">
-                <button
-                  className="tool"
-                  aria-label={t('上一页', 'Back')}
+                <Tool
+                  icon={ArrowLeft}
+
+                  label={t('上一页', 'Back')}
                   title={t('上一页', 'Back')}
                   disabled={!nav.back}
                   onClick={nav.back}
-                >
-                  <ArrowLeft size={15} />
-                </button>
-                <button
-                  className="tool"
-                  aria-label={t('下一页', 'Forward')}
+                  caption={t('后退', 'Back')}
+                />
+                <Tool
+                  icon={ArrowRight}
+
+                  label={t('下一页', 'Forward')}
                   title={t('下一页', 'Forward')}
                   disabled={!nav.forward}
                   onClick={nav.forward}
-                >
-                  <ArrowRight size={15} />
-                </button>
+                  caption={t('前进', 'Next')}
+                />
               </div>
               <div className="settings-path">
                 {path.slice(0, -1).map((parent) => (
@@ -282,14 +284,14 @@ export function SettingsNavigation({ nav, changed, onUndo, children, narrow }: P
                 <h2 id="settings-page-name">{path.at(-1)?.label}</h2>
               </div>
               {changed.has(page) && (
-                <button
-                  className="tool ml-auto"
+                <Tool
+                  icon={RotateCcw}
+                  className="ml-auto"
                   title={t('撤销本页更改', 'Undo changes on this page')}
-                  aria-label={t('撤销本页更改', 'Undo changes on this page')}
+                  label={t('撤销本页更改', 'Undo changes on this page')}
                   onClick={() => onUndo(page)}
-                >
-                  <RotateCcw size={15} />
-                </button>
+                  caption={t('撤销', 'Undo')}
+                />
               )}
             </div>
             <section className="settings-page" key={page} aria-labelledby="settings-page-name">
