@@ -14,7 +14,7 @@
   font-weight: 600;
 }
 .branch-tree .branch-row[aria-selected='true'],
-.branch-picker .branch-row[aria-current='true'],
+.branch-picker .branch-row[aria-current='true']:not([aria-haspopup]),
 .branch-picker .branch-row[data-highlighted] {
   background: var(--select);
 }

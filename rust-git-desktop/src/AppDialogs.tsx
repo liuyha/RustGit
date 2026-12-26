@@ -574,8 +574,8 @@ export function AppDialogs({
                 [
                   t('核对分支和内容', 'Check branch and scope'),
                   t(
-                    '单击分支筛选日志，双击切换。点击文件名查看差异，按复选框选择本次提交的内容。',
-                    'Click a branch to filter or double-click to switch. Click a file name to inspect its changes, then choose files with checkboxes.',
+                    '在顶部菜单点击分支，选择“检出…”并确认切换。左栏单击分支筛选日志，双击切换。点击文件名查看差异，勾选本次提交的文件。',
+                    'In the branch menu, click a branch, choose “Check out…” and confirm. In the sidebar, click to filter the log or double-click to switch. Click a file to inspect changes and check it to include it in the commit.',
                   ),
                 ],
                 [

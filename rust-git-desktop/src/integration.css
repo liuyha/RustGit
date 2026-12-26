@@ -1,18 +1,3 @@
-.branch-more {
-  position: absolute;
-  right: 2px;
-  width: 26px;
-  display: grid;
-  place-items: center;
-  border-radius: 4px;
-  color: var(--muted);
-}
-.branch-more[data-highlighted],
-.branch-more[data-state='open'] {
-  background: var(--select);
-  color: var(--link);
-  outline: 0;
-}
 .branch-actions {
   z-index: 60;
   min-width: 200px;

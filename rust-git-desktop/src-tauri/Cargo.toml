@@ -1,6 +1,6 @@
 [package]
 name = "rust-git-desktop"
-version = "0.2.0"
+version = "0.0.1"
 edition = "2021"
 publish = false
 default-run = "rust-git-desktop"

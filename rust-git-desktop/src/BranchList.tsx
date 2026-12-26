@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { ContextMenu, DropdownMenu } from 'radix-ui'
 import {
   Check,
@@ -12,7 +12,6 @@ import {
   GitCompare,
   GitMerge,
   FileDiff,
-  Ellipsis,
   Search,
   Star,
   Tag,
@@ -219,7 +218,7 @@ export function BranchTree({ s, folders, onBranch, busy, filter, onFilter, integ
     const item = {
       'data-index': i,
       'aria-label': path,
-      'aria-expanded': open,
+      ...(folder && { 'aria-expanded': open }),
       'aria-current': checked || undefined,
       title: path,
       className:
@@ -236,7 +235,6 @@ export function BranchTree({ s, folders, onBranch, busy, filter, onFilter, integ
     const Item = sidebar ? ContextMenu.Item : DropdownMenu.Item
     const actions = !folder && integrate && (
       <>
-        <strong title={path}>{path}</strong>
         {switchable && (
           <Item onSelect={() => onBranch(ref)}>
             <GitBranch size={15} />
@@ -271,7 +269,29 @@ export function BranchTree({ s, folders, onBranch, busy, filter, onFilter, integ
       </>
     )
     if (!onFilter) {
-      const entry = (
+      if (actions)
+        return (
+          <DropdownMenu.Sub key={ref}>
+            <DropdownMenu.SubTrigger
+              {...item}
+              disabled={busy}
+              textValue={path}
+              onKeyDown={(e) => navigate(e, i)}
+            >
+              {content}
+              <ChevronRight
+                size={14}
+                className={'shrink-0 text-muted-foreground' + (upstream ? '' : ' ml-auto')}
+              />
+            </DropdownMenu.SubTrigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.SubContent className="branch-actions" collisionPadding={6}>
+                {actions}
+              </DropdownMenu.SubContent>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Sub>
+        )
+      return (
         <DropdownMenu.Item
           {...item}
           key={ref}
@@ -285,29 +305,7 @@ export function BranchTree({ s, folders, onBranch, busy, filter, onFilter, integ
           }}
         >
           {content}
-          {actions && <span className="w-5 shrink-0" />}
         </DropdownMenu.Item>
-      )
-      if (!actions) return entry
-      return (
-        <Fragment key={ref}>
-          {entry}
-          <DropdownMenu.Sub>
-            <DropdownMenu.SubTrigger
-              className="branch-more"
-              aria-label={t('分支操作 ', 'Branch actions ') + path}
-              disabled={busy}
-              style={{ top: i * rowHeight, height: rowHeight }}
-            >
-              <Ellipsis size={15} />
-            </DropdownMenu.SubTrigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.SubContent className="branch-actions" collisionPadding={6}>
-                {actions}
-              </DropdownMenu.SubContent>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Sub>
-        </Fragment>
       )
     }
     const row = (
@@ -344,6 +342,7 @@ export function BranchTree({ s, folders, onBranch, busy, filter, onFilter, integ
         <ContextMenu.Trigger asChild>{row}</ContextMenu.Trigger>
         <ContextMenu.Portal>
           <ContextMenu.Content className="branch-actions" collisionPadding={6}>
+            <strong title={path}>{path}</strong>
             {actions}
           </ContextMenu.Content>
         </ContextMenu.Portal>
