@@ -84,6 +84,15 @@ async fn open_workspace(
 }
 
 #[tauri::command]
+fn copy_repository_path(app: App<'_>, id: String) -> GitResult<()> {
+    // Native menu actions have no browser clipboard gesture, especially while hidden.
+    let path = app.store()?.root(&id)?;
+    arboard::Clipboard::new()
+        .and_then(|mut clipboard| clipboard.set_text(path))
+        .map_err(|_| "clipboard_unavailable".into())
+}
+
+#[tauri::command]
 async fn open_repository_location(
     app: App<'_>,
     id: String,
@@ -318,6 +327,15 @@ async fn detail(app: App<'_>, id: String, oid: String) -> GitResult<Detail> {
 }
 
 #[tauri::command]
+async fn project_entries(
+    app: App<'_>,
+    id: String,
+    expanded: Option<std::collections::HashSet<String>>,
+) -> GitResult<Vec<git::ProjectEntry>> {
+    blocking(&app, move |d| d.repository(&id)?.project_entries(expanded)).await
+}
+
+#[tauri::command]
 async fn source(app: App<'_>, id: String, path: String) -> GitResult<String> {
     blocking(&app, move |d| d.repository(&id)?.source(&path)).await
 }
@@ -525,6 +543,16 @@ pub fn run() {
                 .map(PathBuf::from)
                 .unwrap_or(home);
             let desktop = Desktop::new(&home.join(".rust-git").join("rust-git.sqlite3"))?;
+            let tray = tauri::tray::TrayIconBuilder::with_id("rustgit")
+                .tooltip("RustGit")
+                .show_menu_on_left_click(true);
+            #[cfg(target_os = "macos")]
+            let tray = tray
+                .autosave_name("dev.rustgit.desktop.tray")
+                .icon_templated(tauri::include_image!("icons/tray-macos.png"));
+            #[cfg(not(target_os = "macos"))]
+            let tray = tray.icon(tauri::include_image!("icons/icon.png"));
+            tray.build(app)?;
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window::restore(&window, &desktop);
                 window.show()?;
@@ -540,6 +568,7 @@ pub fn run() {
             observe,
             watch_workspace,
             open_workspace,
+            copy_repository_path,
             open_repository_location,
             create_workspace,
             clone_workspace,
@@ -562,6 +591,7 @@ pub fn run() {
             resolve_conflict,
             review_merge,
             detail,
+            project_entries,
             source,
             head_commit,
             file_commit,

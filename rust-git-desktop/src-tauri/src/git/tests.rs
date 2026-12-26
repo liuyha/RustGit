@@ -166,6 +166,83 @@ fn discovery_history_patches_and_paths() {
 }
 
 #[test]
+fn project_tree_includes_empty_hidden_and_ignored_entries_without_enabling_reads() {
+    let (_temp, repo) = fixture();
+    let root = &repo.root;
+    fs::create_dir_all(root.join("src/empty")).unwrap();
+    fs::create_dir_all(root.join(".idea/cache")).unwrap();
+    fs::create_dir_all(root.join("target/debug/deps")).unwrap();
+    fs::write(root.join(".idea/cache/local.txt"), "private").unwrap();
+    fs::write(root.join(".idea/shared.xml"), "ok").unwrap();
+    fs::write(root.join("target/debug/deps/ignored"), "private").unwrap();
+    fs::write(root.join("src/汉 字.rs"), "pub struct A;").unwrap();
+    fs::write(root.join("src/.env"), "private").unwrap();
+    fs::write(
+        root.join(".gitignore"),
+        "target/\n.idea/*\n!.idea/shared.xml\n.env\na.txt\n",
+    )
+    .unwrap();
+    let index = fs::read(repo.git_dir.join("index")).unwrap();
+    let visible = repo
+        .project_entries(Some(["", "src", ".git", "../"].map(String::from).into()))
+        .unwrap();
+    assert!(visible
+        .iter()
+        .any(|e| e.path == "target" && e.ignored && e.directory));
+    assert!(visible
+        .iter()
+        .any(|e| e.path == "src/empty" && e.directory && !e.ignored));
+    assert!(visible
+        .iter()
+        .any(|e| e.path == "src/.env" && e.ignored && !e.directory));
+    assert!(visible
+        .iter()
+        .any(|e| e.path == "src/汉 字.rs" && !e.ignored));
+    assert!(visible.iter().any(|e| e.path == "a.txt" && !e.ignored));
+    assert!(!visible
+        .iter()
+        .any(|e| e.path.starts_with("target/") || e.path.starts_with(".idea/")));
+    let all = repo.project_entries(None).unwrap();
+    assert!(all.iter().all(|e| valid_path(&e.path)));
+    assert!(all
+        .iter()
+        .any(|e| e.path == ".idea/shared.xml" && !e.ignored));
+    for ignored in [
+        ".idea/cache/local.txt",
+        "target/debug/deps/ignored",
+        "src/.env",
+    ] {
+        assert!(all.iter().any(|e| e.path == ignored && e.ignored));
+        assert!(repo.source(ignored).is_err());
+    }
+    assert_eq!(fs::read(repo.git_dir.join("index")).unwrap(), index);
+}
+
+#[cfg(unix)]
+#[test]
+fn project_tree_shows_links_without_traversing_them() {
+    let (temp, repo) = init();
+    fs::write(temp.path().join("outside.txt"), "outside").unwrap();
+    std::os::unix::fs::symlink(temp.path(), repo.root.join("jump")).unwrap();
+    let entries = repo.project_entries(None).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert!(entries[0].link && !entries[0].directory);
+    assert_eq!(entries[0].path, "jump");
+    assert!(repo.source("jump/outside.txt").is_err());
+}
+
+#[test]
+fn project_tree_keeps_a_recreated_copy_after_staging_a_deletion() {
+    let (_temp, repo) = fixture();
+    git(&repo.root, &["rm", "a.txt", "b.txt"]);
+    fs::write(repo.root.join("a.txt"), "new copy").unwrap();
+    let files = crate::watch::project(&repo, &repo.snapshot().unwrap()).unwrap();
+    assert!(files.contains(&"a.txt".to_owned()));
+    assert!(!files.contains(&"b.txt".to_owned()));
+    assert_eq!(repo.source("a.txt").unwrap(), "new copy");
+}
+
+#[test]
 fn head_commit_follows_the_checked_out_revision() {
     let (_temp, repo) = init();
     let root = &repo.root;

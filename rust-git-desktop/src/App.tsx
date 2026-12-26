@@ -36,6 +36,7 @@ import { mac, modifier } from './platform'
 import { explain } from './errors'
 import { conflictFiles } from './integration'
 import { Toolbar } from './Toolbar'
+import type { TrayPage } from './trayMenu'
 import { Editor } from './Editor'
 import { CommitPanel } from './CommitPanel'
 import { RepositoryPanel } from './RepositoryPanel'
@@ -415,6 +416,7 @@ export function App() {
   const v = s?.saved.view
   const [width, setWidth] = useState(window.innerWidth)
   const [drawer, setDrawer] = useState<'left' | View['rightPanel'] | null>(null)
+  const [trayPage, setTrayPage] = useState<TrayPage>()
   const [terminals, setTerminals] = useState<Record<string, TerminalState>>({})
   useEffect(() => {
     setTerminals({})
@@ -510,6 +512,11 @@ export function App() {
       terminal: v.terminal === 'maximized' ? 'docked' : v.terminal,
     })
   }
+  function openDiff(path: string) {
+    setDrawer(null)
+    a.setTarget({ path })
+    if (v?.terminal === 'maximized') view({ terminal: 'docked' })
+  }
   function focusLog() {
     file('')
     requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#log-search')?.focus())
@@ -545,6 +552,17 @@ export function App() {
     return () => window.removeEventListener('resize', resize)
   }, [])
   useEffect(() => setDrawer(null), [s?.workspace.id])
+  // Wait for the selected workspace to render so its own tabs and layout are used.
+  useEffect(() => {
+    if (!trayPage) return
+    if (trayPage === 'log') file('')
+    else if (trayPage === 'changes') focusCommit()
+    else {
+      view({ sidebar: 'project', showLeft: true })
+      if (narrow) setDrawer('left')
+    }
+    setTrayPage(undefined)
+  }, [trayPage])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.isComposing || a.modal || busy) return
@@ -607,6 +625,10 @@ export function App() {
           create={create}
           clone={() => show({ kind: 'clone' })}
           select={a.select}
+          openTrayPage={(id, page) => {
+            if (id === s?.workspace.id) setTrayPage(page)
+            else a.select(id, () => setTrayPage(page))
+          }}
           remove={(workspace) => show({ kind: 'remove', workspace })}
           locate={(workspace) => show({ kind: 'locate', workspace })}
           unavailable={a.unavailable}
@@ -684,6 +706,7 @@ export function App() {
               {left && (
                 <Sidebar
                   s={s}
+                  projectRevision={a.projectRevision}
                   view={v}
                   update={view}
                   filter={a.filter}
@@ -692,6 +715,7 @@ export function App() {
                     a.setFilter(r)
                   }}
                   onFile={file}
+                  onDeleted={openDiff}
                   onBranch={checkout}
                   integrate={show}
                   stripes={stripes}
@@ -758,11 +782,7 @@ export function App() {
                   workbench={a}
                   s={s}
                   update={a.commit}
-                  open={(path) => {
-                    setDrawer(null)
-                    a.setTarget({ path })
-                    if (v.terminal === 'maximized') view({ terminal: 'docked' })
-                  }}
+                  open={openDiff}
                   refresh={refresh}
                   close={() => toggle('commit')}
                   review={a.review}

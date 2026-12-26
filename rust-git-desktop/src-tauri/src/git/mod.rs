@@ -11,6 +11,8 @@ mod inspect;
 pub use inspect::Query;
 mod navigation;
 pub use navigation::SwitchRequest;
+mod project;
+pub use project::ProjectEntry;
 mod status;
 mod write;
 

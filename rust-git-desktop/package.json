@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/diff.test.mjs tests/workspace.test.mjs tests/terminal.test.mjs tests/settings.test.mjs tests/macMenu.test.mjs",
+    "test": "node --experimental-strip-types --test tests/diff.test.mjs tests/workspace.test.mjs tests/terminal.test.mjs tests/settings.test.mjs tests/macMenu.test.mjs tests/projectEntries.test.mjs tests/trayMenu.test.mjs",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --locked",
     "test:desktop": "tauri build --debug --features e2e --no-bundle && node tests/run-desktop.mjs",
     "format": "prettier --write src tests vite.config.mjs && cargo fmt --manifest-path src-tauri/Cargo.toml && rustfmt --edition 2021 tests/mock_agent.rs",

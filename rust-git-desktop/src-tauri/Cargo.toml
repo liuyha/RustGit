@@ -12,6 +12,7 @@ e2e = []
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+arboard = { version = "3", default-features = false }
 notify = "8"
 open = { version = "5.4.5", features = ["shellexecute-on-windows"] }
 hyper-util = { version = "0.1", features = ["client-proxy", "client-proxy-system"] }
@@ -23,7 +24,7 @@ dunce = "1"
 rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "process", "rt", "sync", "time", "macros"] }

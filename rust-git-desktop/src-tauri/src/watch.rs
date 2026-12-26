@@ -99,7 +99,9 @@ pub fn project(repo: &Repository, snapshot: &Snapshot) -> GitResult<Vec<String>>
     let deleted: HashSet<_> = snapshot
         .changes
         .iter()
-        .filter(|f| f.status.contains('D'))
+        // A staged deletion may have a new working copy at the same path.
+        // Delete/modify conflicts can also leave an ordinary file on disk.
+        .filter(|f| f.status.contains('D') && repo.checked_file(&f.path).ok().flatten().is_none())
         .map(|f| f.path.as_str())
         .collect();
     project.retain(|f| !deleted.contains(f.as_str()));

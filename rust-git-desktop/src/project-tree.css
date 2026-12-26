@@ -1,0 +1,65 @@
+/* Keep file status legible on both the panel and its selected row. */
+.project-tree {
+  --file-modified: #1d57ae;
+  --file-staged: #096666;
+  --file-mixed: #7c408e;
+  --file-added: #206828;
+  --file-renamed: #633bbb;
+  --file-copied: #a42b58;
+  --file-deleted: #aa3728;
+  --file-conflict: #b21828;
+  --file-untracked: #8b4a17;
+  --file-ignored: #59616d;
+}
+:root[data-theme='dark'] .project-tree {
+  --file-modified: #91baff;
+  --file-staged: #68d8cd;
+  --file-mixed: #eda3ec;
+  --file-added: #85d59e;
+  --file-renamed: #c7b0ff;
+  --file-copied: #f5aaca;
+  --file-deleted: #ffb090;
+  --file-conflict: #ff969d;
+  --file-untracked: #efb67f;
+  --file-ignored: #b0b5c1;
+}
+[data-git-status='modified'] .project-name {
+  color: var(--file-modified);
+}
+[data-git-status='staged'] .project-name {
+  color: var(--file-staged);
+}
+[data-git-status='mixed'] .project-name {
+  color: var(--file-mixed);
+}
+[data-git-status='added'] .project-name {
+  color: var(--file-added);
+}
+[data-git-status='renamed'] .project-name {
+  color: var(--file-renamed);
+}
+[data-git-status='copied'] .project-name {
+  color: var(--file-copied);
+}
+[data-git-status='deleted'] .project-name {
+  color: var(--file-deleted);
+}
+[data-git-status='deleted']:not([aria-expanded]) .project-name {
+  text-decoration: line-through;
+}
+[data-git-status='conflict'] .project-name {
+  color: var(--file-conflict);
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-underline-offset: 2px;
+  padding-block: 2px;
+}
+[data-git-status='untracked'] .project-name {
+  color: var(--file-untracked);
+}
+[data-git-status='ignored'] .project-name {
+  color: var(--file-ignored);
+}
+.project-tree [aria-disabled='true'] {
+  cursor: default;
+}

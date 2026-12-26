@@ -1,4 +1,5 @@
 import type { GitQuery } from './terminalCommands'
+import type { ProjectEntry } from './projectEntries'
 import type {
   Comparison,
   Conflict,
@@ -42,12 +43,15 @@ export const api = {
   setLanguage: (language: Settings['uiLanguage']) => invoke<void>('set_ui_language', { language }),
   watch: (id?: string) => invoke<void>('watch_workspace', { id }),
   observe: (id: string, tabs: string[]) => invoke<Observation>('observe', { id, tabs }),
+  projectEntries: (id: string, expanded: string[] | null) =>
+    invoke<ProjectEntry[]>('project_entries', { id, expanded }),
   bootstrap: () => invoke<Bootstrap>('bootstrap'),
   retryStorage: () => invoke<Bootstrap>('retry_storage'),
   temporaryDrafts: () => invoke<[string, Preparation][]>('temporary_drafts'),
   pick: () => open({ directory: true, multiple: false }),
   session: (id?: string, path?: string, activate = true) =>
     invoke<Session>('open_workspace', { id, path, activate }),
+  copyRepositoryPath: (id: string) => invoke<void>('copy_repository_path', { id }),
   openLocation: (id: string, remote: string | null, url: string) =>
     invoke<void>('open_repository_location', { id, remote, url }),
   init: (parent: string, name: string, branch: string) =>

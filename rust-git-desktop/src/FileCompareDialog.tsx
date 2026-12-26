@@ -149,6 +149,7 @@ export function FileCompareDialog({ s, dialog, close }: Props) {
               repo={filename(root)}
               location={root}
               files={s.project}
+              changes={s.snapshot.changes}
               activeFile={paths[picker] ?? ''}
               query={search}
               expanded={expanded}

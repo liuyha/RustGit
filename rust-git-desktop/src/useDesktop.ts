@@ -80,6 +80,7 @@ export function useDesktop() {
     agents: [],
   }))
   const [session, setSession] = useState<Session | null>(null)
+  const [projectRevision, setProjectRevision] = useState(0)
   const [notifications, setNotifications] = useState<
     { id: string; time: number; repo: string; message: [string, string] | string }[]
   >([])
@@ -137,7 +138,11 @@ export function useDesktop() {
       setUnavailable((ids) =>
         ids.includes(current.workspace.id) ? ids.filter((id) => id !== current.workspace.id) : ids,
       )
-      if (next === current) return
+      if (next === current) {
+        // Empty folders and ignored paths can change without a Git change.
+        if (current.saved.view.sidebar === 'project') setProjectRevision((value) => value + 1)
+        return
+      }
       if (
         next.snapshot.base.oid !== current.snapshot.base.oid ||
         next.snapshot.base.branch !== current.snapshot.base.branch
@@ -393,7 +398,7 @@ export function useDesktop() {
     )
   }, [settings])
 
-  function select(id: string) {
+  function select(id: string, onOpened?: () => void) {
     const workspace = boot.catalog.workspaces.find((w) => w.id === id)
     if (workspace && boot.catalog.unbound.includes(id)) {
       show({ kind: 'locate', workspace })
@@ -413,6 +418,7 @@ export function useDesktop() {
         throw error
       }
       show(null)
+      onOpened?.()
     })
   }
   function replace(replacement: Replacement) {
@@ -892,6 +898,7 @@ export function useDesktop() {
     signoff,
     setSignoff,
     session,
+    projectRevision,
     boot,
     settings,
     t,

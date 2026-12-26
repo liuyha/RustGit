@@ -1,42 +1,39 @@
-import { memo, useMemo, useState, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
-import { ChevronDown, ChevronRight, Folder, FileDiff, GitCompare } from 'lucide-react'
+import {
+  memo,
+  useMemo,
+  useState,
+  useLayoutEffect,
+  useRef,
+  type Dispatch,
+  type SetStateAction,
+  type KeyboardEvent,
+} from 'react'
+import { ChevronDown, ChevronRight, Folder, FileDiff, GitCompare, Link2 } from 'lucide-react'
 import { ContextMenu } from 'radix-ui'
 import type { BranchAction } from './integration'
 import { FileIcon } from '@/FileIcon'
 import { useText } from './localeContext'
 import { rowDestination, useRowWindow } from './useRowWindow'
+import { buildProjectTree, describeEntry, type Entry, type ProjectEntry } from './projectEntries'
+import type { Change } from './workspace'
+import './project-tree.css'
 
 type ProjectTreeProps = {
   rowHeight: number
   repo: string
   location: string
   files: string[]
+  changes: Change[]
+  entries?: ProjectEntry[]
+  onDeleted?: (path: string) => void
   activeFile: string
   query: string
+  searchClosed?: Set<string>
+  setSearchClosed?: Dispatch<SetStateAction<Set<string>>>
   expanded: string[]
   setExpanded: (paths: string[]) => void
   onOpen: (path: string) => void
   compare?: BranchAction
-}
-
-type Entry = { name: string; path: string; children?: Map<string, Entry> }
-
-function buildTree(repo: string, files: string[], query: string) {
-  const root: Entry = { name: repo, path: '', children: new Map() }
-  for (const file of files) {
-    const path = file.replaceAll('\\', '/')
-    if (!path.toLowerCase().includes(query)) continue
-    let parent = root
-    const parts = path.split('/').filter(Boolean)
-    parts.forEach((name, i) => {
-      parent.children ??= new Map()
-      if (!parent.children.has(name)) {
-        parent.children.set(name, { name, path: parts.slice(0, i + 1).join('/') })
-      }
-      parent = parent.children.get(name)!
-    })
-  }
-  return root
 }
 
 export const ProjectTree = memo(function ProjectTree(props: ProjectTreeProps) {
@@ -57,12 +54,17 @@ function Tree({
   repo,
   location,
   files,
+  entries,
+  changes,
+  onDeleted,
   query,
+  searchClosed: closed,
+  setSearchClosed: setClosed,
   expanded,
   setExpanded,
   activeFile,
   onOpen,
-  compare,
+  compare: onCompare,
 }: ProjectTreeProps) {
   const t = useText()
   const byName = useMemo(
@@ -70,8 +72,13 @@ function Tree({
     [t.locale],
   )
   const search = query.trim().toLowerCase()
-  const root = useMemo(() => buildTree(repo, files, search), [repo, files, search])
-  const [searchClosed, setSearchClosed] = useState(() => new Set<string>())
+  const root = useMemo(
+    () => buildProjectTree(repo, files, changes, search, entries),
+    [repo, files, changes, search, entries],
+  )
+  const [localClosed, setLocalClosed] = useState(() => new Set<string>())
+  const searchClosed = closed ?? localClosed
+  const setSearchClosed = setClosed ?? setLocalClosed
   const opened = useMemo(() => new Set(expanded), [expanded])
   const [selected, setSelected] = useState('')
   const rows = useMemo(() => {
@@ -115,7 +122,7 @@ function Tree({
       else if (ancestors.some((path) => !opened.has(path)))
         setExpanded([...new Set([...ancestors, ...opened])].slice(0, 100000))
     }
-  }, [activeFile, search, opened, setExpanded])
+  }, [activeFile, search, opened, setExpanded, setSearchClosed])
   useLayoutEffect(() => {
     if (focusRequested.current) {
       focusRequested.current = false
@@ -144,7 +151,7 @@ function Tree({
     )
     if (event.key === 'ArrowRight') {
       next = expanded && rows[index + 1]?.parent === index ? index + 1 : index
-      if (next === index && entry.children) toggle(entry.path)
+      if (!expanded && entry.children) toggle(entry.path)
     } else if (event.key === 'ArrowLeft') {
       if (expanded) toggle(entry.path)
       next = expanded ? index : parent
@@ -158,13 +165,10 @@ function Tree({
   }
 
   function render(index: number) {
-    const {
-      entry: { path, name, children },
-      depth,
-      expanded: open,
-      position,
-      siblings,
-    } = rows[index]
+    const { entry, depth, expanded: open, position, siblings } = rows[index]
+    const { path, name, children, status, unavailable } = entry
+    const description = describeEntry(t, entry)
+    const compare = !children && !unavailable && status !== 'deleted' ? onCompare : undefined
     const Arrow = open ? ChevronDown : ChevronRight
     const other = activeFile && path !== activeFile ? activeFile : undefined
     const row = (
@@ -179,7 +183,10 @@ function Tree({
         aria-selected={selectedIndex === index}
         aria-expanded={children ? open : undefined}
         tabIndex={selectedIndex === index ? 0 : -1}
-        title={path || location}
+        aria-disabled={unavailable || undefined}
+        aria-description={description || undefined}
+        title={[path || location, description].filter(Boolean).join('\n')}
+        data-git-status={status ?? 'clean'}
         className="flex w-full items-center gap-1 rounded-[4px] pr-1.5 text-left hover:bg-[#eef1f5] aria-selected:bg-[#dce9ff]"
         style={{
           position: 'absolute',
@@ -188,25 +195,23 @@ function Tree({
           paddingLeft: 'min(' + (4 + depth * 16) + 'px, 55%)',
         }}
         onKeyDown={(event) => {
-          if (
-            !children &&
-            compare &&
-            (event.metaKey || event.ctrlKey) &&
-            event.key.toLowerCase() === 'd'
-          ) {
+          if (!children && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'd') {
             event.preventDefault()
-            compare({ kind: 'compare', left: 'HEAD', right: ':worktree', path })
+            if (compare) compare({ kind: 'compare', left: 'HEAD', right: ':worktree', path })
+            else if (status === 'deleted') onDeleted?.(path)
           } else navigate(event, index)
         }}
         onFocus={() => setSelected(path)}
         onClick={(event) => {
-          if (!children && compare && other && (event.metaKey || event.ctrlKey)) {
+          if (unavailable) return
+          if (compare && other && (event.metaKey || event.ctrlKey)) {
             compare({ kind: 'compareFiles', left: other, right: path })
             return
           }
           setSelected(path)
-          if (!children) onOpen(path)
-          else toggle(path)
+          if (children) toggle(path)
+          else if (status === 'deleted') onDeleted?.(path)
+          else onOpen(path)
         }}
       >
         {children ? (
@@ -216,17 +221,17 @@ function Tree({
           </>
         ) : (
           <span className="ml-[17px] flex w-[15px] shrink-0 justify-center">
-            <FileIcon path={path} />
+            {entry.link ? (
+              <Link2 size={15} className="text-muted-foreground" />
+            ) : (
+              <FileIcon path={path} />
+            )}
           </span>
         )}
-        <span
-          className={`truncate ${!path ? 'font-semibold' : name === 'node_modules' ? 'text-[#ad581a]' : ''}`}
-        >
-          {name}
-        </span>
+        <span className={`project-name truncate ${path ? '' : 'font-semibold'}`}>{name}</span>
       </button>
     )
-    if (children || !compare) return row
+    if (!compare) return row
     return (
       <ContextMenu.Root key={path}>
         <ContextMenu.Trigger asChild>{row}</ContextMenu.Trigger>
@@ -260,7 +265,7 @@ function Tree({
     )
   }
 
-  if (!root.children?.size)
+  if (search && !root.children?.size)
     return (
       <div className="p-3 text-center text-[#68758b]">{t('未找到匹配的文件', 'No matching files')}</div>
     )
@@ -269,7 +274,7 @@ function Tree({
       ref={viewport}
       role="tree"
       aria-label={t('项目', 'Project')}
-      className="h-full overflow-auto px-1.5 py-1"
+      className="project-tree h-full overflow-auto px-1.5 py-1"
     >
       <div className="relative" role="none" style={{ height: rows.length * rowHeight }}>
         {indices.map(render)}

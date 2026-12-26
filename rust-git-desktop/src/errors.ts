@@ -47,6 +47,7 @@ const reasons: Record<string, [string, string]> = {
     'The repository address changed. Refresh and retry.',
   ],
   location_unavailable: ['仓库目录不存在或无法访问。', 'Repository folder not found or inaccessible.'],
+  clipboard_unavailable: ['无法复制到剪贴板。', 'Could not copy to clipboard.'],
   location_open_failed: [
     '无法打开仓库地址，请复制地址后手动打开。',
     'Could not open this location. Copy the address to open it manually.',

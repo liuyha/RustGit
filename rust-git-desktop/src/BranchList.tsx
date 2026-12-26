@@ -47,6 +47,7 @@ export function useBranchSearch() {
   return {
     query,
     closed,
+    setClosed,
     toggle,
     search(value: string) {
       setQuery(value)

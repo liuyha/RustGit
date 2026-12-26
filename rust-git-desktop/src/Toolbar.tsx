@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Menu as NativeMenu } from '@tauri-apps/api/menu'
+import { show as showApp } from '@tauri-apps/api/app'
+import { Menu as NativeMenu, Submenu } from '@tauri-apps/api/menu'
+import { TrayIcon } from '@tauri-apps/api/tray'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
   Menu as Hamburger,
@@ -36,8 +38,11 @@ import {
   PanelsTopLeft,
 } from 'lucide-react'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { native } from './api'
+import { toast } from 'sonner'
+import { api, native } from './api'
+import { explain } from './errors'
 import { macMenu } from './macMenu'
+import { trayMenu, type TrayAction, type TrayPage } from './trayMenu'
 import { mac, macHost, modifier } from './platform'
 import { useEventCallback } from './useEventCallback'
 import { Menu, Option, RepoIcon, Tool, copy } from './ui'
@@ -144,6 +149,7 @@ export type ToolbarProps = RepositoryListProps & {
   details: () => void
   compact: () => void
   focusLog: () => void
+  openTrayPage: (id: string, page: TrayPage) => void
   toggle: (which: 'left' | View['rightPanel'] | 'terminal') => void
   resetLayout: () => void
 }
@@ -215,6 +221,78 @@ export function Toolbar(props: ToolbarProps) {
   const runNative = useEventCallback((command: (toolbar: ToolbarProps) => void) => {
     if (!busy && !props.dialogOpen) command(props)
   })
+  const runTray = useEventCallback(async (action: TrayAction) => {
+    const reveal = async () => {
+      if (!win) return
+      if (macHost) await showApp()
+      if (await win.isMinimized()) await win.unminimize()
+      await win.show()
+      await win.setFocus()
+    }
+    const workspace = 'id' in action && workspaces.find((w) => w.id === action.id)
+    const { kind } = action
+    if (kind === 'copy' || kind === 'folder') {
+      if (!workspace) return
+      try {
+        if (kind === 'folder') await api.openLocation(workspace.id, null, workspace.root)
+        else {
+          await api.copyRepositoryPath(workspace.id)
+          if (document.hasFocus()) toast.success(t('已复制仓库路径', 'Repository path copied'))
+        }
+      } catch (error) {
+        await reveal()
+        toast.error(explain(t, error))
+      }
+      return
+    }
+    await reveal()
+    if (kind === 'quit') return quit()
+    if (kind === 'settings') return runNative((toolbar) => toolbar.settings())
+    if (!workspace) return
+    runNative((toolbar) => {
+      if (kind === 'locate') toolbar.locate(workspace)
+      else if (kind === 'open') {
+        if (workspace.id !== toolbar.s?.workspace.id || toolbar.unavailable.includes(workspace.id))
+          toolbar.select(workspace.id)
+      } else toolbar.openTrayPage(workspace.id, kind)
+    })
+  })
+  const ready = !busy && !props.dialogOpen
+  useEffect(() => {
+    if (!win) return
+    let active = true
+    let installed: NativeMenu | undefined
+    async function install() {
+      const tray = await TrayIcon.getById('rustgit')
+      if (!tray || !active) return
+      const menu = trayMenu(t, recent, props, macHost, runTray)
+      // Tauri treats inline items with icons as leaf commands. Build the submenus explicitly.
+      const items = await Promise.all(
+        menu.items.map((item) => ('items' in item ? Submenu.new(item) : item)),
+      )
+      const next = await NativeMenu.new({ items })
+      for (const item of items) if (item instanceof Submenu) void item.close()
+      if (!active) return next.close()
+      installed = next
+      await tray.setMenu(next)
+    }
+    void install().catch((error) => console.error('RustGit tray menu', error))
+    return () => {
+      active = false
+      void installed?.close()
+    }
+  }, [
+    t,
+    catalog.recency,
+    catalog.unbound,
+    workspaces,
+    props.unavailable,
+    ready,
+    s?.workspace.id,
+    current,
+    snapshot?.changes.length,
+    runTray,
+  ])
   useEffect(() => {
     if (!win || !macHost || !mac) return
     let active = true
