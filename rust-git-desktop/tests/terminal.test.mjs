@@ -48,6 +48,23 @@ test('路径基于会话目录，带空格的路径、中文和仓库根目录�
     assert.equal(cmd(raw).error, true, raw)
 })
 
+test('从项目树新建终端时保留旧标签，空目录和忽略目录只显示可读内容', () => {
+  const first = newTerminal()
+  first.tabs[0].input = '尚未执行'
+  const next = newTerminal(first, 'build/空 目录')
+  const tab = next.tabs[1]
+  assert.equal(next.active, tab.id)
+  assert.equal(next.tabs[0].input, '尚未执行')
+  assert.equal(next.tabs[0].cwd, '')
+  assert.equal(tab.input, '')
+  assert.equal(cmd('pwd', tab.cwd).output, 'D:\\项目\\review-web\\build\\空 目录')
+  assert.deepEqual(cmd('ls', tab.cwd), { kind: 'text', output: '', error: false })
+  assert.deepEqual(cmd('cd .', tab.cwd), { kind: 'cd', path: tab.cwd })
+  assert.deepEqual(cmd('cd ..', tab.cwd), { kind: 'cd', path: 'build' })
+  for (const raw of ['ls ../unknown', 'cd /bui', 'cd ../../..', 'cat ignored', 'open ignored'])
+    assert.equal(cmd(raw, tab.cwd).error, true, raw)
+})
+
 test('终端只产生已知查询和待确认分支操作，不透传任意参数', () => {
   for (const raw of [
     'git add .',

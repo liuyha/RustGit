@@ -11,11 +11,19 @@ pub(super) fn now() -> i64 {
         .as_millis() as i64
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeList {
+    pub name: String,
+    pub paths: Vec<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct View {
     pub sidebar: String,
     pub right_panel: String,
+    pub change_lists: Vec<ChangeList>,
     pub tabs: Vec<String>,
     pub expanded: Vec<String>,
     pub active_file: Option<String>,
@@ -34,6 +42,7 @@ impl Default for View {
         Self {
             sidebar: "branches".into(),
             right_panel: "commit".into(),
+            change_lists: vec![],
             tabs: vec![],
             expanded: vec![String::new()],
             active_file: None,
@@ -61,9 +70,38 @@ impl View {
         }
     }
 
+    pub fn prune_change_lists(&mut self, snapshot: &Snapshot) -> bool {
+        if self.change_lists.is_empty() {
+            return false;
+        }
+        let current: HashSet<_> = snapshot.changes.iter().map(|c| &c.path).collect();
+        let mut changed = false;
+        for list in &mut self.change_lists {
+            let count = list.paths.len();
+            list.paths.retain(|path| current.contains(path));
+            changed |= list.paths.len() != count;
+        }
+        changed
+    }
+
     fn valid(&self) -> bool {
+        let mut names = HashSet::new();
+        let mut assigned = HashSet::new();
         matches!(self.sidebar.as_str(), "branches" | "project")
             && matches!(self.right_panel.as_str(), "commit" | "repository")
+            && self.change_lists.len() <= 100
+            && self.change_lists.iter().enumerate().all(|(i, list)| {
+                // Unassigned paths belong to the default list implicitly.
+                (i != 0 || list.paths.is_empty())
+                    && (i == 0 || !list.name.is_empty())
+                    && list.name.trim() == list.name
+                    && list.name.chars().count() <= 80
+                    && names.insert(&list.name)
+                    && list
+                        .paths
+                        .iter()
+                        .all(|p| valid_path(p) && assigned.insert(p))
+            })
             && matches!(self.terminal.as_str(), "hidden" | "docked" | "maximized")
             && (120..=1000).contains(&self.terminal_height)
             && (160..=600).contains(&self.left_width)
@@ -288,10 +326,10 @@ pub(super) fn save_row(db: &Connection, id: &str, saved: &Saved) -> Result<(), S
     if !saved.view.valid() || !saved.commit.valid() {
         return Err(BAD.into());
     }
-    // Older builds reject unknown view fields. Keep the panel choice in the
-    // extensible per-workspace config, in the same transaction as the view.
+    // Older builds reject unknown view fields. Keep the panel choice and
+    // changelists in the extensible workspace config in the same transaction.
     let changed = db.execute(
-        "UPDATE workspace_state SET view_json=json_remove(?1,'$.rightPanel'), commit_json=?2, saved_at_ms=?3, revision=revision+1
+        "UPDATE workspace_state SET view_json=json_remove(?1,'$.rightPanel','$.changeLists'), commit_json=?2, saved_at_ms=?3, revision=revision+1
          WHERE workspace_id=?4 AND revision=?5",
         params![encode(&saved.view)?, encode(&saved.commit)?, now(), id, saved.revision]
     ).map_err(storage_error)?;
@@ -299,9 +337,10 @@ pub(super) fn save_row(db: &Connection, id: &str, saved: &Saved) -> Result<(), S
         return Err(CONFLICT.into());
     }
     db.execute(
-        "UPDATE workspace SET config_json=json_set(config_json,'$.rightPanel',?1)
-         WHERE id=?2 AND coalesce(json_extract(config_json,'$.rightPanel'),'commit')<>?1",
-        params![saved.view.right_panel, id],
+        "UPDATE workspace SET config_json=json_set(config_json,'$.rightPanel',?1,'$.changeLists',json(?2))
+         WHERE id=?3 AND (coalesce(json_extract(config_json,'$.rightPanel'),'commit')<>?1
+                      OR coalesce(json_extract(config_json,'$.changeLists'),'[]')<>?2)",
+        params![saved.view.right_panel, encode(&saved.view.change_lists)?, id],
     )
     .map_err(storage_error)?;
     Ok(())
@@ -334,6 +373,9 @@ pub(super) fn load_row(db: &Connection, id: &str) -> Result<Saved, String> {
     let mut view: View = serde_json::from_str(&view).map_err(|_| BAD)?;
     if let Some(panel) = config.get("rightPanel") {
         view.right_panel = panel.as_str().ok_or(BAD)?.into();
+    }
+    if let Some(lists) = config.get("changeLists") {
+        view.change_lists = Vec::deserialize(lists).map_err(|_| BAD)?;
     }
     let commit: Preparation = serde_json::from_str(&commit).map_err(|_| BAD)?;
     if !view.valid() || !commit.valid() {

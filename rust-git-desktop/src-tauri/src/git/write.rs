@@ -164,23 +164,8 @@ impl Repository {
         items: &[Selected],
         snapshot: &Snapshot,
     ) -> GitResult<Vec<Patch>> {
-        if prep.base.as_ref() != Some(&snapshot.base) || items.is_empty() {
-            return Err("selection_changed".into());
-        }
-        let indexed: HashMap<_, _> = snapshot
-            .changes
-            .iter()
-            .map(|f| ((f.path.as_str(), f.fingerprint.as_deref()), f))
-            .collect();
-        let changes = items
-            .iter()
-            .map(|item| {
-                indexed
-                    .get(&(item.path.as_str(), Some(item.fingerprint.as_str())))
-                    .copied()
-                    .ok_or("selection_changed")
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let changes =
+            snapshot.selected_changes(prep.base.as_ref().ok_or("selection_changed")?, items)?;
         let paths = changes
             .iter()
             .flat_map(|change| change.paths())

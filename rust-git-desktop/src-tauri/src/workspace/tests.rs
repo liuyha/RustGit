@@ -570,6 +570,80 @@ fn empty_ai_libraries_require_explicit_rebinding_and_never_replace_drafts() {
 }
 
 #[test]
+fn change_lists_persist_separately_from_layout_and_keep_empty_groups() {
+    let dir = tempdir().unwrap();
+    let mut store = Store::temporary().unwrap();
+    let id = store.activate(dir.path(), dir.path()).unwrap().id;
+    let mut saved = store.load(&id).unwrap();
+    assert!(saved.view.change_lists.is_empty());
+    saved.view.change_lists = vec![
+        ChangeList {
+            name: String::new(),
+            paths: vec![],
+        },
+        ChangeList {
+            name: "客户端".into(),
+            paths: vec!["a.txt".into(), "done.txt".into()],
+        },
+        ChangeList {
+            name: "服务端".into(),
+            paths: vec!["removed.txt".into()],
+        },
+    ];
+    store.save(&id, &saved).unwrap();
+    let view: String = store
+        .db
+        .query_row(
+            "SELECT view_json FROM workspace_state WHERE workspace_id=?1",
+            [&id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(!view.contains("changeLists"));
+    store
+        .apply_layout(&Settings::default(), true, None)
+        .unwrap();
+    let mut loaded = store.load(&id).unwrap();
+    assert_eq!(loaded.view.change_lists, saved.view.change_lists);
+    assert!(loaded.view.prune_change_lists(&snapshot()));
+    assert!(!loaded.view.prune_change_lists(&snapshot()));
+    assert_eq!(loaded.view.change_lists[1].paths, ["a.txt"]);
+    assert!(loaded.view.change_lists[2].paths.is_empty());
+    loaded.view.change_lists[0].name = "待提交".into();
+    store.save(&id, &loaded).unwrap();
+    assert_eq!(
+        store.load(&id).unwrap().view.change_lists,
+        loaded.view.change_lists
+    );
+}
+
+#[test]
+fn change_lists_require_unique_names_and_exclusive_valid_paths() {
+    let dir = tempdir().unwrap();
+    let mut store = Store::temporary().unwrap();
+    let id = store.activate(dir.path(), dir.path()).unwrap().id;
+    let mut saved = store.load(&id).unwrap();
+    let list = |name: &str, paths: &[&str]| ChangeList {
+        name: name.into(),
+        paths: paths.iter().map(|p| p.to_string()).collect(),
+    };
+    for invalid in [
+        vec![list("", &["a.txt"])],
+        vec![list("默认", &[]), list("默认", &[])],
+        vec![list("默认", &[]), list(" ", &[])],
+        vec![list("", &[]), list(&"名".repeat(81), &[])],
+        vec![list("", &[]), list("A", &["../outside"])],
+        vec![list("", &[]), list("A", &["a.txt"]), list("B", &["a.txt"])],
+        (0..101).map(|n| list(&n.to_string(), &[])).collect(),
+    ] {
+        saved.view.change_lists = invalid;
+        assert_eq!(store.save(&id, &saved).unwrap_err(), "invalid_state");
+    }
+    saved.view.change_lists = vec![list("", &[]), list(&"名".repeat(80), &["a.txt"])];
+    store.save(&id, &saved).unwrap();
+}
+
+#[test]
 fn apply_panel_edits_is_atomic_and_separates_stacked_from_wide() {
     let dir = tempdir().unwrap();
     let mut store = Store::temporary().unwrap();

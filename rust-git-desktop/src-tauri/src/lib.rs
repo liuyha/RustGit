@@ -11,7 +11,7 @@ use desktop::{Approval, Bootstrap, Desktop, Session};
 use git::{Base, Detail, GitResult, History, Repository};
 use std::{path::PathBuf, sync::Arc};
 use tauri::{ipc::Channel, Manager, State};
-use workspace::{Catalog, Preparation, Relocation, Saved, Settings, View};
+use workspace::{Catalog, Preparation, Relocation, Saved, Selected, Settings, View};
 
 type App<'a> = State<'a, Arc<Desktop>>;
 
@@ -326,6 +326,95 @@ async fn detail(app: App<'_>, id: String, oid: String) -> GitResult<Detail> {
     blocking(&app, move |d| d.repository(&id)?.detail(&oid)).await
 }
 
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum ChangeAction {
+    Stage,
+    Ignore {
+        directory: Option<String>,
+        local: bool,
+    },
+    Shelve,
+    Trash,
+}
+
+#[tauri::command]
+async fn change_action(
+    app: App<'_>,
+    id: String,
+    revision: u64,
+    base: Base,
+    selection: Vec<Selected>,
+    action: ChangeAction,
+) -> GitResult<()> {
+    blocking(&app, move |d| {
+        d.serial(&id, |repo| {
+            d.require_current(&id, revision)?;
+            match action {
+                ChangeAction::Stage => repo.stage_changes(&base, &selection),
+                ChangeAction::Ignore { directory, local } => {
+                    repo.ignore_changes(&base, &selection, directory.as_deref(), local)
+                }
+                ChangeAction::Shelve => repo.shelve_changes(&base, &selection),
+                ChangeAction::Trash => repo.trash_changes(&base, &selection),
+            }
+        })
+    })
+    .await
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum PatchTarget {
+    Clipboard,
+    File,
+    Preview,
+}
+
+#[tauri::command]
+async fn change_patch(
+    app: App<'_>,
+    window: tauri::WebviewWindow,
+    id: String,
+    base: Base,
+    selection: Vec<Selected>,
+    target: PatchTarget,
+) -> GitResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    blocking(&app, move |d| {
+        let patch = d.repository(&id)?.change_patch(&base, &selection)?;
+        match target {
+            PatchTarget::Preview => return Ok(Some(patch)),
+            PatchTarget::Clipboard => {
+                arboard::Clipboard::new()
+                    .and_then(|mut clipboard| clipboard.set_text(patch))
+                    .map_err(|_| "clipboard_unavailable")?;
+            }
+            PatchTarget::File => {
+                let Some(file) = window
+                    .dialog()
+                    .file()
+                    .set_parent(&window)
+                    .set_file_name("changes.patch")
+                    .add_filter("Git patch", &["patch", "diff"])
+                    .blocking_save_file()
+                else {
+                    return Ok(None);
+                };
+                let path = file.into_path().map_err(|_| "invalid_path")?;
+                std::fs::write(path, patch).map_err(|_| "patch_write_failed")?;
+            }
+        }
+        Ok(Some(String::new()))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn path_history(app: App<'_>, id: String, path: String) -> GitResult<Vec<git::Commit>> {
+    blocking(&app, move |d| d.repository(&id)?.path_history(&path)).await
+}
+
 #[tauri::command]
 async fn project_entries(
     app: App<'_>,
@@ -333,6 +422,48 @@ async fn project_entries(
     expanded: Option<std::collections::HashSet<String>>,
 ) -> GitResult<Vec<git::ProjectEntry>> {
     blocking(&app, move |d| d.repository(&id)?.project_entries(expanded)).await
+}
+
+#[tauri::command]
+async fn open_project_directory(app: App<'_>, id: String, path: String) -> GitResult<()> {
+    blocking(&app, move |d| {
+        let directory = d.repository(&id)?.project_directory(&path)?;
+        location::Location::Folder(directory).open()
+    })
+    .await
+}
+
+#[tauri::command]
+async fn rename_project_entry(
+    app: App<'_>,
+    id: String,
+    revision: u64,
+    path: String,
+    name: String,
+) -> GitResult<String> {
+    blocking(&app, move |d| {
+        d.serial(&id, |repo| {
+            d.require_current(&id, revision)?;
+            repo.rename_project_entry(&path, &name)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn trash_project_entry(
+    app: App<'_>,
+    id: String,
+    revision: u64,
+    path: String,
+) -> GitResult<()> {
+    blocking(&app, move |d| {
+        d.serial(&id, |repo| {
+            d.require_current(&id, revision)?;
+            repo.trash_project_entry(&path)
+        })
+    })
+    .await
 }
 
 #[tauri::command]
@@ -413,19 +544,10 @@ async fn review(
     id: String,
     revision: u64,
     kind: String,
-    batch_id: Option<String>,
-    english: Option<bool>,
-    grouping: Option<workspace::Plan>,
+    options: Option<desktop::ReviewOptions>,
 ) -> GitResult<Approval> {
     blocking(&app, move |d| {
-        d.review_input(
-            id,
-            revision,
-            &kind,
-            batch_id.as_deref(),
-            english.unwrap_or(false),
-            grouping.as_ref(),
-        )
+        d.review_input(id, revision, &kind, options.unwrap_or_default())
     })
     .await
 }
@@ -591,7 +713,13 @@ pub fn run() {
             resolve_conflict,
             review_merge,
             detail,
+            change_action,
+            change_patch,
+            path_history,
             project_entries,
+            open_project_directory,
+            rename_project_entry,
+            trash_project_entry,
             source,
             head_commit,
             file_commit,

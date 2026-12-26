@@ -31,7 +31,7 @@ import { Button } from '@/components/ui/button'
 import { Tool, Menu, RepoIcon } from './ui'
 import { TextContext } from './localeContext'
 import { AppDialogs } from './AppDialogs'
-import { native } from './api'
+import { api, native } from './api'
 import { mac, modifier } from './platform'
 import { explain } from './errors'
 import { conflictFiles } from './integration'
@@ -44,7 +44,7 @@ import { StatusLocations } from './RepositoryLocations'
 import { Sidebar, SidebarTools } from './Sidebar'
 import { useDesktop, type Workbench } from './useDesktop'
 import { filename, shortId, type View } from './workspace'
-import { newTerminal, type TerminalState } from './terminalCommands'
+import { newTerminal } from './terminalCommands'
 import './workspace.css'
 import './window-controls.css'
 
@@ -417,10 +417,7 @@ export function App() {
   const [width, setWidth] = useState(window.innerWidth)
   const [drawer, setDrawer] = useState<'left' | View['rightPanel'] | null>(null)
   const [trayPage, setTrayPage] = useState<TrayPage>()
-  const [terminals, setTerminals] = useState<Record<string, TerminalState>>({})
-  useEffect(() => {
-    setTerminals({})
-  }, [a.resetKey])
+  const { terminals, setTerminals } = a
   const narrow = width < 600
   const stacked = !narrow && width < 970
   const stripes = width >= 1120 && !!s
@@ -512,9 +509,9 @@ export function App() {
       terminal: v.terminal === 'maximized' ? 'docked' : v.terminal,
     })
   }
-  function openDiff(path: string) {
+  function openDiff(path: string, paths?: string[], pinned?: boolean) {
     setDrawer(null)
-    a.setTarget({ path })
+    a.setTarget({ path, paths, pinned })
     if (v?.terminal === 'maximized') view({ terminal: 'docked' })
   }
   function focusLog() {
@@ -716,6 +713,22 @@ export function App() {
                   }}
                   onFile={file}
                   onDeleted={openDiff}
+                  onProjectAction={(action) => {
+                    switch (action.kind) {
+                      case 'openDirectory':
+                        void api
+                          .openProjectDirectory(id, action.path)
+                          .catch((e) => toast.error(explain(t, e)))
+                        break
+                      case 'terminal':
+                        setTerminals((all) => ({ ...all, [id]: newTerminal(all[id], action.path) }))
+                        setDrawer(null)
+                        if (v.terminal === 'hidden') view({ terminal: 'docked' })
+                        break
+                      default:
+                        show(action)
+                    }
+                  }}
                   onBranch={checkout}
                   integrate={show}
                   stripes={stripes}
@@ -783,6 +796,7 @@ export function App() {
                   s={s}
                   update={a.commit}
                   open={openDiff}
+                  source={file}
                   refresh={refresh}
                   close={() => toggle('commit')}
                   review={a.review}

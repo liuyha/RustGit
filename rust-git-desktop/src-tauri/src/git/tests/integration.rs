@@ -302,6 +302,62 @@ fn binary_and_modify_delete_conflicts_use_the_actual_stage_or_deletion() {
 }
 
 #[test]
+fn edited_worktree_rename_keeps_its_diff_and_can_be_rolled_back_and_undone() {
+    let (_tmp, repo) = fixture();
+    let root = &repo.root;
+    fs::rename(root.join("a.txt"), root.join("new.txt")).unwrap();
+    fs::write(root.join("new.txt"), "one\ntwo\nthree\n").unwrap();
+
+    for left in [":index", "main"] {
+        let diff = repo
+            .compare(&CompareRequest {
+                left: left.into(),
+                right: ":worktree".into(),
+                common: false,
+            })
+            .unwrap();
+        assert_eq!(diff.files.len(), 1);
+        let file = &diff.files[0];
+        assert_eq!(file.path, "new.txt");
+        assert_eq!(file.original.as_deref(), Some("a.txt"));
+        assert_eq!((file.added, file.removed), (Some(1), Some(0)));
+        let patch = repo
+            .compare_patch(&DiffRequest {
+                left: diff.left,
+                right: diff.right,
+                path: file.path.clone(),
+                original: file.original.clone(),
+                untracked: false,
+                whitespace: Whitespace::Exact,
+                full: false,
+            })
+            .unwrap();
+        assert!(patch.contains("rename from a.txt\nrename to new.txt"));
+        assert!(patch.contains("+three"));
+    }
+
+    let prep = select(&repo, &["new.txt"]);
+    let review = repo.review_rollback(&prep).unwrap();
+    assert_eq!(review.files, ["a.txt", "new.txt"]);
+    assert_eq!(review.untracked, ["new.txt"]);
+    let undo = repo.rollback(&prep, &review).unwrap();
+    assert_eq!(
+        fs::read_to_string(root.join("a.txt")).unwrap(),
+        "one\ntwo\n"
+    );
+    assert!(!root.join("new.txt").exists());
+    repo.undo(&undo).unwrap();
+    assert!(!root.join("a.txt").exists());
+    assert_eq!(
+        fs::read_to_string(root.join("new.txt")).unwrap(),
+        "one\ntwo\nthree\n"
+    );
+    assert_eq!(repo.snapshot().unwrap().changes[0].status, ".R");
+    fs::write(root.join("new.txt"), "one\ntwo\nother\n").unwrap();
+    assert_eq!(repo.review_commit(&prep).unwrap_err(), "selection_changed");
+}
+
+#[test]
 fn comparisons_pin_tips_and_distinguish_branch_index_and_untracked_files() {
     let (_tmp, repo) = branches(true, false);
     let root = &repo.root;

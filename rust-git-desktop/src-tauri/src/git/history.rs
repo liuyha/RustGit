@@ -148,6 +148,16 @@ impl Repository {
         }
         Ok(true)
     }
+    pub fn path_history(&self, path: &str) -> GitResult<Vec<Commit>> {
+        if !valid_path(path) {
+            return Err(INVALID.into());
+        }
+        if self.head()?.oid.is_none() {
+            return Ok(Vec::new());
+        }
+        parse_log(&read(self.log().args(["-100", "HEAD", "--", path]))?)
+    }
+
     pub fn history(&self, reference: Option<&str>, offset: usize) -> GitResult<History> {
         let mut cmd = self.log();
         cmd.arg(format!("--max-count={}", PAGE + 1))

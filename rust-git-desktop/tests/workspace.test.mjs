@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { changeRows, defaultLists, groupChanges, moveChanges } from '../src/changeLists.ts'
 import { resolveLocale } from '../src/locale.ts'
 import { branchTree } from '../src/branchTree.ts'
 import {
@@ -280,4 +281,62 @@ test('区分仅暂存文件，自动分组说明遵循助手输出语言', () =>
   assert.equal(groupedSubject(files, '日本語'), 'a.ts、b.rs を更新 +1')
   assert.equal(groupedSubject(files, 'English'), 'Update a.ts, b.rs +1')
   assert.equal(groupedSubject(files, '简体中文'), '更新 a.ts、b.rs +1')
+})
+
+test('提交面板目录操作仅包含当前列表匹配的文件，折叠不改变目录范围与文件位置', () => {
+  const files = ['src/api/a.ts', 'src/api/b.ts', 'src/c.ts', 'src-old/a.ts', 'README.md'].map((path) => ({
+    path,
+    status: '.M',
+  }))
+  const rows = changeRows(files, true, new Set(['src/api']))
+  assert.deepEqual(
+    rows.map((row) => row.path),
+    ['src', 'src/api', 'src/c.ts', 'src-old', 'src-old/a.ts', 'README.md'],
+  )
+  assert.deepEqual(rows[0].files, files.slice(0, 3))
+  assert.deepEqual(rows[1].files, files.slice(0, 2))
+  assert.equal(rows[2].position, 3)
+  assert.equal(rows[2].depth, 1)
+  const matches = files.filter((f) => f.path.endsWith('a.ts'))
+  assert.deepEqual(changeRows(matches, true, new Set())[0].files, [files[0]])
+  assert.deepEqual(
+    changeRows(matches, false, new Set()).map((row) => row.file),
+    matches,
+  )
+})
+
+test('更改列表移动不产生重复路径，移回默认列表恢复未跟踪分组，冲突独立显示', () => {
+  const files = [
+    { path: 'a', status: '.M' },
+    { path: 'b', status: '??' },
+    { path: 'c', status: 'UU', reason: 'conflict' },
+  ]
+  const lists = [...defaultLists, { name: '功能', paths: ['a', 'c'] }, { name: '文档', paths: ['b'] }]
+  const moved = moveChanges(lists, ['a', 'b'], 2)
+  assert.deepEqual(moved[1].paths, ['c'])
+  assert.deepEqual(moved[2].paths, ['a', 'b'])
+  assert.deepEqual(lists[1].paths, ['a', 'c'])
+  const next = groupChanges(files, moveChanges(moved, ['b'], 0))
+  assert.deepEqual(next.groups, [[], [], [files[0]]])
+  assert.deepEqual(next.conflicts, [files[2]])
+  assert.deepEqual(next.untracked, [files[1]])
+})
+
+test('工作树刷新后移除已完成的列表成员，保留后续编辑、其他列表和草稿', () => {
+  const base = { branch: 'main', oid: '12' }
+  const current = { path: 'a', fingerprint: 'x' }
+  const commit = { base, selection: [current], hunks: {}, draft: '草稿' }
+  const next = mergeObservation(
+    {
+      snapshot: { base, changes: [current, { path: 'b' }] },
+      project: ['a', 'b'],
+      saved: {
+        view: { tabs: [], changeLists: [...defaultLists, { name: '测试', paths: ['a', 'b'] }] },
+        commit,
+      },
+    },
+    { snapshot: { base, changes: [current] }, project: ['a', 'b'], invalidTabs: [] },
+  )
+  assert.deepEqual(next.saved.view.changeLists, [...defaultLists, { name: '测试', paths: ['a'] }])
+  assert.equal(next.saved.commit, commit)
 })

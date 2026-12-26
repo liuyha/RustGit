@@ -217,7 +217,7 @@ impl Repository {
                     }
                     let names = local
                         .iter()
-                        .map(|f| f.path.as_str())
+                        .flat_map(|f| f.paths())
                         .collect::<Vec<_>>()
                         .join("\0")
                         + "\0";

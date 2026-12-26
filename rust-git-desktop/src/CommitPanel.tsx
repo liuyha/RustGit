@@ -1,5 +1,5 @@
-import { memo, useMemo, useRef, useState } from 'react'
-import { useRowWindow } from './useRowWindow'
+import { useMemo, useRef, useState } from 'react'
+import { ChangeTree } from './ChangeTree'
 import { useEventCallback } from './useEventCallback'
 import { generationHint, missingProfile, resolveProfile } from './aiSettings'
 import { selectedStats } from './preview'
@@ -13,7 +13,6 @@ import {
   PenLine,
   Settings2,
   ChevronDown,
-  ChevronRight,
   Files,
   GitCommitHorizontal,
   Layers3,
@@ -28,19 +27,9 @@ import {
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Menu, Option, SearchField, Tool } from './ui'
-import { FileIcon } from './FileIcon'
 import { useText } from './localeContext'
 import { explain } from './errors'
-import {
-  filename,
-  indexOnly,
-  parent,
-  planMatches,
-  togglePaths,
-  type Session,
-  type Preparation,
-  type Change,
-} from './workspace'
+import { indexOnly, planMatches, togglePaths, type Session, type Preparation } from './workspace'
 import type { Workbench } from './useDesktop'
 import type { Text } from './locale'
 
@@ -51,184 +40,12 @@ export const modeOptions = (t: Text) =>
     ['batch', t('智能分批模式', 'Smart batches'), ListChecks],
   ] as const
 
-type ChangeActions = {
-  toggle: (paths: string[], v: boolean) => void
-  open: (path: string) => void
-  showPath: boolean
-  locked: boolean
-}
-
-const ChangeRow = memo(function ChangeRow({
-  f,
-  index,
-  total,
-  checked,
-  current,
-  hunks,
-  showPath,
-  locked,
-  toggle,
-  open,
-  focus,
-}: ChangeActions & {
-  f: Change
-  index: number
-  total: number
-  checked: boolean
-  current: boolean
-  hunks?: number
-  focus: (path: string) => void
-}) {
-  const t = useText()
-  const untracked = f.status === '??'
-  const staged = indexOnly(f)
-  const label = untracked ? '?' : staged ? f.status[0] : f.status.replaceAll('.', '')
-  const hint = f.reason
-    ? explain(t, f.reason)
-    : staged
-      ? t('只提交已暂存内容，保留未暂存改动', 'Commit the staged version and keep unstaged changes')
-      : untracked
-        ? t('未跟踪文件', 'Untracked')
-        : f.status[0] !== '.'
-          ? t('已暂存', 'Staged')
-          : t('未暂存', 'Unstaged')
-  return (
-    <div
-      role="listitem"
-      aria-posinset={index + 1}
-      aria-setsize={total}
-      style={{ top: 'calc(var(--change-height) * ' + index + ')' }}
-      onFocus={() => focus(f.path)}
-      className="change-row"
-      title={(f.original ? f.original + ' → ' : '') + f.path + '\n' + hint}
-    >
-      <Checkbox
-        checked={checked}
-        aria-label={t('勾选 ', 'Select ') + f.path}
-        disabled={locked || !f.fingerprint}
-        onCheckedChange={(v) => toggle([f.path], v === true)}
-      />
-      <button
-        className="file-button"
-        aria-current={current ? 'true' : undefined}
-        onClick={() => open(f.path)}
-        aria-label={
-          (f.reason === 'conflict' ? t('解决冲突 ', 'Resolve conflict ') : t('查看差异 ', 'View diff ')) +
-          f.path
-        }
-      >
-        <FileIcon path={f.path} />
-        <span className={'file-name ' + (untracked || label === 'D' ? 'untracked' : '')}>
-          {filename(f.path)}
-        </span>
-        {staged && <span className="shrink-0 text-xs text-primary">{t('仅暂存', 'Index only')}</span>}
-        {hunks !== undefined && (
-          <span className="shrink-0 text-xs text-primary">
-            {hunks}
-            {t(' 块', ' hunks')}
-          </span>
-        )}
-        {showPath && (
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-            {f.original ? '← ' + f.original : parent(f.path)}
-          </span>
-        )}
-        <span className={'file-status ' + (untracked ? 'untracked' : '')} aria-label={hint}>
-          {!untracked && f.status[0] !== '.' && <i className="staged-dot" />}
-          {label}
-        </span>
-      </button>
-    </div>
-  )
-})
-
-const ChangeGroup = memo(function ChangeGroup({
-  title,
-  allFolded,
-  activePath,
-  partial,
-  items,
-  chosen,
-  toggle,
-  open,
-  showPath,
-  locked,
-}: ChangeActions & {
-  title: string
-  allFolded: boolean
-  activePath?: string
-  partial: Record<string, number[]>
-  items: Change[]
-  chosen: Set<string>
-}) {
-  const t = useText()
-  const [fold, setFold] = useState(allFolded)
-  const [focused, setFocused] = useState('')
-  const selected = useMemo(() => items.findIndex((f) => f.path === focused), [items, focused])
-  const { viewport, indices } = useRowWindow(fold ? 0 : items.length, 'group', selected)
-  const paths = useMemo(() => items.filter((f) => f.fingerprint).map((f) => f.path), [items])
-  const count = useMemo(() => paths.filter((p) => chosen.has(p)).length, [paths, chosen])
-  if (!items.length) return null
-  const state = !count ? false : count === paths.length ? true : 'indeterminate'
-  return (
-    <section className="mb-3">
-      <div className="group-check">
-        <Checkbox
-          aria-label={t('勾选', 'Select ') + title}
-          disabled={locked || !paths.length}
-          checked={state}
-          onCheckedChange={(v) => toggle(paths, v === true)}
-        />
-        <button
-          className="group-toggle flex flex-1 items-center gap-2 text-left font-medium"
-          aria-expanded={!fold}
-          aria-label={title}
-          title={fold ? t('展开', 'Expand') : t('折叠', 'Collapse')}
-          onClick={() => setFold(!fold)}
-        >
-          {fold ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-          {title}
-          <span className="text-xs text-muted-foreground">{items.length}</span>
-        </button>
-      </div>
-      {!fold && (
-        <div
-          className="change-rows"
-          role="list"
-          aria-label={title}
-          ref={viewport}
-          style={{ height: 'calc(var(--change-height) * ' + items.length + ')' }}
-        >
-          {indices.map((index) => {
-            const f = items[index]
-            return (
-              <ChangeRow
-                key={f.path}
-                f={f}
-                index={index}
-                total={items.length}
-                checked={chosen.has(f.path)}
-                current={activePath === f.path}
-                hunks={Object.hasOwn(partial, f.path) ? partial[f.path].length : undefined}
-                showPath={showPath}
-                locked={locked}
-                toggle={toggle}
-                open={open}
-                focus={setFocused}
-              />
-            )
-          })}
-        </div>
-      )}
-    </section>
-  )
-})
-
 export function CommitPanel({
   workbench: a,
   s,
   update,
   open,
+  source,
   refresh,
   close,
   review,
@@ -239,7 +56,8 @@ export function CommitPanel({
   workbench: Workbench
   s: Session
   update: (part: Partial<Preparation>) => void
-  open: (p: string) => void
+  open: (path: string, paths?: string[], pinned?: boolean) => void
+  source: (path: string) => void
   refresh: () => void
   close: () => void
   review: (type: 'commit' | 'rollback', push?: boolean) => void
@@ -269,21 +87,12 @@ export function CommitPanel({
         : changes,
     [changes, term],
   )
-  const conflicts = useMemo(() => visible.filter((f) => f.reason === 'conflict'), [visible])
-  const tracked = useMemo(
-    () => visible.filter((f) => f.status !== '??' && f.reason !== 'conflict'),
-    [visible],
-  )
-  const untracked = useMemo(() => visible.filter((f) => f.status === '??'), [visible])
   const draft = a.amend ? (prep.amendDraft ?? '') : prep.draft
   const partial = Object.keys(prep.hunks).length > 0
   const chosen = useMemo(() => new Set(selection.map((f) => f.path)), [selection])
   const selected = useMemo(() => changes.filter((f) => chosen.has(f.path)), [changes, chosen])
   const toggle = useEventCallback((paths: string[], v: boolean) =>
     update({ selection: togglePaths(changes, selection, paths, v) }),
-  )
-  const openChange = useEventCallback((path: string) =>
-    conflicts.some((f) => f.path === path) ? a.show({ kind: 'conflicts', path }) : open(path),
   )
   const mode = modeOptions(t).find((o) => o[0] === lastMode)!
   const ModeIcon = mode[2]
@@ -352,16 +161,6 @@ export function CommitPanel({
     setQuery(text)
     if (text.trim()) foldAll(false)
     if (list.current) list.current.scrollTop = 0
-  }
-  const selectionTools = {
-    chosen,
-    toggle,
-    open: openChange,
-    showPath,
-    locked,
-    allFolded,
-    partial: prep.hunks,
-    activePath: a.target?.oid ? undefined : a.target?.path,
   }
   return (
     <aside
@@ -522,23 +321,19 @@ export function CommitPanel({
             </div>
           ) : (
             <>
-              <ChangeGroup
-                key={'conflicts' + String(allFolded) + !!term}
-                {...selectionTools}
-                title={t('合并冲突', 'Merge conflicts')}
-                items={conflicts}
-              />
-              <ChangeGroup
-                key={'tracked' + String(allFolded) + !!term}
-                {...selectionTools}
-                title={t('变更', 'Changes')}
-                items={tracked}
-              />
-              <ChangeGroup
+              <ChangeTree
                 key={String(allFolded) + !!term}
-                {...selectionTools}
-                title={t('未跟踪文件', 'Untracked files')}
-                items={untracked}
+                app={a}
+                s={s}
+                items={visible}
+                allFolded={allFolded}
+                chosen={chosen}
+                toggle={toggle}
+                open={open}
+                source={source}
+                locked={locked}
+                readOnly={readOnly}
+                filtered={!!term}
               />
               {visible.some((f) => f.reason && f.reason !== 'conflict') && (
                 <p className="mx-2 mt-2 text-xs leading-relaxed text-muted-foreground">

@@ -13,6 +13,8 @@ pub struct RollbackReview {
     pub files: Vec<String>,
     pub untracked: Vec<String>,
     pub staged: Vec<String>,
+    #[serde(skip)]
+    pub selection: Vec<Selected>,
 }
 
 pub(super) struct Content {
@@ -73,8 +75,9 @@ impl Repository {
             files: vec![],
             untracked: vec![],
             staged: vec![],
+            selection: prep.selection.clone().ok_or("no_selection")?,
         };
-        for f in prep.selection.as_deref().ok_or("no_selection")? {
+        for f in &review.selection {
             let c = state
                 .changes
                 .iter()
@@ -83,7 +86,7 @@ impl Repository {
             if c.index_only() {
                 return Err("whole_only".into());
             }
-            if c.status == "??" {
+            if matches!(c.status.as_str(), "??" | ".R") {
                 review.untracked.push(c.path.clone());
             } else if !c.status.starts_with('.') {
                 review.staged.push(c.path.clone());

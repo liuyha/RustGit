@@ -1,6 +1,15 @@
 import type { Text } from './locale'
 
 const reasons: Record<string, [string, string]> = {
+  ignore_write_failed: [
+    '无法写入忽略规则，请检查文件权限。',
+    'Cannot write ignore rules. Check file permissions.',
+  ],
+  patch_write_failed: ['无法保存补丁，请检查文件权限。', 'Cannot save patch. Check file permissions.'],
+  shelve_unavailable: [
+    '仅可搁置已跟踪文件的未暂存修改或删除。',
+    'Only unstaged modifications and deletions of tracked files can be shelved.',
+  ],
   invalid_settings: [
     '设置格式无效，请检查客户端、提示词、代理和目录。',
     'Check clients, templates, proxy and repository directory.',
@@ -81,8 +90,24 @@ const reasons: Record<string, [string, string]> = {
     'The branch or selected changes have changed. Refresh and review again.',
   ],
   invalid_path: [
-    '路径不可用。请使用工作树内的普通文件，避开符号链接。',
-    'Use a regular file inside this worktree. Links cannot be opened.',
+    '路径不可用。请选择工作树内的普通文件或目录，避开符号链接。',
+    'Choose a regular file or directory inside this worktree. Links cannot be opened.',
+  ],
+  invalid_project_name: [
+    '请输入有效的新名称，不能包含路径分隔符或使用 .git。',
+    'Enter a valid name without path separators. The name .git is reserved.',
+  ],
+  project_entry_exists: [
+    '当前目录已有同名文件或文件夹，请换一个名称。',
+    'A file or folder with this name already exists. Choose a different name.',
+  ],
+  project_rename_failed: [
+    '无法重命名，请检查名称、文件占用和目录权限。',
+    'Could not rename this item. Check its name, permissions and whether it is in use.',
+  ],
+  project_trash_failed: [
+    '无法移入系统回收站，请检查访问权限以及该磁盘是否支持回收站。',
+    'Could not move this item to the trash. Check permissions and whether this volume supports trash.',
   ],
   directory_exists: [
     '无法创建目录，请检查同名目录或权限。',

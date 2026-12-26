@@ -1,7 +1,33 @@
-import type { Change } from './workspace'
+import { parent, type Change, type View } from './workspace.ts'
+import type { TerminalState } from './terminalCommands'
 import type { Text } from './locale'
 
 export type ProjectEntry = { path: string; directory: boolean; ignored: boolean; link: boolean }
+export type ProjectEdit = { kind: 'renameEntry' | 'trashEntry'; path: string; directory: boolean }
+export type ProjectAction = ProjectEdit | { kind: 'openDirectory' | 'terminal'; path: string }
+
+export function updateProjectPaths(
+  view: View,
+  terminal: TerminalState | undefined,
+  from: string,
+  to: string | null,
+) {
+  function update(path: string) {
+    if (path !== from && !path.startsWith(from + '/')) return path
+    return to === null ? null : to + path.slice(from.length)
+  }
+  const tabs = view.tabs.map(update).filter((p) => p !== null)
+  const activeFile = view.activeFile && update(view.activeFile)
+  const expanded = [...new Set(view.expanded.map(update).filter((p) => p !== null))]
+  const sessions = terminal && {
+    ...terminal,
+    tabs: terminal.tabs.map((tab) => {
+      const cwd = update(tab.cwd) ?? parent(from)
+      return tab.cwd === cwd ? tab : { ...tab, cwd, matches: [] }
+    }),
+  }
+  return { view: { tabs, activeFile, expanded }, terminal: sessions }
+}
 
 const labels = {
   modified: ['已修改', 'Modified'],
@@ -25,6 +51,7 @@ export type Entry = {
   change?: Change
   link?: boolean
   unavailable?: boolean
+  missing?: boolean
 }
 
 function fileStatus({ status, reason }: Change): Status {
@@ -77,6 +104,7 @@ export function buildProjectTree(
   }
   const root: Entry = { name: repo, path: '', children: new Map(), status: folders.get('') }
   const readable = new Set(files)
+  const diskFolders = new Set<string>()
   function add(path: string, disk?: ProjectEntry) {
     if (query && !path.toLowerCase().includes(query)) return
     let parent = root
@@ -93,6 +121,8 @@ export function buildProjectTree(
             ? 'ignored'
             : file?.status
         entry = { name, path: full, status, change: file?.change }
+        // Git can supply a deleted file and its missing parent folders.
+        if (entries && !disk && !diskFolders.has(full)) entry.missing = true
         if (directory) entry.children = new Map()
         else if (disk) {
           entry.link = disk.link
@@ -106,7 +136,10 @@ export function buildProjectTree(
   if (entries) {
     for (const entry of entries) {
       // A matching child can bring a non-matching parent into search results.
-      if (entry.directory && entry.ignored) folders.set(entry.path, 'ignored')
+      if (entry.directory) {
+        diskFolders.add(entry.path)
+        if (entry.ignored) folders.set(entry.path, 'ignored')
+      }
       add(entry.path, entry)
     }
     // Deleted paths can still open a Git diff, but never a source tab.

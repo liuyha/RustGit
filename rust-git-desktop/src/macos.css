@@ -428,7 +428,8 @@
     border-radius: 5px;
     line-height: 1.35;
   }
-  [role^='menuitem'][data-highlighted] {
+  [role^='menuitem'][data-highlighted]:not(:where(.repo, .repo-more)),
+  .repo-row:has([data-highlighted]) {
     background: var(--select);
     color: var(--color-foreground);
   }

@@ -133,7 +133,9 @@ export function parseCommand(input: string, cwd: string, s: Context, t: Text): A
     if (path === null) return badPath()
     const file = s.project.includes(path)
     const entries = file ? [] : list(s.project, path)
-    if (!file && path && !entries.length) return badPath()
+    // The tree can start a terminal in an empty or ignored directory.
+    const knownDirectory = !path || path === cwd || cwd.startsWith(path + '/')
+    if (!file && !entries.length && !knownDirectory) return badPath()
     if (cmd === 'cd')
       return file ? text(t('该路径不是目录。', 'Expected a directory.'), true) : { kind: 'cd', path }
     if (!read) return text(file ? path : entries.join('  '))
@@ -317,13 +319,13 @@ export type TerminalTab = {
   matches: ReturnType<typeof completion>
 }
 export type TerminalState = { active: string; tabs: TerminalTab[]; next: number }
-export function newTerminal(state?: TerminalState): TerminalState {
+export function newTerminal(state?: TerminalState, cwd = ''): TerminalState {
   const id = crypto.randomUUID()
   const number = state?.next ?? 1
   const tab: TerminalTab = {
     id,
     number,
-    cwd: '',
+    cwd,
     entries: [],
     input: '',
     history: [],

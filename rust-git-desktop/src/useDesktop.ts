@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import type { ChangeAction, ChangeDialog } from './changeLists'
 import { useWorkingTree } from './useWorkingTree'
+import { updateProjectPaths, type ProjectEdit } from './projectEntries'
+import type { TerminalState } from './terminalCommands'
 import { missingProfile } from './aiSettings'
 import { useGeneration, type GenerationRequest } from './useGeneration'
 import { useAppearance } from './useAppearance'
@@ -37,11 +40,13 @@ import {
   type Bootstrap,
   type DiffTarget,
   type Grouping,
+  type Observation,
   type PanelEdits,
   type Preparation,
   type Relocation,
   type Replacement,
   type Session,
+  type Selected,
   type Settings,
   type View,
   type Workspace,
@@ -49,6 +54,8 @@ import {
 
 type ModalState =
   | IntegrationDialog
+  | ProjectEdit
+  | ChangeDialog
   | { kind: 'settings'; page?: SettingsPage }
   | { kind: 'open' | 'new' | 'clone' | 'exit' | 'reload' | 'reconcile' }
   | { kind: 'batches'; proposal?: Grouping; partialError?: string | null }
@@ -111,6 +118,7 @@ export function useDesktop() {
   // Source text stays in this window. A draft is only reused for the same
   // worktree, path and exact Git stages and working file.
   const conflictDrafts = useRef(new Map<string, Draft>()).current
+  const localHistory = useRef<{ id: string; path: string; time: number; patch: string }[]>([])
   const mergeSource = useRef<string | undefined>(undefined)
   const [filter, setFilter] = useState<string | null>(null)
   const [target, setTarget] = useState<DiffTarget | null>(null)
@@ -123,7 +131,7 @@ export function useDesktop() {
   temporary.current = !!boot.storageError
   const settings = boot.catalog.settings
   const [previewTheme, setPreviewTheme] = useState<Theme>()
-  const [resetKey, setResetKey] = useState(0)
+  const [terminals, setTerminals] = useState<Record<string, TerminalState>>({})
   useAppearance({ ...settings, theme: previewTheme ?? settings.theme })
   const t = useInterfaceText(settings.uiLanguage)
   const lang = useRef(t)
@@ -133,36 +141,38 @@ export function useDesktop() {
     id: session?.workspace.id,
     read: () => active.current,
     paused: () => running.current || !!modal || !!saveError,
-    update: (current, observation) => {
-      const next = mergeObservation(current, observation)
-      setUnavailable((ids) =>
-        ids.includes(current.workspace.id) ? ids.filter((id) => id !== current.workspace.id) : ids,
-      )
-      if (next === current) {
-        // Empty folders and ignored paths can change without a Git change.
-        if (current.saved.view.sidebar === 'project') setProjectRevision((value) => value + 1)
-        return
-      }
-      if (
-        next.snapshot.base.oid !== current.snapshot.base.oid ||
-        next.snapshot.base.branch !== current.snapshot.base.branch
-      ) {
-        setAmend(false)
-        setSignoff(false)
-        setFilter(null)
-        setTarget(null)
-      } else {
-        if (filter && filter !== 'HEAD' && !next.snapshot.references.some((r) => r.name === filter))
-          setFilter(null)
-        if (target && !target.oid && !next.snapshot.changes.some((c) => c.path === target.path))
-          setTarget(null)
-      }
-      active.current = next
-      setSession(next)
-      if (next.saved !== current.saved) saver.current?.edit(next.saved)
-    },
+    update: applyObservation,
     unavailable: (id) => setUnavailable((ids) => (ids.includes(id) ? ids : [...ids, id])),
   })
+
+  function applyObservation(current: Session, observation: Observation) {
+    const next = mergeObservation(current, observation)
+    setUnavailable((ids) =>
+      ids.includes(current.workspace.id) ? ids.filter((id) => id !== current.workspace.id) : ids,
+    )
+    if (next === current) {
+      // Empty folders and ignored paths can change without a Git change.
+      if (current.saved.view.sidebar === 'project') setProjectRevision((value) => value + 1)
+      return
+    }
+    if (
+      next.snapshot.base.oid !== current.snapshot.base.oid ||
+      next.snapshot.base.branch !== current.snapshot.base.branch
+    ) {
+      setAmend(false)
+      setSignoff(false)
+      setFilter(null)
+      setTarget(null)
+    } else {
+      if (filter && filter !== 'HEAD' && !next.snapshot.references.some((r) => r.name === filter))
+        setFilter(null)
+      if (target && !target.oid && !next.snapshot.changes.some((c) => c.path === target.path))
+        setTarget(null)
+    }
+    active.current = next
+    setSession(next)
+    if (next.saved !== current.saved) saver.current?.edit(next.saved)
+  }
 
   function show(dialog: ModalState | null) {
     setFormError('')
@@ -334,8 +344,9 @@ export function useDesktop() {
       const data = await api.retryStorage()
       install(null)
       show(null)
-      setResetKey((n) => n + 1)
+      setTerminals({})
       setNotifications([])
+      localHistory.current = []
       toast.dismiss()
       await restore(data)
       toast.success(lang.current('已恢复工作空间存储', 'Workspace storage restored'))
@@ -557,7 +568,8 @@ export function useDesktop() {
       setBoot((v) => ({ ...v, catalog }))
       setUnavailable([])
       setNotifications([])
-      setResetKey((n) => n + 1)
+      localHistory.current = []
+      setTerminals({})
       toast.dismiss()
       show(null)
     }, true)
@@ -660,7 +672,7 @@ export function useDesktop() {
       }
     })
   }
-  function review(kind: Approval['kind'], afterPush = false) {
+  function review(kind: Approval['kind'], afterPush = false, rollbackSelection?: Selected[]) {
     const s = active.current
     if (!s) return
     const prep = s.saved.commit
@@ -714,11 +726,73 @@ export function useDesktop() {
               ? 'amend'
               : 'commit'
           : kind,
-        undefined,
-        t.locale === 'en',
+        { english: t.locale === 'en', rollbackSelection },
       )
       show({ kind: 'review', approval, afterPush })
     })
+  }
+  function changeAction(action: ChangeAction, selection: Selected[]) {
+    const s = active.current
+    if (!s) return
+    const { id } = s.workspace
+    void task(async () => {
+      await api.changeAction(id, await flush(), s.snapshot.base, selection, action)
+      show(null)
+      const messages = {
+        stage: t('已添加到 Git 暂存区', 'Added to the Git index'),
+        trash: t('已将所列文件移入系统回收站', 'Moved the listed files to the trash'),
+        ignore: t('已添加忽略规则', 'Ignore rules added'),
+        shelve: t(
+          '已搁置更改。可用 git stash list 查看。',
+          'Changes shelved. Use git stash list to inspect them.',
+        ),
+      }
+      toast.success(messages[action.kind])
+      applyObservation(s, await api.observe(id, s.saved.view.tabs))
+    }, modal?.kind === 'changeConfirm')
+  }
+
+  function changePatch(selection: Selected[], target: 'preview' | 'clipboard' | 'file', path = '') {
+    const s = active.current
+    if (!s) return
+    const { id } = s.workspace
+    void task(async () => {
+      const patch = await api.changePatch(id, s.snapshot.base, selection, target)
+      if (patch === null) return
+      if (target === 'preview') {
+        localHistory.current.unshift({ id, path, time: Date.now(), patch })
+        localHistory.current.splice(20)
+        toast.success(t('已保存本次会话的本地快照', 'Snapshot saved for this session'))
+      } else
+        toast.success(
+          target === 'clipboard' ? t('已复制补丁', 'Patch copied') : t('已保存补丁', 'Patch saved'),
+        )
+    })
+  }
+
+  function editProjectEntry(name: string) {
+    const s = active.current
+    if (!s || (modal?.kind !== 'renameEntry' && modal?.kind !== 'trashEntry')) return
+    const { id } = s.workspace
+    const { path, kind } = modal
+    void task(async () => {
+      const revision = await flush()
+      let destination = null
+      if (kind === 'renameEntry') destination = await api.renameProjectEntry(id, revision, path, name)
+      else await api.trashProjectEntry(id, revision, path)
+
+      show(null)
+      const next = updateProjectPaths(s.saved.view, terminals[id], path, destination)
+      edit({ view: next.view }, true)
+      if (next.terminal) setTerminals({ ...terminals, [id]: next.terminal })
+      if (target && !target.oid && (target.path === path || target.path.startsWith(path + '/')))
+        setTarget(null)
+      // Reconcile the current draft with Git after remapping the open tabs.
+      await api.observe(id, next.view.tabs).then(
+        (observation) => applyObservation(active.current!, observation),
+        (error) => toast.error(explain(t, error)),
+      )
+    }, true)
   }
   function applyDiff(edit: DiffEdit, refreshComparison: () => void) {
     const s = active.current
@@ -892,7 +966,8 @@ export function useDesktop() {
     resetRecords,
     retryStorage,
     storageDialog,
-    resetKey,
+    terminals,
+    setTerminals,
     amend,
     toggleAmend,
     signoff,
@@ -929,6 +1004,10 @@ export function useDesktop() {
     switchBranch,
     previewMerge,
     applyDiff,
+    editProjectEntry,
+    changeAction,
+    changePatch,
+    localHistory,
     conflictDrafts,
     mergeSource: mergeSource.current,
     resolveConflict,

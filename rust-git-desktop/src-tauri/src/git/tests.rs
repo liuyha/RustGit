@@ -3,6 +3,8 @@ use crate::workspace::{Batch, Mode, Plan, Preparation, Selected, Store};
 use tempfile::{tempdir, TempDir};
 use uuid::Uuid;
 
+mod change_actions;
+mod change_patch;
 mod integration;
 
 fn git(path: &Path, args: &[&str]) -> String {
@@ -229,6 +231,179 @@ fn project_tree_shows_links_without_traversing_them() {
     assert!(entries[0].link && !entries[0].directory);
     assert_eq!(entries[0].path, "jump");
     assert!(repo.source("jump/outside.txt").is_err());
+    for path in ["jump", "jump/outside.txt"] {
+        assert_eq!(repo.project_directory(path).unwrap_err(), INVALID);
+        assert_eq!(
+            repo.rename_project_entry(path, "moved").unwrap_err(),
+            INVALID
+        );
+        assert_eq!(repo.trash_project_entry(path).unwrap_err(), INVALID);
+    }
+    assert_eq!(
+        fs::read_to_string(temp.path().join("outside.txt")).unwrap(),
+        "outside"
+    );
+}
+
+#[test]
+fn project_tree_renames_files_and_folders_in_place_without_staging() {
+    let (_temp, repo) = fixture();
+    let root = &repo.root;
+    let folder = root.join("示例");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("one.txt"), "staged").unwrap();
+    git(root, &["add", "示例/one.txt"]);
+    fs::write(folder.join("one.txt"), "working").unwrap();
+    let index = fs::read(repo.git_dir.join("index")).unwrap();
+    assert_eq!(repo.project_directory("").unwrap(), *root);
+    assert_eq!(repo.project_directory("示例").unwrap(), folder);
+    assert_eq!(repo.project_directory("示例/one.txt").unwrap(), folder);
+    assert_eq!(repo.project_directory("a.txt").unwrap(), *root);
+    assert!(repo.checked_file("示例").is_err());
+    assert_eq!(
+        repo.rename_project_entry("示例/one.txt", "汉 字.md")
+            .unwrap(),
+        "示例/汉 字.md"
+    );
+    assert_eq!(repo.rename_project_entry("示例", "docs").unwrap(), "docs");
+    assert!(!folder.exists());
+    assert_eq!(
+        fs::read_to_string(root.join("docs/汉 字.md")).unwrap(),
+        "working"
+    );
+    assert_eq!(fs::read(repo.git_dir.join("index")).unwrap(), index);
+}
+
+#[test]
+fn project_tree_tracked_rename_is_one_unstaged_change_and_commits_both_paths() {
+    let (_temp, repo) = init();
+    let root = &repo.root;
+    fs::write(root.join("CLAUDE.md"), "# Guide\n").unwrap();
+    git(root, &["add", "CLAUDE.md"]);
+    git(root, &["commit", "-m", "guide"]);
+    let index = fs::read(repo.git_dir.join("index")).unwrap();
+    let objects = git(root, &["count-objects"]);
+    repo.rename_project_entry("CLAUDE.md", "CLAUDE1.md")
+        .unwrap();
+
+    let snap = repo.snapshot().unwrap();
+    assert_eq!(snap.changes.len(), 1);
+    let change = &snap.changes[0];
+    assert_eq!(change.status, ".R");
+    assert_eq!(change.original.as_deref(), Some("CLAUDE.md"));
+    assert_eq!(change.path, "CLAUDE1.md");
+    assert_eq!((change.added, change.removed), (Some(0), Some(0)));
+    assert_eq!(crate::watch::project(&repo, &snap).unwrap(), ["CLAUDE1.md"]);
+    let patch = repo.worktree_patch(change, &snap.base).unwrap();
+    assert!(patch.contains("rename from CLAUDE.md\nrename to CLAUDE1.md"));
+    assert_eq!(fs::read(repo.git_dir.join("index")).unwrap(), index);
+    assert_eq!(git(root, &["count-objects"]), objects);
+
+    fs::write(root.join("keep"), "staged\n").unwrap();
+    git(root, &["add", "keep"]);
+    commit(&repo, &["CLAUDE1.md"]);
+    assert_eq!(
+        git(root, &["ls-tree", "-r", "--name-only", "HEAD"]),
+        "CLAUDE1.md"
+    );
+    assert_eq!(git(root, &["show", "HEAD:CLAUDE1.md"]), "# Guide");
+    assert_eq!(git(root, &["status", "--porcelain"]), "A  keep");
+}
+
+#[test]
+fn project_tree_folder_rename_keeps_unrelated_deletions_and_additions_separate() {
+    let (_temp, repo) = init();
+    let root = &repo.root;
+    fs::create_dir_all(root.join("docs/sub")).unwrap();
+    for path in ["docs/a.txt", "docs/sub/b.txt", "obsolete"] {
+        fs::write(root.join(path), path).unwrap();
+    }
+    fs::write(root.join("docs/large.bin"), vec![0; FILE_LIMIT + 1]).unwrap();
+    git(root, &["add", "."]);
+    git(root, &["commit", "-m", "docs"]);
+    repo.rename_project_entry("docs", "新 目录").unwrap();
+    fs::remove_file(root.join("obsolete")).unwrap();
+    fs::write(root.join("new"), "unrelated").unwrap();
+
+    let snap = repo.snapshot().unwrap();
+    assert_eq!(snap.changes.len(), 5);
+    for (path, status, original) in [
+        ("新 目录/a.txt", ".R", Some("docs/a.txt")),
+        ("新 目录/large.bin", ".R", Some("docs/large.bin")),
+        ("新 目录/sub/b.txt", ".R", Some("docs/sub/b.txt")),
+        ("obsolete", ".D", None),
+        ("new", "??", None),
+    ] {
+        let change = snap.changes.iter().find(|c| c.path == path).unwrap();
+        assert_eq!(
+            (change.status.as_str(), change.original.as_deref()),
+            (status, original)
+        );
+        if path.ends_with("large.bin") {
+            assert_eq!(change.reason.as_deref(), Some("tooLarge"));
+            assert!(change.fingerprint.is_none());
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn project_tree_supports_case_only_renames() {
+    let (_temp, repo) = fixture();
+    repo.rename_project_entry("a.txt", "A.txt").unwrap();
+    let entries = repo.project_entries(None).unwrap();
+    assert!(entries.iter().any(|e| e.path == "A.txt"));
+    assert!(!entries.iter().any(|e| e.path == "a.txt"));
+}
+
+#[test]
+fn project_tree_edits_reject_unsafe_missing_and_occupied_paths() {
+    let (_temp, repo) = fixture();
+    for path in ["", ".", "../a.txt", ".git", ".GIT/config", "/a.txt"] {
+        assert_eq!(repo.rename_project_entry(path, "new").unwrap_err(), INVALID);
+        assert_eq!(repo.trash_project_entry(path).unwrap_err(), INVALID);
+    }
+    for name in ["", " ", ".", "..", ".Git", "a/b", "..\\a", "a\nb"] {
+        assert_eq!(
+            repo.rename_project_entry("a.txt", name).unwrap_err(),
+            "invalid_project_name"
+        );
+    }
+    assert_eq!(
+        repo.trash_project_entry("missing").unwrap_err(),
+        "file_missing"
+    );
+    assert_eq!(
+        repo.project_directory("missing").unwrap_err(),
+        "file_missing"
+    );
+    fs::write(repo.root.join("b.txt"), "keep").unwrap();
+    assert_eq!(
+        repo.rename_project_entry("a.txt", "b.txt").unwrap_err(),
+        "project_entry_exists"
+    );
+    assert_eq!(fs::read_to_string(repo.root.join("b.txt")).unwrap(), "keep");
+    assert!(repo.root.join("a.txt").is_file());
+}
+
+#[test]
+fn project_tree_edits_leave_nested_repositories_in_place() {
+    let (_temp, repo) = init();
+    let nested = repo.root.join("vendor/module");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(nested.join(".git"), "gitdir: ../../.git/modules/module").unwrap();
+    fs::write(nested.join("file"), "keep").unwrap();
+    for path in ["vendor", "vendor/module", "vendor/module/file"] {
+        assert_eq!(
+            repo.rename_project_entry(path, "moved").unwrap_err(),
+            "submodule"
+        );
+        assert_eq!(repo.trash_project_entry(path).unwrap_err(), "submodule");
+    }
+    assert_eq!(
+        repo.project_directory("vendor/module/file").unwrap(),
+        nested
+    );
 }
 
 #[test]

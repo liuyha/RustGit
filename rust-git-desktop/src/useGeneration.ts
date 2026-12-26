@@ -40,7 +40,7 @@ export function useGeneration() {
     try {
       const revision = await flush()
       if (job.cancelled) throw 'agent_cancelled'
-      const { token } = await api.review(id, revision, 'agent', batchId, english, plan)
+      const { token } = await api.review(id, revision, 'agent', { batchId, english, grouping: plan })
       if (job.cancelled) {
         await api.discard(token)
         throw 'agent_cancelled'

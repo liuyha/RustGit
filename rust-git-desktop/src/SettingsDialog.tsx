@@ -538,7 +538,10 @@ export function SettingsDialog({
         {toggle(
           'showPaths',
           t('显示文件目录', 'Show directory paths'),
-          t('在文件名旁显示相对路径。', 'Show relative paths next to file names.'),
+          t(
+            '按目录分层显示变更，可折叠或右键操作文件夹。',
+            'Group changes in collapsible folders with context menus.',
+          ),
         )}
         {numberChoice(
           'subjectLimit',

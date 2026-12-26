@@ -8,13 +8,32 @@ import {
   type SetStateAction,
   type KeyboardEvent,
 } from 'react'
-import { ChevronDown, ChevronRight, Folder, FileDiff, GitCompare, Link2 } from 'lucide-react'
+import {
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  FileDiff,
+  Folder,
+  FolderOpen,
+  GitCompare,
+  Link2,
+  Pencil,
+  SquareTerminal,
+  Trash2,
+} from 'lucide-react'
 import { ContextMenu } from 'radix-ui'
 import type { BranchAction } from './integration'
 import { FileIcon } from '@/FileIcon'
 import { useText } from './localeContext'
 import { rowDestination, useRowWindow } from './useRowWindow'
-import { buildProjectTree, describeEntry, type Entry, type ProjectEntry } from './projectEntries'
+import {
+  buildProjectTree,
+  describeEntry,
+  type Entry,
+  type ProjectAction,
+  type ProjectEntry,
+} from './projectEntries'
+import { copy } from './ui'
 import type { Change } from './workspace'
 import './project-tree.css'
 
@@ -34,6 +53,8 @@ type ProjectTreeProps = {
   setExpanded: (paths: string[]) => void
   onOpen: (path: string) => void
   compare?: BranchAction
+  onAction?: (action: ProjectAction) => void
+  readOnly?: boolean
 }
 
 export const ProjectTree = memo(function ProjectTree(props: ProjectTreeProps) {
@@ -65,6 +86,8 @@ function Tree({
   activeFile,
   onOpen,
   compare: onCompare,
+  onAction,
+  readOnly,
 }: ProjectTreeProps) {
   const t = useText()
   const byName = useMemo(
@@ -169,6 +192,8 @@ function Tree({
     const { path, name, children, status, unavailable } = entry
     const description = describeEntry(t, entry)
     const compare = !children && !unavailable && status !== 'deleted' ? onCompare : undefined
+    const directory = !!children
+    const actions = entry.missing || entry.link ? undefined : onAction
     const Arrow = open ? ChevronDown : ChevronRight
     const other = activeFile && path !== activeFile ? activeFile : undefined
     const row = (
@@ -183,7 +208,7 @@ function Tree({
         aria-selected={selectedIndex === index}
         aria-expanded={children ? open : undefined}
         tabIndex={selectedIndex === index ? 0 : -1}
-        aria-disabled={unavailable || undefined}
+        aria-disabled={(unavailable && !onAction) || undefined}
         aria-description={description || undefined}
         title={[path || location, description].filter(Boolean).join('\n')}
         data-git-status={status ?? 'clean'}
@@ -231,34 +256,96 @@ function Tree({
         <span className={`project-name truncate ${path ? '' : 'font-semibold'}`}>{name}</span>
       </button>
     )
-    if (!compare) return row
+    if (!onAction && !compare) return row
     return (
-      <ContextMenu.Root key={path}>
+      <ContextMenu.Root key={path} modal={false} onOpenChange={(open) => open && setSelected(path)}>
         <ContextMenu.Trigger asChild>{row}</ContextMenu.Trigger>
         <ContextMenu.Portal>
-          <ContextMenu.Content className="branch-actions" collisionPadding={6}>
-            <strong title={path}>{name}</strong>
-            <ContextMenu.Item
-              onSelect={() => compare({ kind: 'compare', left: 'HEAD', right: ':worktree', path })}
-            >
-              <GitCompare size={15} />
-              {t('与分支或提交比较…', 'Compare with branch or commit…')}
-            </ContextMenu.Item>
-            {other && (
-              <ContextMenu.Item
-                title={other}
-                onSelect={() => compare({ kind: 'compareFiles', left: other, right: path })}
-              >
-                <FileDiff size={15} />
-                <span className="truncate">
-                  {t('与当前文件比较', 'Compare with active file')} · {other}
-                </span>
+          <ContextMenu.Content
+            className="branch-actions"
+            collisionPadding={6}
+            onCloseAutoFocus={(event) => {
+              // Keep focus in the new terminal or rename input.
+              if (document.activeElement instanceof HTMLInputElement) event.preventDefault()
+            }}
+          >
+            <strong title={path || location}>{name}</strong>
+            {actions && (
+              <ContextMenu.Item onSelect={() => actions({ kind: 'openDirectory', path })}>
+                <FolderOpen size={15} />
+                {directory ? t('打开目录', 'Open folder') : t('打开所在目录', 'Open containing folder')}
               </ContextMenu.Item>
             )}
-            <ContextMenu.Item onSelect={() => compare({ kind: 'compareFiles', left: path })}>
-              <FileDiff size={15} />
-              {t('与文件或粘贴文本比较…', 'Compare with file or pasted text…')}
+            {actions && directory && (
+              <ContextMenu.Item onSelect={() => actions({ kind: 'terminal', path })}>
+                <SquareTerminal size={15} />
+                {t('在终端中打开', 'Open in terminal')}
+              </ContextMenu.Item>
+            )}
+            <ContextMenu.Item
+              onSelect={() => {
+                const slash = location.includes('\\') ? '\\' : '/'
+                const full = path
+                  ? location.replace(/[\\/]$/, '') + slash + path.replaceAll('/', slash)
+                  : location
+                void copy(full, t('绝对路径', 'Absolute path'), t)
+              }}
+            >
+              <Copy size={15} />
+              {t('复制绝对路径', 'Copy absolute path')}
             </ContextMenu.Item>
+            {path && (
+              <ContextMenu.Item onSelect={() => void copy(path, t('相对路径', 'Relative path'), t)}>
+                <Copy size={15} />
+                {t('复制相对路径', 'Copy relative path')}
+              </ContextMenu.Item>
+            )}
+            {compare && (
+              <>
+                <ContextMenu.Separator className="my-1 h-px bg-border" />
+                <ContextMenu.Item
+                  onSelect={() => compare({ kind: 'compare', left: 'HEAD', right: ':worktree', path })}
+                >
+                  <GitCompare size={15} />
+                  {t('与分支或提交比较…', 'Compare with branch or commit…')}
+                </ContextMenu.Item>
+                {other && (
+                  <ContextMenu.Item
+                    title={other}
+                    onSelect={() => compare({ kind: 'compareFiles', left: other, right: path })}
+                  >
+                    <FileDiff size={15} />
+                    <span className="truncate">
+                      {t('与当前文件比较', 'Compare with active file')} · {other}
+                    </span>
+                  </ContextMenu.Item>
+                )}
+                <ContextMenu.Item onSelect={() => compare({ kind: 'compareFiles', left: path })}>
+                  <FileDiff size={15} />
+                  {t('与文件或粘贴文本比较…', 'Compare with file or pasted text…')}
+                </ContextMenu.Item>
+              </>
+            )}
+            {actions && path && (
+              <>
+                <ContextMenu.Separator className="my-1 h-px bg-border" />
+                <ContextMenu.Item
+                  disabled={readOnly}
+                  onSelect={() => actions({ kind: 'renameEntry', path, directory })}
+                >
+                  <Pencil size={15} />
+                  {t('重命名…', 'Rename…')}
+                </ContextMenu.Item>
+                <ContextMenu.Item
+                  className="text-destructive"
+                  disabled={readOnly}
+                  onSelect={() => actions({ kind: 'trashEntry', path, directory })}
+                >
+                  <Trash2 size={15} />
+                  {t('删除…', 'Delete…')}
+                </ContextMenu.Item>
+              </>
+            )}
           </ContextMenu.Content>
         </ContextMenu.Portal>
       </ContextMenu.Root>

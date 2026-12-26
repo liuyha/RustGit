@@ -3,7 +3,7 @@ use crate::{
     git::{
         CommitReview, GitResult, PushReview, Remote, Repository, RollbackReview, Snapshot, Undo,
     },
-    workspace::{Basis, Catalog, Pending, Recovery, Saved, Store, Workspace},
+    workspace::{Basis, Catalog, Pending, Recovery, Saved, Selected, Store, Workspace},
 };
 use serde::Serialize;
 use std::{
@@ -75,6 +75,15 @@ pub enum Action {
     Fetch(Remote),
     Pull(Remote),
     Agent(Box<AgentInput>),
+}
+
+#[derive(Default, serde::Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct ReviewOptions {
+    batch_id: Option<String>,
+    english: bool,
+    grouping: Option<crate::workspace::Plan>,
+    rollback_selection: Option<Vec<Selected>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -259,7 +268,10 @@ impl Desktop {
                     saved.commit.last_mode = profile.default_mode.clone();
                 }
             }
-            if old != saved.commit || old_view != saved.view.tabs {
+            if saved.view.prune_change_lists(&snapshot)
+                || old != saved.commit
+                || old_view != saved.view.tabs
+            {
                 saved.revision = self.store()?.save(id, &saved)?;
             }
         }
@@ -375,16 +387,14 @@ impl Desktop {
 
     #[cfg(test)]
     pub fn review(&self, id: String, revision: u64, kind: &str) -> GitResult<Approval> {
-        self.review_input(id, revision, kind, None, false, None)
+        self.review_input(id, revision, kind, ReviewOptions::default())
     }
     pub fn review_input(
         &self,
         id: String,
         revision: u64,
         kind: &str,
-        batch_id: Option<&str>,
-        english: bool,
-        grouping: Option<&crate::workspace::Plan>,
+        options: ReviewOptions,
     ) -> GitResult<Approval> {
         self.idle(&id)?;
         self.store()?.require_active(&id)?;
@@ -407,7 +417,15 @@ impl Desktop {
         let action = match kind {
             "commit" => Action::Commit(repo.review_commit(&saved.commit)?),
             "amend" => Action::Commit(repo.review_mode(&saved.commit, true)?),
-            "rollback" => Action::Rollback(repo.review_rollback(&saved.commit)?),
+            "rollback" => {
+                let mut prep = saved.commit;
+                if let Some(selection) = options.rollback_selection {
+                    prep.hunks
+                        .retain(|path, _| selection.iter().any(|f| f.path == *path));
+                    prep.selection = Some(selection);
+                }
+                Action::Rollback(repo.review_rollback(&prep)?)
+            }
             "push" => Action::Push(repo.review_push()?),
             "fetch" => Action::Fetch(repo.review_sync(false)?),
             "pull" => Action::Pull(repo.review_sync(true)?),
@@ -418,9 +436,9 @@ impl Desktop {
                     &saved.commit,
                     &settings,
                     &id,
-                    batch_id,
-                    english,
-                    grouping,
+                    options.batch_id.as_deref(),
+                    options.english,
+                    options.grouping.as_ref(),
                 )?))
             }
             _ => return Err("invalid_action".into()),
@@ -548,7 +566,6 @@ impl Desktop {
             let mut saved = self.store()?.load(id)?;
             repo.undo(undo)?;
             saved.commit.selection = Some(undo.selection.clone());
-            saved.commit.hunks.clear();
             *cache = None;
             saved.commit.reconcile(&repo.snapshot()?);
             self.store()?.save(id, &saved)?;
@@ -566,7 +583,12 @@ impl Desktop {
                         return Err("revision_conflict".into());
                     }
                     let mut cache = lock(&self.undo)?;
-                    let undo = repo.rollback(&saved.commit, &review)?;
+                    // A row menu can target paths outside the commit checkboxes.
+                    let mut prep = saved.commit;
+                    let previous = prep.selection.replace(review.selection.clone());
+                    prep.hunks.clear();
+                    let mut undo = repo.rollback(&prep, &review)?;
+                    undo.selection = previous.unwrap_or_default();
                     *cache = Some((id.to_owned(), token.to_owned(), undo));
                     Ok(())
                 }

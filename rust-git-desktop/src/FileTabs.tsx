@@ -1,29 +1,39 @@
 import { useLayoutEffect, useRef } from 'react'
-import { ChevronDown, History, X } from 'lucide-react'
+import { ChevronDown, FileDiff, History, X } from 'lucide-react'
 import { FileIcon } from './FileIcon'
 import { filename } from './workspace'
 
 import { Menu, Option, Tool } from './ui'
 import { useText } from './localeContext'
 
-export type EditorState = {
-  active: string
-  paths: string[]
-  open: (path: string) => void
-  close: (path: string) => void
+type Tab = {
+  key: string
+  path: string
+  active: boolean
+  diff?: boolean
+  open: () => void
+  close: () => void
+}
+
+type EditorState = {
+  tabs: Tab[]
+  log: () => void
   closeAll: () => void
 }
 
 export function FileTabs({ editor }: { editor: EditorState }) {
   const t = useText()
-  const { active, paths, open, close } = editor
+  const { tabs } = editor
+  const active = tabs.find((tab) => tab.active)?.key
   const current = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     current.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [active, paths.length])
+  }, [active, tabs.length])
+  const title = (tab: Tab) => (tab.diff ? t('差异 · ', 'Diff · ') : '') + tab.path
   const label = (path: string) => {
     const name = filename(path)
-    if (paths.some((p) => p !== path && filename(p) === name)) return path.split('/').slice(-2).join('/')
+    if (tabs.some((p) => p.path !== path && filename(p.path) === name))
+      return path.split('/').slice(-2).join('/')
     return name
   }
 
@@ -33,12 +43,12 @@ export function FileTabs({ editor }: { editor: EditorState }) {
         title={t('日志', 'Log')}
         className="tab shrink-0"
         aria-pressed={!active}
-        onClick={() => open('')}
+        onClick={editor.log}
       >
         <History size={15} />
         <span className="icon-label">{t('日志', 'Log')}</span>
       </button>
-      {paths.length > 0 && (
+      {tabs.length > 0 && (
         <div className="editor-tabs flex h-full min-w-0 items-stretch">
           <div
             className="file-strip"
@@ -46,36 +56,44 @@ export function FileTabs({ editor }: { editor: EditorState }) {
               if (event.deltaY) event.currentTarget.scrollLeft += event.deltaY
             }}
           >
-            {paths.map((path) => (
+            {tabs.map((tab) => (
               <div
                 className="editor-tab"
-                data-selected={active === path}
-                key={path}
+                data-selected={tab.active}
+                key={tab.key}
                 onAuxClick={(e) => {
-                  if (e.button === 1) close(path)
+                  if (e.button === 1) tab.close()
                 }}
-                ref={active === path ? current : null}
+                ref={tab.active ? current : null}
               >
                 <button
-                  title={path}
-                  aria-pressed={path === active}
+                  title={title(tab)}
+                  aria-label={tab.diff ? title(tab) : undefined}
+                  aria-pressed={tab.active}
                   className="flex min-w-0 items-center gap-1.5 self-stretch"
-                  onClick={() => open(path)}
+                  onClick={tab.open}
                 >
-                  <FileIcon path={path} />
-                  <span className="truncate">{label(path)}</span>
+                  {tab.diff ? (
+                    <FileDiff size={15} className="text-primary" />
+                  ) : (
+                    <FileIcon path={tab.path} />
+                  )}
+                  <span className="truncate">
+                    {tab.diff && t('差异 · ', 'Diff · ')}
+                    {label(tab.path)}
+                  </span>
                 </button>
                 <Tool
                   className="tab-close"
-                  label={t('关闭 ', 'Close ') + path}
+                  label={t('关闭 ', 'Close ') + title(tab)}
                   caption={t('关闭', 'Close')}
                   icon={X}
-                  onClick={() => close(path)}
+                  onClick={tab.close}
                 />
               </div>
             ))}
           </div>
-          {paths.length > 1 && (
+          {tabs.length > 1 && (
             <Menu
               trigger={
                 <Tool
@@ -86,9 +104,9 @@ export function FileTabs({ editor }: { editor: EditorState }) {
                 />
               }
             >
-              {paths.map((path) => (
-                <Option key={path} chosen={active === path} onClick={() => open(path)}>
-                  {path}
+              {tabs.map((tab) => (
+                <Option key={tab.key} chosen={tab.active} onClick={tab.open}>
+                  {title(tab)}
                 </Option>
               ))}
               <Option icon={X} onClick={editor.closeAll}>

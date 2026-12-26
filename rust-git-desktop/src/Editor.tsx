@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from 'react'
+import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { api } from './api'
 import { explain } from './errors'
 import { useText } from './localeContext'
@@ -160,11 +160,40 @@ function FileContent({
   )
 }
 
+function diffKey(target: DiffTarget) {
+  return target.paths?.join('\0') ?? target.path
+}
+
 export function Editor(p: Props) {
   const t = useText()
   const { s, update, target, setTarget, filter, setFilter, terminal, saveTerminal } = p
   const view = s.saved.view
   const showFile = !!target || !!view.activeFile
+  // The workspace is keyed by repository. Keep local diffs out of the saved source tabs.
+  const [diffs, setDiffs] = useState(() => new Map<string, DiffTarget>())
+  const pinned = target?.pinned ? target : null
+  const changed = useMemo(() => new Set(s.snapshot.changes.map((f) => f.path)), [s.snapshot.changes])
+  useLayoutEffect(() => {
+    if (target && !target.oid && !changed.has(target.path)) setTarget(null)
+    setDiffs((tabs) => {
+      if (!pinned && !tabs.size) return tabs
+      const next = new Map(tabs)
+      if (pinned) next.set(diffKey(pinned), pinned)
+      for (const [key, diff] of next) if (!changed.has(diff.path)) next.delete(key)
+      return next
+    })
+  }, [changed, pinned, target, setTarget])
+  function closeDiff(tab: DiffTarget) {
+    const remaining = new Map(diffs)
+    remaining.delete(diffKey(tab))
+    setDiffs(remaining)
+    if (tab === target) setTarget([...remaining.values()].at(-1) ?? null)
+  }
+  const paths = useMemo(
+    () => target?.paths?.filter((path) => changed.has(path)),
+    [target?.paths, changed],
+  )
+  const index = target && paths ? paths.indexOf(target.path) : -1
   const rowHeight = listRowHeight(s.catalog.settings)
   // Keep room for the tabs, filter bar, column labels and two complete rows.
   const reserve = 100 + 2 * Math.max(28, rowHeight)
@@ -192,11 +221,29 @@ export function Editor(p: Props) {
       >
         <FileTabs
           editor={{
-            active: view.activeFile ?? '',
-            paths: view.tabs,
-            open: p.onFile,
-            close: (path) => update(closeTab(view, path)),
-            closeAll: () => update({ activeFile: null, tabs: [] }),
+            tabs: [
+              ...view.tabs.map((path) => ({
+                key: path,
+                path,
+                active: !pinned && view.activeFile === path,
+                open: () => p.onFile(path),
+                close: () => update(closeTab(view, path)),
+              })),
+              ...Array.from(diffs, ([key, diff]) => ({
+                key: '\0' + key,
+                path: diff.path,
+                diff: true,
+                active: diff === pinned,
+                open: () => setTarget(diff),
+                close: () => closeDiff(diff),
+              })),
+            ],
+            log: () => p.onFile(''),
+            closeAll: () => {
+              setDiffs(new Map())
+              setTarget(null)
+              update({ activeFile: null, tabs: [] })
+            },
           }}
         />
         <Tool
@@ -207,6 +254,39 @@ export function Editor(p: Props) {
           onClick={p.refresh}
         />
       </LogView>
+      {target && paths && paths.length > 1 && (
+        <nav className="diff-controls" aria-label={t('差异文件导航', 'Diff file navigation')}>
+          <Tool
+            icon={ChevronLeft}
+            label={t('上一个文件', 'Previous file')}
+            caption={t('上一个', 'Prev')}
+            disabled={index === 0}
+            onClick={() => setTarget({ ...target, path: paths[index - 1] })}
+          />
+          <span className="diff-count">
+            {index + 1}/{paths.length}
+          </span>
+          <Tool
+            icon={ChevronRight}
+            label={t('下一个文件', 'Next file')}
+            caption={t('下一个', 'Next')}
+            disabled={index === paths.length - 1}
+            onClick={() => setTarget({ ...target, path: paths[index + 1] })}
+          />
+          <select
+            aria-label={t('选择差异文件', 'Select diff file')}
+            className="min-w-0 flex-1 truncate"
+            value={target.path}
+            onChange={(event) => setTarget({ ...target, path: event.target.value })}
+          >
+            {paths.map((path) => (
+              <option key={path} value={path}>
+                {path}
+              </option>
+            ))}
+          </select>
+        </nav>
+      )}
       {showFile && (
         <Suspense fallback={<p className="empty m-auto">{t('正在读取…', 'Loading…')}</p>}>
           <FileContent
@@ -216,7 +296,7 @@ export function Editor(p: Props) {
             key={JSON.stringify([s.workspace.id, target?.path, target?.oid, view.activeFile])}
             s={s}
             target={target}
-            setTarget={setTarget}
+            setTarget={(next) => (!next && pinned ? closeDiff(pinned) : setTarget(next))}
           />
         </Suspense>
       )}

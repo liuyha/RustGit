@@ -1,3 +1,4 @@
+import type { ChangeAction } from './changeLists'
 import type { GitQuery } from './terminalCommands'
 import type { ProjectEntry } from './projectEntries'
 import type {
@@ -13,6 +14,8 @@ import { Channel, invoke, isTauri } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import type {
   Approval,
+  Commit,
+  Selected,
   Batch,
   Preparation,
   Base,
@@ -43,8 +46,23 @@ export const api = {
   setLanguage: (language: Settings['uiLanguage']) => invoke<void>('set_ui_language', { language }),
   watch: (id?: string) => invoke<void>('watch_workspace', { id }),
   observe: (id: string, tabs: string[]) => invoke<Observation>('observe', { id, tabs }),
+  changeAction: (id: string, revision: number, base: Base, selection: Selected[], action: ChangeAction) =>
+    invoke<void>('change_action', { id, revision, base, selection, action }),
+  changePatch: (
+    id: string,
+    base: Base,
+    selection: Selected[],
+    target: 'preview' | 'clipboard' | 'file',
+  ) => invoke<string | null>('change_patch', { id, base, selection, target }),
+  pathHistory: (id: string, path: string) => invoke<Commit[]>('path_history', { id, path }),
   projectEntries: (id: string, expanded: string[] | null) =>
     invoke<ProjectEntry[]>('project_entries', { id, expanded }),
+  openProjectDirectory: (id: string, path: string) =>
+    invoke<void>('open_project_directory', { id, path }),
+  renameProjectEntry: (id: string, revision: number, path: string, name: string) =>
+    invoke<string>('rename_project_entry', { id, revision, path, name }),
+  trashProjectEntry: (id: string, revision: number, path: string) =>
+    invoke<void>('trash_project_entry', { id, revision, path }),
   bootstrap: () => invoke<Bootstrap>('bootstrap'),
   retryStorage: () => invoke<Bootstrap>('retry_storage'),
   temporaryDrafts: () => invoke<[string, Preparation][]>('temporary_drafts'),
@@ -109,10 +127,13 @@ export const api = {
     id: string,
     revision: number,
     kind: Approval['kind'] | 'amend' | 'amend_push' | 'commit_push',
-    batchId?: string,
-    english = false,
-    grouping?: Plan,
-  ) => invoke<Approval>('review', { id, revision, kind, batchId, english, grouping }),
+    options: {
+      batchId?: string
+      english?: boolean
+      grouping?: Plan
+      rollbackSelection?: Selected[]
+    } = {},
+  ) => invoke<Approval>('review', { id, revision, kind, options }),
   discard: (token: string) => invoke<void>('discard_review', { token }),
   confirm: (id: string, token: string) => invoke<void>('confirm', { id, token }),
   metadata: (id: string, base: Base, kind: 'amend' | 'signoff') =>

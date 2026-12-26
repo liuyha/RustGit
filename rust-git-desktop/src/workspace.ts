@@ -1,3 +1,4 @@
+import type { ChangeList } from './changeLists.ts'
 import type { AiClient } from './aiClients.ts'
 import type { MergeState } from './integration.ts'
 import { defaultPreferences, defaultLayout, type SettingsValue } from './settings.ts'
@@ -69,6 +70,7 @@ export type Preparation = {
   plan: Plan | null
 }
 export type View = {
+  changeLists?: ChangeList[]
   sidebar: 'branches' | 'project'
   rightPanel: 'commit' | 'repository'
   tabs: string[]
@@ -119,7 +121,7 @@ export type Commit = {
 export type FileCommit = Pick<Commit, 'oid' | 'author' | 'timestamp' | 'title'>
 export type BlameRange = { count: number; commit: FileCommit | null }
 export type HistoryPage = { commits: Commit[]; more: boolean; offset: number; previous: number | null }
-export type DiffTarget = { path: string; oid?: string }
+export type DiffTarget = { path: string; oid?: string; paths?: string[]; pinned?: boolean }
 type Remote = {
   base: Base
   remote: string
@@ -258,11 +260,18 @@ export function mergeObservation(s: Session, observation: Observation): Session 
     moved || changed.length ? { ...commit, base: snapshot.base, selection, hunks } : commit
   const visible = new Set(project)
   const tabs = view.tabs.filter((p) => visible.has(p) && !invalidTabs.includes(p))
+  const pruned = view.changeLists?.some((list) => list.paths.some((path) => !changes.has(path)))
   const nextView =
-    tabs.length === view.tabs.length
+    !pruned && tabs.length === view.tabs.length
       ? view
       : {
           ...view,
+          changeLists: pruned
+            ? view.changeLists!.map((list) => ({
+                ...list,
+                paths: list.paths.filter((path) => changes.has(path)),
+              }))
+            : view.changeLists,
           tabs,
           activeFile: view.activeFile && tabs.includes(view.activeFile) ? view.activeFile : null,
         }

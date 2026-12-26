@@ -3,12 +3,13 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashSet,
     io::{Seek, Write},
     process::Stdio,
 };
 
 const WORKTREE: &str = ":worktree";
-const INDEX: &str = ":index";
+pub(super) const INDEX: &str = ":index";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -148,13 +149,66 @@ impl Repository {
         Ok(cmd)
     }
 
-    pub(super) fn compared_files(&self, left: &str, right: &str) -> GitResult<Vec<ComparedFile>> {
+    // Git's rename detector needs both paths in the diff. Expose untracked
+    // destinations as intent-to-add in a disposable copy of the user's index.
+    pub(super) fn intent_index<'a>(
+        &self,
+        cmd: &mut Command,
+        paths: impl IntoIterator<Item = &'a str>,
+    ) -> GitResult<tempfile::TempDir> {
+        let temp = tempfile::tempdir().map_err(|_| FAILED)?;
+        let index = temp.path().join("index");
+        let current = self.git_dir.join("index");
+        if current.try_exists().map_err(|_| FAILED)? {
+            fs::copy(current, &index).map_err(|_| FAILED)?;
+        }
+        let mut input = tempfile::tempfile().map_err(|_| FAILED)?;
+        for path in paths {
+            write!(input, "{path}\0").map_err(|_| FAILED)?;
+        }
+        input.rewind().map_err(|_| FAILED)?;
+        read(
+            worktree_command(&self.root)?
+                .env("GIT_INDEX_FILE", &index)
+                // add -N also writes an empty blob. Keep it out of the repository.
+                .env("GIT_OBJECT_DIRECTORY", temp.path())
+                .env(
+                    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                    self.common.join("objects"),
+                )
+                .args(["add", "-N", "--pathspec-from-file=-", "--pathspec-file-nul"])
+                .stdin(Stdio::from(input)),
+        )?;
+        cmd.env("GIT_INDEX_FILE", index);
+        Ok(temp)
+    }
+
+    pub(super) fn worktree_renames(
+        &self,
+        left: &str,
+        deleted: HashSet<&str>,
+        others: HashSet<&str>,
+    ) -> GitResult<Vec<ComparedFile>> {
+        if deleted.is_empty() || others.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut cmd = self.diff_range(left, WORKTREE)?;
+        let _index = self.intent_index(&mut cmd, others.iter().copied())?;
+        let mut renames = Self::diff_files(cmd.arg("--diff-filter=R"))?;
+        renames.retain(|file| {
+            others.contains(file.path.as_str())
+                && file
+                    .original
+                    .as_deref()
+                    .is_some_and(|p| deleted.contains(p))
+        });
+        Ok(renames)
+    }
+
+    fn diff_files(cmd: &mut Command) -> GitResult<Vec<ComparedFile>> {
         // --raw and --numstat describe the same diff queue. Parse NUL fields
         // (including both sides of a rename) so tabs and newlines are literal.
-        let data = read(
-            self.diff_range(left, right)?
-                .args(["--raw", "--numstat", "-z", "--"]),
-        )?;
+        let data = read(cmd.args(["--raw", "--numstat", "-z", "--"]))?;
         let mut records = data.split_terminator('\0').peekable();
         let mut files = Vec::new();
         while records.peek().is_some_and(|r| r.starts_with(':')) {
@@ -188,9 +242,37 @@ impl Repository {
                 records.next();
             }
         }
+        Ok(files)
+    }
+
+    pub(super) fn compared_files(&self, left: &str, right: &str) -> GitResult<Vec<ComparedFile>> {
+        let mut files = Self::diff_files(&mut self.diff_range(left, right)?)?;
         if right == WORKTREE {
             let others = self.run(&["ls-files", "--others", "--exclude-standard", "-z"])?;
-            files.extend(others.split_terminator('\0').map(|path| ComparedFile {
+            let mut untracked: HashSet<_> = others.split_terminator('\0').collect();
+            if !untracked.is_empty() && files.iter().any(|f| f.status == "D") {
+                let deleted = files
+                    .iter()
+                    .filter(|f| f.status == "D")
+                    .map(|f| f.path.as_str())
+                    .collect();
+                let candidates = untracked
+                    .iter()
+                    .copied()
+                    .filter(|p| matches!(self.checked_file(p), Ok(Some(_))))
+                    .collect();
+                let renames = self.worktree_renames(left, deleted, candidates)?;
+                let moved: HashSet<_> = renames
+                    .iter()
+                    .filter_map(|f| f.original.as_deref())
+                    .collect();
+                files.retain(|f| !moved.contains(f.path.as_str()));
+                for file in renames {
+                    untracked.remove(file.path.as_str());
+                    files.push(file);
+                }
+            }
+            files.extend(untracked.into_iter().map(|path| ComparedFile {
                 path: path.into(),
                 status: "??".into(),
                 original: None,
@@ -251,6 +333,10 @@ impl Repository {
         } else {
             self.diff_range(left, right)?
         };
+        let _index;
+        if right == WORKTREE && original.is_some() && self.checked_file(path)?.is_some() {
+            _index = self.intent_index(&mut cmd, [path.as_str()])?;
+        }
         match whitespace {
             Whitespace::Exact => {}
             Whitespace::End => {

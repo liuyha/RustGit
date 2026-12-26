@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import { explain } from './errors'
-import type { ProjectEntry } from './projectEntries'
+import type { ProjectAction, ProjectEntry } from './projectEntries'
 import { useEventCallback } from './useEventCallback'
 import { CircleDot, GitBranch, Folder, Plus, Search, ChevronsDownUp } from 'lucide-react'
 import { useText } from './localeContext'
@@ -47,6 +47,7 @@ export function Sidebar({
   onFilter,
   onFile,
   onDeleted,
+  onProjectAction,
   onBranch,
   integrate,
   stripes,
@@ -59,6 +60,7 @@ export function Sidebar({
   onFilter: (name: string | null) => void
   onFile: (path: string) => void
   onDeleted: (path: string) => void
+  onProjectAction: (action: ProjectAction) => void
   onBranch: (branch?: string) => void
   integrate: BranchAction
   stripes: boolean
@@ -69,6 +71,7 @@ export function Sidebar({
   const { query, search: setQuery, closed } = folders
   const openFile = useEventCallback(onFile)
   const openDeleted = useEventCallback(onDeleted)
+  const projectAction = useEventCallback(onProjectAction)
   const compare = useEventCallback(integrate)
   const tree = view.sidebar === 'project'
   const [entries, setEntries] = useState<ProjectEntry[]>()
@@ -178,6 +181,8 @@ export function Sidebar({
             entries={entries}
             changes={s.snapshot.changes}
             onDeleted={openDeleted}
+            onAction={projectAction}
+            readOnly={!!s.pending}
             query={query}
             searchClosed={closed}
             setSearchClosed={folders.setClosed}

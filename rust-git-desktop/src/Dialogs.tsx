@@ -3,10 +3,112 @@ import { FolderOpen, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { api } from './api'
 import { Modal } from './Modal'
+import { mac } from './platform'
+import type { ProjectEdit } from './projectEntries'
 import { proxySummary } from './proxySettings'
 import { repositoryPath } from './repositoryActions'
 import { useText } from './localeContext'
 import { cloneName, filename, shortId, type Settings, type Session } from './workspace'
+
+export function ProjectEntryDialog({
+  edit,
+  close,
+  busy,
+  error,
+  submit,
+}: {
+  edit: ProjectEdit
+  close: () => void
+  busy: boolean
+  error: string
+  submit: (name: string) => void
+}) {
+  const t = useText()
+  const original = filename(edit.path)
+  const [name, setName] = useState(original)
+  const rename = edit.kind === 'renameEntry'
+  const trash = mac ? t('废纸篓', 'Trash') : t('回收站', 'Recycle Bin')
+  return (
+    <Modal
+      title={
+        rename
+          ? edit.directory
+            ? t('重命名文件夹', 'Rename folder')
+            : t('重命名文件', 'Rename file')
+          : edit.directory
+            ? t('删除文件夹？', 'Delete folder?')
+            : t('删除文件？', 'Delete file?')
+      }
+      locked={busy}
+      close={close}
+      footer={
+        <>
+          <Button variant="outline" autoFocus={!rename} disabled={busy} onClick={close}>
+            {t('取消', 'Cancel')}
+          </Button>
+          <Button
+            form="project-entry-form"
+            type="submit"
+            variant={rename ? 'default' : 'destructive'}
+            disabled={busy || (rename && (!name.trim() || name === original))}
+          >
+            {rename ? t('重命名', 'Rename') : t('移入' + trash, 'Move to ' + trash)}
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="grid gap-3"
+        id="project-entry-form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          submit(name)
+        }}
+      >
+        <p className="break-all select-text" dir="ltr">
+          {edit.path}
+        </p>
+        {rename ? (
+          <label className="field">
+            {t('新名称', 'New name')}
+            <input
+              className="modal-input"
+              autoFocus
+              spellCheck={false}
+              autoComplete="off"
+              value={name}
+              onFocus={(event) => {
+                const input = event.currentTarget
+                const dot = name.lastIndexOf('.')
+                // The dialog first selects the complete input on focus.
+                if (!edit.directory && dot > 0) queueMicrotask(() => input.setSelectionRange(0, dot))
+              }}
+              onChange={(event) => setName(event.target.value)}
+              disabled={busy}
+            />
+          </label>
+        ) : (
+          <p className="leading-relaxed">
+            {edit.directory
+              ? t(
+                  '此文件夹及其全部内容（包括隐藏和忽略的文件）将移入' + trash + '。',
+                  'This folder and all its contents, including hidden and ignored files, will move to the ' +
+                    trash +
+                    '.',
+                )
+              : t('此文件将移入' + trash + '。', 'This file will move to the ' + trash + '.')}
+            {t('不会更改 Git 暂存区。', ' The Git index will stay unchanged.')}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="text-destructive">
+            {error}
+          </p>
+        )}
+      </form>
+    </Modal>
+  )
+}
 
 export function RepositoryDialog({
   settings,

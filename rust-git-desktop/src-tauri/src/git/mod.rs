@@ -1,6 +1,8 @@
 //! The webview can request repository operations, never a command line.
 mod addresses;
 mod annotations;
+mod change_actions;
+mod change_patch;
 mod command;
 mod compare;
 pub use compare::{CompareRequest, Comparison, DiffEdit, DiffRequest};
@@ -58,6 +60,13 @@ pub fn valid_path(path: &str) -> bool {
                 && !part.eq_ignore_ascii_case(".git")
                 && (!cfg!(windows) || (!part.contains(':') && !part.ends_with(['.', ' '])))
         })
+}
+
+fn valid_name(name: &str) -> bool {
+    valid_path(name)
+        && !name.contains('/')
+        && name.trim() == name
+        && !name.chars().any(char::is_control)
 }
 
 fn link(meta: &fs::Metadata) -> bool {
@@ -119,9 +128,13 @@ impl Repository {
         read(self.git().args(args))
     }
 
+    pub(crate) fn checked_file(&self, path: &str) -> GitResult<Option<PathBuf>> {
+        self.checked_entry(path, false)
+    }
+
     // Never follow a symlink or junction in a worktree path, including
     // intermediate directories. A deleted file has an explicit missing state.
-    pub(crate) fn checked_file(&self, path: &str) -> GitResult<Option<PathBuf>> {
+    fn checked_entry(&self, path: &str, allow_directory: bool) -> GitResult<Option<PathBuf>> {
         if !valid_path(path) {
             return Err(INVALID.into());
         }
@@ -136,13 +149,16 @@ impl Repository {
                         && if parts.peek().is_some() {
                             meta.is_dir()
                         } else {
-                            meta.is_file()
+                            meta.is_file() || (allow_directory && meta.is_dir())
                         } => {}
                 _ => return Err(INVALID.into()),
             }
         }
         let resolved = dunce::canonicalize(&full).map_err(|_| INVALID)?;
-        if !resolved.starts_with(&self.root) || resolved.starts_with(&self.git_dir) {
+        if !resolved.starts_with(&self.root)
+            || resolved.starts_with(&self.git_dir)
+            || (self.common.starts_with(&self.root) && resolved.starts_with(&self.common))
+        {
             return Err(INVALID.into());
         }
         Ok(Some(resolved))

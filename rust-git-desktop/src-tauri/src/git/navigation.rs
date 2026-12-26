@@ -9,13 +9,7 @@ use std::{
 };
 
 fn destination(parent: &Path, name: &str) -> GitResult<PathBuf> {
-    if !parent.is_absolute()
-        || !parent.is_dir()
-        || !valid_path(name)
-        || name.contains('/')
-        || name.trim() != name
-        || name.chars().any(char::is_control)
-    {
+    if !parent.is_absolute() || !parent.is_dir() || !valid_name(name) {
         return Err(INVALID.into());
     }
     let path = dunce::canonicalize(parent).map_err(|_| INVALID)?.join(name);

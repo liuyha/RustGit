@@ -285,6 +285,49 @@ impl Repository {
                 removed,
             });
         }
+        // Only combine ordinary unstaged deletions with untracked files.
+        // Oversized files still get a name and status, but remain read-only.
+        if result.blocked.as_deref() != Some("overlap")
+            && result.changes.iter().any(|f| f.status == ".D")
+        {
+            let mut deleted = HashMap::new();
+            let mut others = HashSet::new();
+            for change in &result.changes {
+                match (change.status.as_str(), &change.fingerprint) {
+                    (".D", Some(fingerprint)) => {
+                        deleted.insert(change.path.clone(), fingerprint.clone());
+                    }
+                    ("??", _) if matches!(change.reason.as_deref(), None | Some("tooLarge")) => {
+                        others.insert(change.path.as_str());
+                    }
+                    _ => {}
+                }
+            }
+            let sources = deleted.keys().map(String::as_str).collect();
+            let renames = self.worktree_renames(compare::INDEX, sources, others)?;
+            let mut moved = HashSet::new();
+            let mut targets = HashMap::new();
+            for file in renames {
+                let old = file.original.ok_or(FAILED)?;
+                moved.insert(old.clone());
+                targets.insert(file.path, (old, file.added, file.removed));
+            }
+            result.changes.retain_mut(|change| {
+                if let Some((old, added, removed)) = targets.remove(&change.path) {
+                    change.fingerprint = change.fingerprint.as_ref().map(|new| {
+                        let mut hash = blake3::Hasher::new();
+                        hash.update(deleted[&old].as_bytes());
+                        hash.update(new.as_bytes());
+                        hash.finalize().to_hex().to_string()
+                    });
+                    change.status = ".R".into();
+                    change.original = Some(old);
+                    change.added = added;
+                    change.removed = removed;
+                }
+                !moved.contains(&change.path)
+            });
+        }
         result.references = self.references()?;
         // The status bar shows the first remote. Use Git's exact tracking
         // remote, since both branch and remote names can contain slashes.
@@ -324,6 +367,10 @@ impl Repository {
         }
         let mut cmd = worktree_command(&self.root)?;
         cmd.arg("diff");
+        let _index;
+        if change.status == ".R" {
+            _index = self.intent_index(&mut cmd, [path.as_str()])?;
+        }
         let new_file = !cached && (change.status == "??" || base.oid.is_none());
         if new_file {
             cmd.args([
@@ -343,6 +390,9 @@ impl Repository {
                 "--no-indent-heuristic",
                 "--diff-algorithm=myers",
             ]);
+            if change.original.is_some() {
+                cmd.arg("--find-renames");
+            }
             if cached {
                 cmd.arg("--cached");
             }

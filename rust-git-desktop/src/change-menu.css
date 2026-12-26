@@ -1,0 +1,70 @@
+.change-menu.branch-actions {
+  --menu-width: max(156px, var(--radix-popper-available-width));
+  min-width: min(245px, var(--menu-width));
+  max-width: min(350px, var(--menu-width));
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  max-height: min(calc(100vh - 12px), var(--radix-context-menu-content-available-height));
+  padding: 5px 6px;
+}
+.change-menu.branch-actions [role='menuitem'] {
+  min-height: 26px;
+  padding: 3px 8px;
+  gap: 7px;
+  font-size: var(--app-font-size);
+  line-height: 1.4;
+}
+.change-menu [role='menuitem'] svg {
+  flex: none;
+  stroke-width: 1.6;
+}
+.change-menu [role='menuitem'] kbd {
+  margin-left: auto;
+  flex: none;
+  white-space: nowrap;
+}
+.change-menu [role='separator'] {
+  margin: 4px 5px;
+  height: 1px;
+  background: var(--line);
+}
+.change-menu.branch-actions [data-state='open'] {
+  background: var(--select);
+}
+.change-menu.branch-actions [role='menuitem'][data-highlighted] {
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+}
+.change-menu [data-highlighted] :is(kbd, span) {
+  color: inherit;
+}
+.change-folder .folder-chevron {
+  position: absolute;
+  transform: translateX(-40px);
+  color: var(--icon);
+}
+.commit-panel .change-groups [data-marked='true'] {
+  background: var(--select);
+}
+.commit-panel
+  .change-groups:has([data-marked='true'])
+  .change-row[data-marked='false']:has([aria-current='true']) {
+  background: transparent;
+  box-shadow: none;
+}
+[data-platform='macos'] .change-groups > section {
+  margin-bottom: 5px;
+}
+
+.change-folder:hover {
+  background: var(--hover);
+}
+body:has(.change-menu) [data-sonner-toaster] {
+  z-index: 55;
+}
+.change-menu[data-side='right'] {
+  translate: min(0px, var(--radix-popper-available-width) - 156px) 0;
+}
+.change-menu[data-side='left'] {
+  translate: max(0px, 156px - var(--radix-popper-available-width)) 0;
+}

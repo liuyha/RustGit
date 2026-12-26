@@ -4,7 +4,6 @@
   --file-staged: #096666;
   --file-mixed: #7c408e;
   --file-added: #206828;
-  --file-renamed: #633bbb;
   --file-copied: #a42b58;
   --file-deleted: #aa3728;
   --file-conflict: #b21828;
@@ -16,14 +15,14 @@
   --file-staged: #68d8cd;
   --file-mixed: #eda3ec;
   --file-added: #85d59e;
-  --file-renamed: #c7b0ff;
   --file-copied: #f5aaca;
   --file-deleted: #ffb090;
   --file-conflict: #ff969d;
   --file-untracked: #efb67f;
   --file-ignored: #b0b5c1;
 }
-[data-git-status='modified'] .project-name {
+[data-git-status='modified'] .project-name,
+[data-git-status='renamed'] .project-name {
   color: var(--file-modified);
 }
 [data-git-status='staged'] .project-name {
@@ -34,9 +33,6 @@
 }
 [data-git-status='added'] .project-name {
   color: var(--file-added);
-}
-[data-git-status='renamed'] .project-name {
-  color: var(--file-renamed);
 }
 [data-git-status='copied'] .project-name {
   color: var(--file-copied);

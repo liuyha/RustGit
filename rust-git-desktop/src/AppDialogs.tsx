@@ -5,12 +5,13 @@ import { Button } from '@/components/ui/button'
 import { explain } from './errors'
 import { copy } from './ui'
 import { mac, modifier } from './platform'
-import { BranchDialog, RepositoryDialog } from './Dialogs'
+import { BranchDialog, ProjectEntryDialog, RepositoryDialog } from './Dialogs'
 import { lazy, Suspense } from 'react'
 import { Dialog } from '@/components/ui/dialog'
 import { InputPreview } from './InputPreview'
 import { languageName, previewInput } from './aiSettings'
 import { previewRepo } from './preview'
+import { ChangeListDialog, ChangeConfirm, PathHistory } from './ChangeDialogs'
 import { ReviewDialog } from './ReviewDialog'
 import { RecoveryDialogs } from './RecoveryDialogs'
 import { BatchDialog } from './BatchDialog'
@@ -47,6 +48,23 @@ export function AppDialogs({
   if (!m) return null
   const error = a.formError ? explain(t, a.formError) : ''
   switch (m.kind) {
+    case 'changeList':
+      return <ChangeListDialog app={a} dialog={m} />
+    case 'changeConfirm':
+      return <ChangeConfirm app={a} dialog={m} />
+    case 'pathHistory':
+      return <PathHistory app={a} dialog={m} />
+    case 'renameEntry':
+    case 'trashEntry':
+      return (
+        <ProjectEntryDialog
+          edit={m}
+          close={close}
+          busy={busy}
+          error={error}
+          submit={a.editProjectEntry}
+        />
+      )
     case 'compareFiles':
       return (
         s && (

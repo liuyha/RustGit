@@ -1,5 +1,5 @@
 import { useText } from './localeContext'
-import { GitCommitHorizontal } from 'lucide-react'
+import { Folder, GitCommitHorizontal } from 'lucide-react'
 import { FileIcon } from './FileIcon'
 import { mac } from './platform'
 import { fontStack, type SettingsValue } from './settings'
@@ -58,11 +58,13 @@ export function SettingsPreview({ page, draft }: PreviewProps) {
         {page === 'commit' && (
           <>
             <div className="preview-row">
+              {draft.showPaths && (
+                <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <Folder size={14} /> src/pages
+                </span>
+              )}
               <FileIcon path="list.ts" />
               <span className="text-primary">list.ts</span>
-              {draft.showPaths && (
-                <span className="truncate text-xs text-muted-foreground">src/pages</span>
-              )}
             </div>
             <div className="preview-row border-t">
               <span className="flex-1 truncate">{subject}</span>
