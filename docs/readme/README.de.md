@@ -38,6 +38,7 @@ Verwalte mehrere Repositorys in einem Fenster. Links wählst du den Branch, in d
 </picture>
 
 - **Repositorys verwalten.** Erstelle, klone oder öffne ein Repository. Über die macOS-Menüleiste oder den Infobereich von Windows wechselst du direkt zu den zuletzt verwendeten Projekten.
+- **Projektdateien lesen.** Code erscheint mit Syntaxhervorhebung im Stil von IntelliJ IDEA. Markdown öffnet sich in der Vorschau mit einem einklappbaren Inhaltsverzeichnis links. Mit **Source + Preview** siehst du Quelltext und Vorschau gleichzeitig.
 - **Änderungen nachverfolgen.** Filtere Commits nach Autor, Datum oder Pfad. Sieh nach, wer eine Zeile zuletzt geändert hat, und vergleiche zwei Versionen nebeneinander.
 - **Branches verwalten.** Erstelle einen Branch aus einem früheren Commit, vergleiche zwei Branches und prüfe die Merge-Vorschau. Konflikte löst du im dreispaltigen Editor.
 - **Änderungen auswählen.** Wenn du Dateien markierst, bleibt der Git-Index unverändert. Bei Dateien mit dem Hinweis **Index only** übernimmt RustGit nur die Version aus dem Index in den Commit. Spätere Änderungen bleiben im Worktree.

@@ -38,6 +38,7 @@ Gerencie vários repositórios em uma única janela. Escolha a branch à esquerd
 </picture>
 
 - **Gerencie repositórios.** Crie, clone ou abra um repositório. Acesse os projetos recentes pela barra de menus do macOS ou pela bandeja do sistema do Windows.
+- **Leia os arquivos do projeto.** O código usa realce de sintaxe no estilo do IntelliJ IDEA. Os arquivos Markdown abrem na prévia com um sumário recolhível à esquerda. Selecione **Source + Preview** para ver também o código-fonte.
 - **Rastreie alterações.** Filtre os commits por autor, data ou caminho. Veja quem fez a última alteração em uma linha e compare duas versões lado a lado.
 - **Gerencie branches.** Crie uma branch a partir de um commit anterior, compare duas branches, confira a prévia do merge e resolva conflitos em um editor de três painéis.
 - **Escolha o que incluir no commit.** Marcar um arquivo não altera o índice do Git. Nos arquivos com a indicação **Index only**, o RustGit inclui no commit apenas a versão que já está na área de preparação. As edições posteriores ficam na árvore de trabalho.

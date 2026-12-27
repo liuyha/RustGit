@@ -173,6 +173,14 @@ export type Approval = { token: string; id: string; revision: number; destinatio
 )
 
 export const filename = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) || path
+export function fileLanguage(path: string) {
+  const name = filename(path).toLowerCase()
+  if (name.startsWith('.env.')) return 'ini'
+  if (name.startsWith('dockerfile.')) return 'dockerfile'
+  const extension = name.split('.').pop()!
+  return /^(md|markdown|mdown|mkd|mkdn|mkdown)$/.test(extension) ? 'markdown' : extension
+}
+
 export function cloneName(url: string) {
   const value = url
     .trim()

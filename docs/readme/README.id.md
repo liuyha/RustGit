@@ -38,6 +38,7 @@ Kelola beberapa repositori dalam satu jendela. Pilih cabang di sebelah kiri, per
 </picture>
 
 - **Kelola repositori.** Buat, klon, atau buka repositori. Kembali ke proyek terbaru lewat bar menu macOS atau baki sistem Windows.
+- **Baca berkas proyek.** Kode ditampilkan dengan penyorotan sintaks ala IntelliJ IDEA. Berkas Markdown terbuka dalam mode pratinjau dengan daftar isi yang bisa dilipat di sebelah kiri. Pilih **Source + Preview** untuk melihat teks sumber dan pratinjau sekaligus.
 - **Telusuri perubahan kode.** Filter commit berdasarkan penulis, tanggal, atau jalur berkas. Lihat siapa yang terakhir mengubah suatu baris dan bandingkan dua versi secara berdampingan.
 - **Kelola cabang.** Buat cabang dari commit terdahulu, bandingkan dua cabang, lihat pratinjau hasil penggabungan, dan selesaikan konflik di editor tiga panel.
 - **Pilih perubahan.** Mencentang berkas tidak mengubah indeks Git. Untuk berkas bertanda **Index only**, hanya versi yang sudah masuk ke staging area yang disertakan dalam commit. Perubahan setelahnya tetap ada di direktori kerja.

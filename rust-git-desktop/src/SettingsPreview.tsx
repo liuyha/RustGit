@@ -35,8 +35,8 @@ export function SettingsPreview({ page, draft }: PreviewProps) {
               </div>
             )}
             <div className="whitespace-nowrap px-2">
-              <span className="text-[#3155b8]">const</span> size ={' '}
-              <span className="text-primary">12</span>
+              <span className="text-[var(--syntax-keyword)]">const</span> size ={' '}
+              <span className="text-[var(--syntax-number)]">12</span>
               <br />
               loadPage(size)
             </div>

@@ -79,6 +79,9 @@ type MenuProps = {
 export function SourceMenu({ code, source, annotated, toggle, compare, children }: MenuProps) {
   const t = useText()
   const [selection, setSelection] = useState('')
+  function selectAll() {
+    if (code.current) window.getSelection()?.selectAllChildren(code.current)
+  }
   function capture(open: boolean) {
     if (!open) return
     const range = window.getSelection()
@@ -91,16 +94,24 @@ export function SourceMenu({ code, source, annotated, toggle, compare, children 
   const text = selection ? t('所选文本', 'Selected text') : t('文件内容', 'File contents')
   return (
     <ContextMenu.Root onOpenChange={capture}>
-      <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
+      <ContextMenu.Trigger
+        asChild
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+            e.preventDefault()
+            selectAll()
+          }
+        }}
+      >
+        {children}
+      </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content className="source-menu" collisionPadding={6}>
           <ContextMenu.Item onSelect={() => void copy(selection || source, text, t)}>
             <Copy size={15} />
             {selection ? t('复制', 'Copy') : t('复制文件内容', 'Copy file contents')}
           </ContextMenu.Item>
-          <ContextMenu.Item
-            onSelect={() => code.current && window.getSelection()?.selectAllChildren(code.current)}
-          >
+          <ContextMenu.Item onSelect={selectAll}>
             <TextSelect size={15} />
             {t('全选', 'Select all')}
           </ContextMenu.Item>

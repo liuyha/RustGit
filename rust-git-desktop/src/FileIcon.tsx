@@ -10,6 +10,7 @@ import md from '@iconify-icons/vscode-icons/file-type-markdown'
 import python from '@iconify-icons/vscode-icons/file-type-python'
 import rust from '@iconify-icons/vscode-icons/file-type-rust'
 import vue from '@iconify-icons/vscode-icons/file-type-vue'
+import { fileLanguage, filename } from './workspace'
 
 const icons: Record<string, IconifyIcon> = {
   ts,
@@ -19,16 +20,17 @@ const icons: Record<string, IconifyIcon> = {
   json,
   less,
   css,
-  md,
+  markdown: md,
   py: python,
   rs: rust,
   vue,
 }
 
 export function FileIcon({ path }: { path: string }) {
-  const file = path.split('/').at(-1)!
-  if (file.endsWith('.java')) return <Coffee size={16} color="#e29453" aria-hidden />
-  const icon = icons[file.split('.').at(-1)!]
+  const file = filename(path)
+  const language = fileLanguage(file)
+  if (language === 'java') return <Coffee size={16} color="#e29453" aria-hidden />
+  const icon = icons[language]
   if (icon) return <Icon icon={icon} width={17} height={17} aria-hidden />
   const Mark = file.endsWith('ignore')
     ? CircleSlash

@@ -1,0 +1,209 @@
+.markdown-outline {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 clamp(122px, 25cqi, 236px);
+  min-width: 0;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+}
+.markdown-outline h2 {
+  padding: 14px 16px 9px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.markdown-outline > div {
+  padding: 0 6px 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.markdown-outline button {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  line-height: 1.4;
+  text-align: left;
+  border-radius: 5px;
+}
+.markdown-outline button:hover {
+  background: var(--hover);
+}
+.markdown-outline button[aria-current] {
+  color: var(--active-foreground);
+  background: var(--select);
+  font-weight: 500;
+}
+
+.markdown-viewport {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  container-type: inline-size;
+}
+.file-panes[data-split='true'] .markdown-viewport {
+  border-left: 1px solid var(--line);
+}
+@container editor (width < 630px) {
+  .source-toolbar .tool .icon-label {
+    display: none;
+  }
+  .source-toolbar .diff-modes button {
+    padding-inline: 6px;
+  }
+}
+@container editor (width < 520px) {
+  .file-panes[data-split='true'] {
+    flex-direction: column;
+  }
+  .file-panes[data-split='true'] .markdown-viewport {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .source-toolbar .diff-modes .icon-label {
+    display: none;
+  }
+}
+
+.markdown-body {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 22px clamp(14px, 5cqi, 40px) 48px;
+  font-family:
+    Inter,
+    -apple-system,
+    'Segoe UI',
+    'PingFang SC',
+    'Microsoft YaHei UI',
+    sans-serif;
+  font-size: calc(var(--app-font-size) + 2px);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.markdown-body > div > :first-child {
+  margin-top: 0;
+}
+.markdown-body :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 650;
+  line-height: 1.35;
+  margin: 1.35em 0 0.55em;
+  scroll-margin-top: 18px;
+}
+.markdown-body :is(h1, h2) {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.25em;
+  letter-spacing: -0.02em;
+}
+.markdown-body h1 {
+  font-size: 1.9em;
+}
+.markdown-body h2 {
+  font-size: 1.5em;
+}
+.markdown-body h3 {
+  font-size: 1.25em;
+}
+.markdown-body h4 {
+  font-size: 1.1em;
+}
+.markdown-body h6 {
+  color: var(--muted);
+}
+.markdown-body :is(p, ul, ol, dl, blockquote, pre, table, details) {
+  margin-block: 0 1em;
+}
+.markdown-body :is(strong, b, dt, th) {
+  font-weight: 600;
+}
+.markdown-body a[href] {
+  color: var(--link, #215fb9);
+  text-underline-offset: 0.19em;
+}
+.markdown-body a[href]:hover {
+  text-decoration: underline;
+}
+.markdown-body a:focus-visible {
+  outline: 2px solid var(--blue);
+}
+.markdown-body hr {
+  margin-block: 1.6em;
+  border-top: 1px solid var(--line);
+}
+.markdown-body :is(ol, ul, dd) {
+  padding-left: 1.65em;
+}
+.markdown-body ul {
+  list-style-type: disc;
+}
+.markdown-body ol {
+  list-style-type: decimal;
+}
+.markdown-body li :is(ul, ol) {
+  margin: 0.2em 0 0;
+}
+.markdown-body li + li {
+  margin-top: 0.32em;
+}
+.markdown-body li:has(> input[type='checkbox']) {
+  list-style-type: none;
+}
+.markdown-body input[type='checkbox'] {
+  margin-left: -1.4em;
+  margin-right: 0.25em;
+  accent-color: var(--blue);
+}
+.markdown-body blockquote {
+  border-left: 3px solid var(--color-input);
+  padding: 0.15em 1em;
+  color: var(--icon);
+}
+.markdown-body blockquote > :last-child {
+  margin-bottom: 0;
+}
+.markdown-body :is(code, kbd, pre) {
+  font: var(--viewer-code-size)/1.55 var(--font-mono);
+  tab-size: 4;
+}
+.markdown-body :not(pre) > :is(code, kbd) {
+  background: var(--color-secondary);
+  border-radius: 4px;
+  padding: 0.13em 0.32em;
+}
+.markdown-body pre {
+  overflow: auto;
+  padding: 12px 15px;
+  background: var(--panel);
+  color: var(--syntax-code);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.markdown-body table {
+  display: block;
+  max-width: 100%;
+  overflow: auto;
+  border-collapse: collapse;
+  font-size: 0.94em;
+}
+.markdown-body :is(th, td) {
+  padding: 0.38em 0.8em;
+  border: 1px solid var(--line);
+  min-width: 5em;
+}
+.markdown-body th:not([align]) {
+  text-align: left;
+}
+.markdown-body thead,
+.markdown-body tbody tr:nth-child(even) {
+  background: var(--panel);
+}
+.markdown-body img {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+}
+.markdown-body summary {
+  cursor: pointer;
+}

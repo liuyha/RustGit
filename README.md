@@ -38,6 +38,7 @@ Manage multiple repositories in one window. Pick a branch on the left, inspect t
 </picture>
 
 - **Switch repositories.** Create, clone, or open a repository. Jump back to recent projects from the macOS menu bar or the Windows system tray.
+- **Read project files.** Browse code with IntelliJ IDEA–style highlighting. Markdown opens in preview with a collapsible table of contents on the left. Choose **Source + Preview** to see both panes together.
 - **Trace a change.** Filter commits by author, date, or path. See who last edited a line and compare two revisions side by side.
 - **Manage branches.** Create a branch from an earlier commit, compare branches, preview a merge, and resolve conflicts in a three-pane editor.
 - **Choose what to commit.** Checking a file leaves the Git index untouched. For files marked **Index only**, RustGit commits the staged version and leaves later edits in your working tree.

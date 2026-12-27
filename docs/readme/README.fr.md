@@ -38,6 +38,7 @@ Gérez plusieurs dépôts dans la même fenêtre. Choisissez une branche à gauc
 </picture>
 
 - **Gérez vos dépôts.** Créez, clonez ou ouvrez un dépôt. Retrouvez vos projets récents dans la barre des menus de macOS ou la zone de notification de Windows.
+- **Consultez les fichiers du projet.** Le code reprend la coloration syntaxique d’IntelliJ IDEA. Les fichiers Markdown s’ouvrent en mode aperçu avec un sommaire repliable à gauche. Sélectionnez **Source + Preview** pour afficher aussi le texte source.
 - **Retracez une modification.** Filtrez les commits par auteur, date ou chemin. Identifiez la dernière personne à avoir modifié une ligne et comparez deux versions côte à côte.
 - **Gérez les branches.** Créez une branche à partir d’un ancien commit, comparez deux branches, prévisualisez le résultat d’une fusion et résolvez les conflits dans un éditeur à trois volets.
 - **Choisissez les modifications à inclure.** Cocher un fichier ne modifie pas l’index de Git. Pour les fichiers marqués **Index only**, RustGit inclut uniquement la version indexée dans le commit. Les modifications ultérieures restent dans l’arbre de travail.

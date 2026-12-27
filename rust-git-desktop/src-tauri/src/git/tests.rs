@@ -116,6 +116,33 @@ fn merge_history_compares_to_first_parent_only() {
 }
 
 #[test]
+fn markdown_images_use_the_same_worktree_boundaries_as_source_files() {
+    let (temp, repo) = init();
+    let png = include_bytes!("../../icons/icon.png");
+    fs::write(repo.root.join("示例 图.png"), png).unwrap();
+    assert!(repo
+        .markdown_image("示例 图.png")
+        .unwrap()
+        .starts_with("data:image/png;base64,iVBOR"));
+    assert_eq!(repo.source("示例 图.png").unwrap_err(), "binary");
+    git(&repo.root, &["add", "示例 图.png"]);
+    fs::write(repo.root.join(".gitignore"), "*.png\n").unwrap();
+    fs::write(repo.root.join("ignored.png"), png).unwrap();
+    fs::write(repo.root.join("fake.jpg"), "<script>text</script>").unwrap();
+    fs::write(temp.path().join("outside.png"), png).unwrap();
+    assert!(repo.markdown_image("示例 图.png").is_ok());
+    for path in ["ignored.png", "fake.jpg", "../outside.png", ".git/config"] {
+        assert!(repo.markdown_image(path).is_err(), "{path}");
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(temp.path().join("outside.png"), repo.root.join("link.jpg"))
+            .unwrap();
+        assert!(repo.markdown_image("link.jpg").is_err());
+    }
+}
+
+#[test]
 fn discovery_history_patches_and_paths() {
     let (temp, repo) = fixture();
     let nested = repo.root.join("nested");

@@ -1,6 +1,26 @@
+/* IntelliJ palette shared by source files, fenced code and the merge editor. */
+:root {
+  --syntax-code: #12151a;
+  --syntax-keyword: #0033b3;
+  --syntax-string: #067d17;
+  --syntax-number: #1750eb;
+  --syntax-function: #00627a;
+  --syntax-property: #871094;
+  --syntax-comment: #727880;
+  --syntax-meta: #9e6e00;
+}
+
 /* Keep the theme on the document so Radix portals and native controls use it too. */
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --syntax-code: #bcbec4;
+  --syntax-keyword: #cf8e6d;
+  --syntax-string: #6aab73;
+  --syntax-number: #2aacb8;
+  --syntax-function: #56a8f5;
+  --syntax-property: #c77dbb;
+  --syntax-comment: #7a7e85;
+  --syntax-meta: #b3ae60;
   --color-background: #1e1f22;
   --color-foreground: #d9dce3;
   --color-border: #3c3f45;
@@ -276,7 +296,6 @@
     background: var(--color-background);
   }
   .source-breadcrumbs > span:last-child,
-  .source-text,
   .git-diff,
   .terminal-body,
   .terminal-line input {
@@ -288,37 +307,6 @@
     color: #939ba9;
     background: var(--panel);
     border-color: var(--line);
-  }
-  .source-text
-    :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-name, .hljs-strong, .hljs-section),
-  [class~='text-[#3155b8]'] {
-    color: #efa36f;
-  }
-  .source-text :is(.hljs-string, .hljs-regexp, .hljs-link),
-  [class~='text-[#247637]'] {
-    color: #a7cf8c;
-  }
-  .source-text :is(.hljs-number, .hljs-meta) {
-    color: #8ab9f5;
-  }
-  .source-text :is(.hljs-attr, .hljs-attr-name, .hljs-attribute, .hljs-property, .hljs-selector-class) {
-    color: var(--violet);
-  }
-  .source-text :is(.hljs-title, .hljs-type, .hljs-built_in) {
-    color: #78cdce;
-  }
-  .source-text :is(.hljs-comment, .hljs-quote) {
-    color: #959eaa;
-  }
-  .source-text ::highlight(source-matches),
-  .source-text::highlight(source-matches) {
-    background-color: #574722;
-    color: #fff0c6;
-  }
-  .source-text ::highlight(source-current),
-  .source-text::highlight(source-current) {
-    background-color: #f1bc71;
-    color: #201c18;
   }
   .diff-pair > :last-child,
   [class~='border-[#dfe1e5]'] {

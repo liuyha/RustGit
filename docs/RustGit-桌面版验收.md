@@ -65,6 +65,7 @@ npm run package:windows
 | [change-menu](../rust-git-desktop/tests/change-menu.flow.mjs) | 核对公共目录合并、根目录文件直接显示、折叠后勾选整个目录，以及筛选和多选时的右键操作范围。 |
 | [performance](../rust-git-desktop/tests/performance.flow.mjs) | 加载 616 条历史、展开含 1,500 个文件的目录并打开 1,400 行差异。验证列表渲染数量、翻页位置与首尾键，并记录四种场景的草稿输入耗时。见[评测方法与数据](RustGit-体验与性能评测.md)。 |
 | [file-history](../rust-git-desktop/tests/file-history.flow.mjs) | 打开文件时显示该文件的最近提交。右键开启、隐藏逐行追溯，区分不同作者、未提交行和未跟踪文件。检查窄窗口、关闭行号、查找及全选源码，确认工作树和暂存状态保持不变。 |
+| [markdown](../rust-git-desktop/tests/markdown.flow.mjs) | 核对 Markdown 默认查看、目录跳转与收起、同名标题、代码块高亮、表格、任务列表和本地图片。切换到源码对照，检查查找、追溯注解和原文完整性，再经相对链接打开 Java 文件。 |
 | [modes](../rust-git-desktop/tests/modes.flow.mjs) | 在三个独立仓库选择相同的 6 个文件。普通及聚合各写入 1 条，聚合保留手改的 3 条明细。拆出接口后单批输入为 3 项、+36 / −2，建议预览仍为 4 项、+42 / −4。合并回原批，取消预览，再执行 3 批，确认父子顺序和文件范围。 |
 | [advanced](../rust-git-desktop/tests/advanced.flow.mjs) | 普通与聚合直接回填，智能分批列表在启用批次均有标题后才显示两个提交按钮，清空标题恢复一键生成。检查空选择、回滚和撤销、单批重新生成与取消、合并及调序、签署行、只改说明的修订、已有及拟推记录、部分代码块、仅提交暂存版本、失败后只重推。 |
 | [settings](../rust-git-desktop/tests/settings.flow.mjs) | 搜索与单页撤销、跨页校验、应用与取消、代理排除、客户端与提示词库、删除引用、工作树独立配置和恢复继承。 |

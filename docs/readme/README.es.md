@@ -38,6 +38,7 @@ Gestiona varios repositorios en una sola ventana. Elige una rama a la izquierda,
 </picture>
 
 - **Gestiona tus repositorios.** Crea, clona o abre un repositorio. Vuelve a un proyecto reciente desde la barra de menús de macOS o la bandeja del sistema de Windows.
+- **Lee archivos del proyecto.** El código se muestra con resaltado de sintaxis al estilo de IntelliJ IDEA. Los archivos Markdown se abren en vista previa con un índice plegable a la izquierda. Elige **Source + Preview** para ver también el código fuente.
 - **Rastrea los cambios.** Filtra los commits por autor, fecha o ruta. Averigua quién modificó una línea por última vez y compara dos versiones en paralelo.
 - **Gestiona las ramas.** Crea una rama a partir de un commit anterior, compara ramas, previsualiza el resultado de una fusión y resuelve conflictos en un editor de tres paneles.
 - **Elige qué incluir.** Marcar un archivo no modifica el índice de Git. En los archivos con la etiqueta **Index only**, RustGit incluye solo la versión preparada y deja los cambios posteriores en el árbol de trabajo.

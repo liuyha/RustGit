@@ -31,7 +31,7 @@ export async function verify({ page, repo, git, save, button, menuItem, waitIdle
   await page.keyboard.press('Escape')
   await item('示例 文件').click()
   await item('草稿.md').click()
-  await page.locator('.source-text').waitFor()
+  await page.locator('.markdown-body h1').filter({ hasText: 'Draft' }).waitFor()
   await context('示例 文件')
   await menuItem('在终端中打开').waitFor()
   await snap('project-folder-menu')

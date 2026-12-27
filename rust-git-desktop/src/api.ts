@@ -105,6 +105,7 @@ export const api = {
   resolveConflict: (id: string, revision: number, request: Resolution[]) =>
     invoke<void>('resolve_conflict', { id, revision, request }),
   source: (id: string, path: string) => invoke<string>('source', { id, path }),
+  markdownImage: (id: string, path: string) => invoke<string>('markdown_image', { id, path }),
   headCommit: (id: string) => invoke<FileCommit | null>('head_commit', { id }),
   fileCommit: (id: string, path: string) => invoke<FileCommit | null>('file_commit', { id, path }),
   fileBlame: (id: string, path: string, source: string) =>

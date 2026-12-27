@@ -44,6 +44,7 @@ type Props = {
   saveTerminal: SaveTerminal
 }
 function FileContent({
+  onFile,
   commit,
   compare,
   resolve,
@@ -54,6 +55,7 @@ function FileContent({
   s: Session
   target: DiffTarget | null
   setTarget: Props['setTarget']
+  onFile: Props['onFile']
   commit: Props['commit']
   compare: Props['compare']
   resolve: Props['resolve']
@@ -147,7 +149,8 @@ function FileContent({
   return (
     <FileViewer
       key={loaded?.revision}
-      repo={{ id, name: filename(root), changes: s.snapshot.changes }}
+      repo={{ id, name: filename(root), changes: s.snapshot.changes, project: s.project }}
+      onFile={onFile}
       annotated={annotated}
       setAnnotated={setAnnotated}
       source={value}
@@ -290,6 +293,7 @@ export function Editor(p: Props) {
       {showFile && (
         <Suspense fallback={<p className="empty m-auto">{t('正在读取…', 'Loading…')}</p>}>
           <FileContent
+            onFile={p.onFile}
             commit={p.commit}
             compare={p.compare}
             resolve={p.resolve}

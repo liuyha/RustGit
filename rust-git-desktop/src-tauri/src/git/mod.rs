@@ -266,9 +266,39 @@ impl Repository {
         self.project_text(path).map(|(text, _)| text)
     }
 
+    pub fn markdown_image(&self, path: &str) -> GitResult<String> {
+        use base64::prelude::*;
+
+        let (bytes, _) = self.project_bytes(path)?;
+        let format = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+            "png"
+        } else if bytes.starts_with(b"\xff\xd8\xff") {
+            "jpeg"
+        } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+            "gif"
+        } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+            "webp"
+        } else {
+            return Err("binary".into());
+        };
+        Ok(format!(
+            "data:image/{format};base64,{}",
+            BASE64_STANDARD.encode(bytes)
+        ))
+    }
+
+    fn project_text(&self, path: &str) -> GitResult<(String, bool)> {
+        let (bytes, tracked) = self.project_bytes(path)?;
+        if bytes.contains(&0) {
+            return Err("binary".into());
+        }
+        let text = String::from_utf8(bytes).map_err(|_| "invalidEncoding")?;
+        Ok((text, tracked))
+    }
+
     // -t distinguishes untracked files from index entries, even if a different
     // file used to exist at this same path in history.
-    fn project_text(&self, path: &str) -> GitResult<(String, bool)> {
+    fn project_bytes(&self, path: &str) -> GitResult<(Vec<u8>, bool)> {
         if !valid_path(path) {
             return Err(INVALID.into());
         }
@@ -288,11 +318,7 @@ impl Repository {
             .find(|(_, file)| *file == path)
             .ok_or(INVALID)?;
         let bytes = self.bytes(path)?.ok_or("file_missing")?;
-        if bytes.contains(&0) {
-            return Err("binary".into());
-        }
-        let text = String::from_utf8(bytes).map_err(|_| "invalidEncoding")?;
-        Ok((text, tag != "?"))
+        Ok((bytes, tag != "?"))
     }
 }
 

@@ -494,6 +494,11 @@ async fn source(app: App<'_>, id: String, path: String) -> GitResult<String> {
 }
 
 #[tauri::command]
+async fn markdown_image(app: App<'_>, id: String, path: String) -> GitResult<String> {
+    blocking(&app, move |d| d.repository(&id)?.markdown_image(&path)).await
+}
+
+#[tauri::command]
 async fn head_commit(app: App<'_>, id: String) -> GitResult<Option<git::FileCommit>> {
     blocking(&app, move |d| d.repository(&id)?.head_commit()).await
 }
@@ -744,6 +749,7 @@ pub fn run() {
             rename_project_entry,
             trash_project_entry,
             source,
+            markdown_image,
             head_commit,
             file_commit,
             file_blame,

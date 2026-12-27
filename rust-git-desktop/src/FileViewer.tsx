@@ -1,42 +1,28 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, ChevronUp, Copy, FileDiff, Search, X } from 'lucide-react'
-import hljs from 'highlight.js/lib/core'
-import bash from 'highlight.js/lib/languages/bash'
-import css from 'highlight.js/lib/languages/css'
-import ini from 'highlight.js/lib/languages/ini'
-import json from 'highlight.js/lib/languages/json'
-import markdown from 'highlight.js/lib/languages/markdown'
-import python from 'highlight.js/lib/languages/python'
-import rust from 'highlight.js/lib/languages/rust'
-import typescript from 'highlight.js/lib/languages/typescript'
-import xml from 'highlight.js/lib/languages/xml'
-import yaml from 'highlight.js/lib/languages/yaml'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import {
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Columns2,
+  Copy,
+  Eye,
+  FileDiff,
+  ListTree,
+  Search,
+  X,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from './api'
 import { explain } from './errors'
-import { filename, type Change, type FileCommit, type BlameRange } from './workspace'
+import { expandDetails, renderMarkdown } from './markdown'
+import { MarkdownPreview } from './MarkdownPreview'
+import { highlight } from './syntax'
+import { fileLanguage, type Change, type FileCommit, type BlameRange } from './workspace'
 import { BlameGutter, FileCommitBar, SourceMenu } from './SourceHistory'
 import { Tool, copy } from './ui'
 import { useText } from './localeContext'
 import { modifier } from './platform'
 import './file-viewer.css'
-
-const grammars = { bash, css, ini, json, markdown, python, rust, typescript, xml, yaml }
-for (const [name, grammar] of Object.entries(grammars)) hljs.registerLanguage(name, grammar)
-hljs.registerAliases(['tsx', 'js', 'jsx'], { languageName: 'typescript' })
-hljs.registerAliases(['less'], { languageName: 'css' })
-hljs.registerAliases(['editorconfig', 'npmrc'], { languageName: 'ini' })
-
-function highlight(path: string, text: string) {
-  const name = filename(path)
-  const language = name.startsWith('.env')
-    ? 'ini'
-    : name === 'pre-commit'
-      ? 'bash'
-      : name.split('.').pop()!
-  if (text.length > 200_000 || !hljs.getLanguage(language)) return undefined
-  return { __html: hljs.highlight(text, { language }).value }
-}
 
 // A one-character query in a 2 MiB file must not produce millions of DOM ranges.
 const matchLimit = 5000
@@ -66,7 +52,8 @@ function findRanges(code: HTMLElement, query: string) {
 }
 
 type ViewerProps = {
-  repo: { id: string; name: string; changes: Change[] }
+  repo: { id: string; name: string; changes: Change[]; project: string[] }
+  onFile: (path: string) => void
   annotated: boolean
   setAnnotated: (enabled: boolean) => void
   source: string
@@ -83,6 +70,7 @@ export function FileViewer({
   path,
   fontSize,
   lineNumbers,
+  onFile,
   onDiff,
   compare,
   annotated,
@@ -126,21 +114,88 @@ export function FileViewer({
     }
   }, [repo.id, path, source, annotated, setAnnotated, t, ranges])
 
-  const markup = useMemo(() => highlight(path, source), [path, source])
+  const language = fileLanguage(path)
+  const markdown = useMemo(
+    () => (language === 'markdown' ? renderMarkdown(path, source) : null),
+    [language, path, source],
+  )
+  const [split, setSplit] = useState(annotated)
+  const [outline, setOutline] = useState(true)
+  const showSource = !markdown || split
+  const hasOutline = !split && !!markdown?.headings.length
+  const markup = useMemo(
+    () => (showSource ? highlight(language, source) : undefined),
+    [showSource, language, source],
+  )
   const numbers = useMemo(() => {
-    if (!lineNumbers) return ''
+    if (!showSource || !lineNumbers) return ''
     const lines = source.split('\n', 100_001)
     return lines.length > 100_000 ? '' : lines.map((_, i) => i + 1).join('\n')
-  }, [source, lineNumbers])
+  }, [source, lineNumbers, showSource])
   const change = repo.changes.find((file) => file.path === path)
-  const code = useRef<HTMLElement>(null)
+  const raw = useRef<HTMLElement>(null)
+  const rendered = useRef<HTMLElement>(null)
   const gutter = useRef<HTMLDivElement>(null)
-  const viewport = useRef<HTMLDivElement>(null)
+  const sourceView = useRef<HTMLDivElement>(null)
+  const previewView = useRef<HTMLDivElement>(null)
+  const code = showSource ? raw : rendered
+  const viewport = showSource ? sourceView : previewView
   const input = useRef<HTMLInputElement>(null)
   const [finding, setFinding] = useState(false)
   const [query, setQuery] = useState('')
   const [matches, setMatches] = useState<Range[]>([])
   const [index, setIndex] = useState(0)
+  const menu = {
+    source,
+    compare,
+    annotated,
+    toggle: () => {
+      if (markdown) setSplit(true)
+      setAnnotated(!annotated)
+    },
+  }
+
+  useLayoutEffect(() => {
+    if (!markdown || !raw.current) return
+    // The Markdown grammar treats a whole fence as one token. Keep its delimiters verbatim.
+    for (const block of raw.current.querySelectorAll('.hljs-code')) {
+      const lines = block.textContent.split('\n')
+      const lang = lines[0].match(/^(?:`{3,}|~{3,})\s*(\S+)/)?.[1]
+      if (!lang || lines.length < 3) continue
+      const tokens = highlight(lang, lines.slice(1, -1).join('\n'))
+      if (!tokens) continue
+      const body = document.createElement('span')
+      body.innerHTML = tokens.__html
+      block.replaceChildren(lines[0] + '\n', body, '\n' + lines.at(-1))
+    }
+  }, [markdown, markup])
+
+  useLayoutEffect(() => {
+    const left = sourceView.current
+    const right = previewView.current
+    if (!left || !right) return
+    // Ignore only scroll events caused by moving the opposite pane.
+    let follower: HTMLElement | undefined
+    let syncedTop = 0
+    function sync(from: HTMLElement, to: HTMLElement) {
+      if (from === follower && from.scrollTop === syncedTop) return
+      const extent = from.scrollHeight - from.clientHeight
+      if (extent > 0) {
+        follower = to
+        to.scrollTop = (from.scrollTop / extent) * (to.scrollHeight - to.clientHeight)
+        syncedTop = to.scrollTop
+      }
+    }
+    const fromSource = () => sync(left, right)
+    const fromPreview = () => sync(right, left)
+    fromPreview()
+    left.addEventListener('scroll', fromSource)
+    right.addEventListener('scroll', fromPreview)
+    return () => {
+      left.removeEventListener('scroll', fromSource)
+      right.removeEventListener('scroll', fromPreview)
+    }
+  }, [split])
 
   function openFind() {
     const selection = window.getSelection()
@@ -181,12 +236,12 @@ export function FileViewer({
     }
     document.addEventListener('keydown', shortcut, true)
     return () => document.removeEventListener('keydown', shortcut, true)
-  }, [finding])
+  }, [finding, viewport, code])
 
   useEffect(() => {
     setIndex(0)
     setMatches(finding && query && code.current ? findRanges(code.current, query) : [])
-  }, [finding, query, source])
+  }, [finding, query, source, code])
 
   useEffect(() => {
     if (!matches.length || !CSS.highlights) return
@@ -199,16 +254,20 @@ export function FileViewer({
   useEffect(() => {
     const active = matches[index]
     const view = viewport.current
-    if (!active || !view) return
+    if (!active || !view?.contains(active.endContainer)) return
+    const element = active.endContainer.parentElement
+    expandDetails(element)
+    const horizontal = element?.closest<HTMLElement>('pre, table') ?? view
     if (CSS.highlights) CSS.highlights.set('source-current', new Highlight(active))
     const reveal = () => {
       const box = view.getBoundingClientRect()
       const hit = active.getBoundingClientRect()
       if (hit.top < box.top || hit.bottom > box.top + view.clientHeight)
         view.scrollTop += hit.top - box.top - view.clientHeight / 2
-      const left = box.left + (gutter.current?.offsetWidth ?? 0)
-      if (hit.left < left + 8 || hit.right > box.left + view.clientWidth)
-        view.scrollLeft += hit.left - left - 28
+      const edge = horizontal.getBoundingClientRect().left
+      const left = edge + (gutter.current?.offsetWidth ?? 0)
+      if (hit.left < left + 8 || hit.right > edge + horizontal.clientWidth)
+        horizontal.scrollLeft += hit.left - left - 28
     }
     reveal()
     // Font and line height can change through inherited CSS while a search is active.
@@ -220,14 +279,27 @@ export function FileViewer({
       observer.disconnect()
       CSS.highlights?.delete('source-current')
     }
-  }, [index, matches, fontSize, lineNumbers])
+  }, [index, matches, fontSize, lineNumbers, viewport, code])
 
   return (
     <section
-      className="flex min-h-0 min-w-0 flex-1 flex-col bg-white"
+      className="file-viewer flex min-h-0 min-w-0 flex-1 flex-col bg-white"
+      style={{ '--viewer-code-size': fontSize + 'px' } as CSSProperties}
       aria-label={t('文件内容：', 'File contents: ') + path}
     >
-      <div className="flex h-[33px] shrink-0 items-center gap-1 border-b bg-[#f9fafb] px-2 text-xs text-muted-foreground">
+      <div className="source-toolbar flex h-[33px] shrink-0 items-center gap-1 border-b bg-[#f9fafb] px-2 text-xs text-muted-foreground">
+        {hasOutline && (
+          <Tool
+            label={
+              outline ? t('隐藏目录', 'Hide table of contents') : t('显示目录', 'Show table of contents')
+            }
+            caption={t('目录', 'Contents')}
+            icon={ListTree}
+            aria-expanded={outline}
+            aria-pressed={outline}
+            onClick={() => setOutline(!outline)}
+          />
+        )}
         <div className="source-breadcrumbs" title={repo.name + '/' + path}>
           {[repo.name, ...path.split('/')].map((part, i) => (
             <span key={i}>
@@ -236,6 +308,35 @@ export function FileViewer({
             </span>
           ))}
         </div>
+        {markdown && (
+          <div
+            className="diff-modes flex"
+            role="group"
+            aria-label={t('Markdown 显示模式', 'Markdown display mode')}
+          >
+            <button
+              title={t('查看模式', 'Preview')}
+              aria-label={t('查看模式', 'Preview')}
+              aria-pressed={!split}
+              onClick={() => {
+                setSplit(false)
+                setAnnotated(false)
+              }}
+            >
+              <Eye size={14} />
+              <span className="icon-label">{t('查看', 'Preview')}</span>
+            </button>
+            <button
+              title={t('源码 + 查看', 'Source + Preview')}
+              aria-label={t('源码 + 查看', 'Source + Preview')}
+              aria-pressed={split}
+              onClick={() => setSplit(true)}
+            >
+              <Columns2 size={14} />
+              <span className="icon-label">{t('源码 + 查看', 'Source + Preview')}</span>
+            </button>
+          </div>
+        )}
         {change && (
           <Tool
             label={t('查看差异', 'Show diff')}
@@ -320,46 +421,46 @@ export function FileViewer({
           />
         </div>
       )}
-      <SourceMenu
-        compare={compare}
-        code={code}
-        source={source}
-        annotated={annotated}
-        toggle={() => setAnnotated(!annotated)}
-      >
-        <div
-          className="source-viewport"
-          style={{ fontSize }}
-          ref={viewport}
-          tabIndex={0}
-          aria-label={path}
-          onKeyDown={(e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && code.current) {
-              e.preventDefault()
-              window.getSelection()?.selectAllChildren(code.current)
-            }
-          }}
-        >
-          <div className="source-gutter" ref={gutter}>
-            {annotated &&
-              (ranges ? (
-                <BlameGutter ranges={ranges} />
-              ) : (
-                <div className="source-blame" role="status">
-                  {t('正在追溯…', 'Annotating…')}
-                </div>
-              ))}
-            {numbers && (
-              <pre className="source-numbers" aria-hidden>
-                {numbers}
-              </pre>
-            )}
-          </div>
-          <code className="source-text" ref={code} dangerouslySetInnerHTML={markup}>
-            {markup ? undefined : source}
-          </code>
-        </div>
-      </SourceMenu>
+      <div className="file-panes" data-split={!!markdown && split}>
+        {showSource && (
+          <SourceMenu {...menu} code={raw}>
+            <div className="source-viewport" ref={sourceView} tabIndex={0} aria-label={path}>
+              <div className="source-gutter" ref={gutter}>
+                {annotated &&
+                  (ranges ? (
+                    <BlameGutter ranges={ranges} />
+                  ) : (
+                    <div className="source-blame" role="status">
+                      {t('正在追溯…', 'Annotating…')}
+                    </div>
+                  ))}
+                {numbers && (
+                  <pre className="source-numbers" aria-hidden>
+                    {numbers}
+                  </pre>
+                )}
+              </div>
+              <code className="source-text syntax" ref={raw} dangerouslySetInnerHTML={markup}>
+                {markup ? undefined : source}
+              </code>
+            </div>
+          </SourceMenu>
+        )}
+        {markdown && (
+          <MarkdownPreview
+            id={repo.id}
+            doc={markdown}
+            outline={hasOutline && outline}
+            viewport={previewView}
+            content={rendered}
+            menu={menu}
+            onFile={(file) => {
+              if (repo.project.includes(file)) onFile(file)
+              else toast.info(t('仓库中未找到文件', 'File not found in repository') + ' · ' + file)
+            }}
+          />
+        )}
+      </div>
     </section>
   )
 }
