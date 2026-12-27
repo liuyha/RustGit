@@ -98,22 +98,15 @@ function Welcome({ app: a }: { app: Workbench }) {
               <FolderOpen size={29} strokeWidth={1.7} />
             </div>
           )}
-          <h1>
-            {mac
-              ? t('欢迎使用 RustGit', 'Welcome to RustGit')
-              : t('打开本地仓库', 'Open a local repository')}
-          </h1>
-          <p>
-            {native
-              ? t(
-                  '查看提交历史、核对工作区改动并准备下一次提交。',
-                  'Browse history, review changes and prepare your next commit.',
-                )
-              : t(
-                  '请在 Tauri 桌面窗口中打开本地仓库。',
-                  'Open local repositories in the Tauri desktop window.',
-                )}
-          </p>
+          <h1>{t('欢迎使用 RustGit', 'Welcome to RustGit')}</h1>
+          {!native && (
+            <p>
+              {t(
+                '请在 Tauri 桌面窗口中打开本地仓库。',
+                'Open local repositories in the Tauri desktop window.',
+              )}
+            </p>
+          )}
           <div className="welcome-buttons mt-6 flex flex-wrap items-center gap-3">
             <Button
               title={t('打开仓库…', 'Open repository…')}

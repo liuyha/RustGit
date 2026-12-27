@@ -71,7 +71,7 @@
   padding-bottom: 7vh;
 }
 .welcome-actions {
-  max-width: 445px;
+  max-width: 520px;
 }
 .welcome-symbol {
   display: grid;
@@ -500,7 +500,7 @@
   .welcome-inner {
     gap: 24px;
     flex-wrap: wrap;
-    max-width: 430px;
+    max-width: 520px;
   }
   .welcome-inner .recent {
     border-left: 0;

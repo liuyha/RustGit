@@ -1,156 +1,166 @@
-# RustGit
+<h1 align="center">
+  <img src="rust-git-desktop/src-tauri/icons/icon.png" width="72" height="72" alt=""><br>
+  RustGit
+</h1>
 
-RustGit 是一款基于 Tauri 2 和 Rust 的 Git 仓库管理桌面应用。可以在同一窗口管理多个工作树、检索历史、阅读源码、按文件或代码块提交，并在推送前核对全部待推记录。提交说明可以手写，也可以将选中的差异交给本机 CLI 或配置的 HTTP 服务生成可编辑的草稿。
+<p align="center">
+  <strong>A desktop Git client built with Rust</strong>
+</p>
 
-| 入口 | 适用场景 | 数据与操作 |
-| --- | --- | --- |
-| [Tauri 2 桌面版](rust-git-desktop/README.md) | 操作自己的 Git 工作树 | Rust 使用系统 Git 执行真实操作，SQLite 保存工作空间。支持 Windows x64 和 macOS Apple 芯片。 |
-| [浏览器交互原型](rust-git-prototype/README.md) | 试用设计、演示提交模式 | 只操作内存中的示例数据，按文件路径模拟生成说明与分组。刷新页面可恢复示例。 |
+<p align="center">
+  <strong>English</strong> ·
+  <a href="docs/readme/README.zh-CN.md">简体中文</a> ·
+  <a href="docs/readme/README.zh-TW.md">繁體中文</a> ·
+  <a href="docs/readme/README.ja.md">日本語</a> ·
+  <a href="docs/readme/README.ko.md">한국어</a><br>
+  <a href="docs/readme/README.id.md">Bahasa&nbsp;Indonesia</a> ·
+  <a href="docs/readme/README.de.md">Deutsch</a> ·
+  <a href="docs/readme/README.es.md">Español</a> ·
+  <a href="docs/readme/README.fr.md">Français</a> ·
+  <a href="docs/readme/README.it.md">Italiano</a> ·
+  <a href="docs/readme/README.pt-BR.md">Português&nbsp;(Brasil)</a> ·
+  <a href="docs/readme/README.ru.md">Русский</a>
+</p>
 
-**切换界面语言**　桌面版和浏览器原型都可以点击右上角设置齿轮左侧的语言按钮，选择 **简体中文** 或 **English**，立即生效并记住选择。窄窗口下按钮只显示翻译图标。首次打开默认 **跟随系统**。切换会保留当前勾选、提交草稿和终端输入，提交助手的输出语言单独设置。
+<p align="center">
+  <a href="#one-workspace-for-git">One workspace for Git</a> ·
+  <a href="#ai-assisted-commits">AI-assisted commits</a> ·
+  <a href="#quick-start"><strong>Quick start</strong></a>
+</p>
 
-**在大量变更中选文件**　桌面版提交面板按目录显示变更，公共路径合并成一行，如 `src/main/java`。根目录文件直接列在所属分组下。点击面板顶部的放大镜，输入文件名或目录片段，如 `src/`。筛选期间，全选和取消勾选只影响匹配项。筛选框下会提示还有多少已选文件未显示。生成说明和提交仍使用全部勾选项，按 `Esc` 退出筛选即可核对完整列表。
+## One workspace for Git
 
-**右键处理变更**　在桌面版提交面板右键文件、目录或分组，可查看差异、提交、回滚、添加到 VCS、整理更改列表、导出补丁或搁置改动。按住 `⌘`（Windows 为 `Ctrl`）单击可多选，按住 `Shift` 单击可连续选择。右键操作按高亮范围执行，只有选择 **提交文件…** 才会将该范围设为待提交项。[查看菜单用法与操作范围](rust-git-desktop/README.md#提交面板右键菜单)
+Manage multiple repositories in one window. Pick a branch on the left, inspect the history and diffs in the center, then select files and prepare your commit on the right. When you switch projects, RustGit remembers open files, commit drafts, and batch plans for each worktree.
 
-**小窗口与键盘**　窗口变窄时，提交面板移到日志下方或收起为抽屉。按 `Ctrl+K` 定位提交区，按 `Esc` 逐层退出搜索和抽屉。用 `Tab` 聚焦分隔条后，可用方向键调整面板大小，按 `Enter` 恢复默认尺寸。详见[工作台体验与性能评测](docs/RustGit-体验与性能评测.md)。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/images/workbench-en-dark.png">
+  <img src="docs/readme/images/workbench-en.png" alt="RustGit with the search branch selected on the left, the commit graph and file changes in the center, and 5 of 7 files checked on the right.">
+</picture>
 
-**切换仓库与视图**　点击窗口顶部的仓库名，按名称或路径搜索并切换仓库。各工作树分别记住侧栏视图、已打开文件和提交草稿。宽窗口左侧可切换 **分支、项目** 或打开 **终端、日志**，右侧可打开 **提交、仓库** 和 **通知**。**设置 → 外观与行为 → 外观与布局 → 显示图标按钮名称** 默认开启，关闭后悬停可查看按钮名称。
+- **Switch repositories.** Create, clone, or open a repository. Jump back to recent projects from the macOS menu bar or the Windows system tray.
+- **Trace a change.** Filter commits by author, date, or path. See who last edited a line and compare two revisions side by side.
+- **Manage branches.** Create a branch from an earlier commit, compare branches, preview a merge, and resolve conflicts in a three-pane editor.
+- **Choose what to commit.** Checking a file leaves the Git index untouched. For files marked **Index only**, RustGit commits the staged version and leaves later edits in your working tree.
+- **Review a push.** Expand the outgoing commits and check the remote and target branch. If the push fails, your local commits stay intact. You can retry just the push.
 
-**桌面版分支树**　顶部的分支菜单、左侧分支栏和日志分支筛选器都按路径分层。可以逐级展开 `远端 → origin → mvp → liuyh → basic`，也可以搜索 `liuyh/basic`。在顶部菜单中点击分支可展开操作，选择 **检出…** 后确认切换。左栏单击分支筛选日志，双击进入切换确认。
+## AI-assisted commits
 
-**桌面版项目树**　左侧 **项目** 默认逐层显示目录，包含隐藏项、空目录和 Git 忽略项。点击标题栏的 **紧凑** 图标，可把连续的单子目录合并为一行。长路径可横向滚动查看。右键仓库根目录或文件夹可新建文件、文件夹或打开内置终端。文件和文件夹也可复制路径、重命名，或确认后移入系统废纸篓或回收站。[查看项目树操作与 Git 状态](rust-git-desktop/README.md#项目树与-git-状态)
+Connect [Codex CLI, Claude Code, Ollama, or another client](#ai-and-privacy) to draft a commit message from the selected changes or group files by purpose first. You can edit both the groups and the messages. **RustGit asks for confirmation before committing or pushing.**
 
-**系统状态栏**　单击 macOS 菜单栏右侧或 Windows 通知区域的 RustGit 图标，展开最近 5 个仓库中任意一项，即可打开仓库、浏览项目文件、查看本地变更或提交日志。也可以直接打开目录或复制路径，保持当前工作区不变。菜单底部保留 **设置** 和 **退出 RustGit**。[查看仓库操作](rust-git-desktop/README.md#系统状态栏菜单)
+You added keyboard navigation to search results, bumped the version, and updated the release notes. How would you commit those **7 files**?
 
-**比较与合并分支**　在桌面版右键本地或远端跟踪分支，选择 **与当前分支比较**，查看两侧独有提交、文件差异或从共同祖先算起的改动。点击 **合并到当前分支…**，选择自动、始终创建合并提交、仅快进或压缩合并。先预览，再确认。合并只使用本地引用，不会自动抓取或推送。
+| Mode | Result in this example |
+| --- | --- |
+| [Normal](#normal) | Commit the 5 files for keyboard navigation. Leave the release changes for later. |
+| [Aggregate](#aggregate) | Make one commit for all 7 files, with two bullet points in the message body. |
+| [Smart batches](#smart-batches) | Split the feature and the release into two commits you can review or revert separately. |
 
-**解决冲突**　从顶部提示或提交面板打开 **解决冲突…**，双击文件进入三栏编辑器。中栏从共同祖先开始，可直接编辑全文。先应用无冲突改动，再用行号旁的箭头或叉号逐侧接受、忽略。**保存并关闭** 只保留当前窗口内的进度，**应用更改** 才写入工作区并暂存。全部解决后复核合并提交，或在完成前中止普通合并。项目树还支持按住 `Ctrl`（macOS 为 `⌘`）单击第二个文件进行对照。详见[比较、合并与冲突处理](rust-git-desktop/README.md#比较合并与冲突处理)。
+### Normal
 
-**桌面版仓库信息**　点击右侧 **仓库** 或选择 **视图 → 仓库信息**，查看当前分支、上游同步状态、最近提交和工作区变更统计。右栏默认展示提交面板。点击 **查看变更** 或按 `Ctrl+K`（macOS 为 `⌘K`）即可回到提交草稿。
+In **Normal**, select just the 5 files for keyboard navigation and click **Generate message**. The default **Conventional commits** template produces a one-line subject. Edit it if needed, then click **Commit…** to review the files and diffs.
 
-**复制和打开仓库地址**　点击桌面版底栏的本地路径，展开本地和所有远端地址。每行都可以复制完整地址、打开目录或访问仓库网页。右侧 **仓库信息** 面板也提供这些操作。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/images/commit-normal-en-dark.png">
+  <img src="docs/readme/images/commit-normal-en.png" alt="Full RustGit window with Normal highlighted at the bottom right. Five files are selected and the generated subject reads “💥 feat(search): navigate results with arrow keys”.">
+</picture>
 
-**macOS 工作台**　激活 RustGit 桌面版后，屏幕顶部的系统菜单栏显示 **RustGit、文件、编辑、视图、Git、窗口、帮助**。窗口左上角保留系统窗口按钮、仓库和分支工具。按 `⌘K` 定位提交区，按 `⌘,` 打开设置。
+### Aggregate
 
-## 运行桌面版 0.0.1
+Select all 7 files, switch to **Aggregate**, and click **Generate message**. AI writes one subject for the entire change and separate bullets for keyboard navigation and the 1.4.0 release. Once you confirm, Git records a single commit.
 
-**Windows x64 发行包** 需要 Git 和 WebView2。把压缩包中的 `RustGit.exe` 和 `WebView2Loader.dll` 放在同一目录（本机使用 `D:\Applications\RustGit`），双击 `RustGit.exe`。程序会执行真实 Git 操作。初次体验可选用本地测试仓库。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/images/commit-aggregate-en-dark.png">
+  <img src="docs/readme/images/commit-aggregate-en.png" alt="Full RustGit window with Aggregate highlighted at the bottom right. All 7 files are selected. The subject “Add keyboard navigation and prepare 1.4.0” is followed by separate bullets for search and the release.">
+</picture>
 
-需要 Node.js 22.13 或更高版本、npm、系统 Git、Rust 稳定版和 Tauri 构建环境。Windows 运行时需要 WebView2。使用本机 D 盘上的 GNU 工具链时，在仓库根目录运行以下 PowerShell 命令。已自行配置 Rust 和链接器的环境可跳过第二行。
+> Normal and Aggregate also let you commit individual hunks. If a text file has several separate unstaged changes, select just the ones you want in the diff view.
 
-```powershell
+### Smart batches
+
+#### Step 1. Generate a commit plan
+
+Select all 7 files and choose **Smart batches → Suggest batches**. AI groups whole files by purpose. The first group contains the feature code, tests, and docs. The second contains the version bump and release notes. Check the groups and their order before generating the messages on the right.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/images/commit-plan-en-dark.png">
+  <img src="docs/readme/images/commit-plan-en.png" alt="Full RustGit window with two groups highlighted on the left of the commit plan. Group 1 contains the 5 keyboard navigation files. Group 2 contains package.json and CHANGELOG.md.">
+</picture>
+
+RustGit flags `package.json` for review. Here, only the version changed, so you can leave it with `CHANGELOG.md` until release day. If it also adds a dependency the feature needs, drag it into the first group or merge the two groups.
+
+#### Step 2. Generate a message for each group
+
+Click **Generate all messages**. RustGit works through the checked groups that still need a subject, sending only that group’s diff each time. You can edit or regenerate any one message. If generation stops, RustGit keeps the completed messages. Click again to finish the rest.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/images/commit-messages-en-dark.png">
+  <img src="docs/readme/images/commit-messages-en.png" alt="Full RustGit window with both generated messages highlighted on the right of the plan. Group 1 reads “💥 feat(search): navigate results with arrow keys” and group 2 reads “🏰 chore(release): bump to 1.4.0 and add notes”.">
+</picture>
+
+- **Commit both groups now.** Click **Commit 2 groups…**, review the changes, and confirm. Git records two commits in the order shown.
+- **Commit the feature today and release on Friday.** Uncheck the second group and confirm the commit for the first. Changes to `package.json` and `CHANGELOG.md` stay in your working tree.
+
+## Quick start
+
+Use the [desktop app](#desktop-app) with a local repository or try splitting changes with sample data in the [browser demo](#browser-demo).
+
+Install Git, Node.js 22.13 or later, and npm, then clone the repository. If you already have the source, start at the project root and choose one of the options below.
+
+```sh
+git clone https://github.com/liuyha/RustGit.git
+cd RustGit
+```
+
+### Desktop app
+
+RustGit supports Macs with Apple silicon and Windows x64. Install stable Rust and follow the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform. Windows also needs WebView2.
+
+Run these commands from the project root.
+
+```sh
 cd rust-git-desktop
-. .\scripts\windows-env.ps1
 npm ci
 npm run desktop:dev
 ```
 
-用 `npm run desktop:build` 构建发布版，或用 `npm run package:windows` 构建并校验 Windows x64 压缩包。产物位于 `rust-git-desktop/src-tauri/target/release/`。构建命令不会安装应用。
+The desktop app runs real Git commands. Try it with a test repository first. Press `⌘K` on macOS or `Ctrl+K` on Windows to focus the Commit panel. Write your own message or [set up the Commit Assistant](#ai-and-privacy).
 
-1. **打开仓库**，或新建、克隆。单击左栏分支筛选日志，双击并确认后检出。可以搜索全部历史，按作者、日期和目录组合筛选，或从一条提交新建分支。
-2. **核对改动**。从项目树打开文件，顶部显示最近一次修改该文件的作者、提交标题、短哈希和时间。右键源码选择 **使用 Git 追溯注解**，即可在行号左侧查看每行最后修改的日期和作者。提交面板打开工作区差异，日志详情打开历史差异。首次打开默认勾选可核对的已跟踪改动。未跟踪文件和标有“仅暂存”的文件需手动勾选。
-3. **准备提交**。在普通或聚合模式点击 **生成提交说明**，结果直接填入说明框，仍可编辑。智能分批模式点击 **生成提交计划** 后直接打开批次列表。按需调整分组、顺序或暂缓批次，再点击 **一键生成提交说明**。启用的批次都有标题后，底部显示提交与提交并推送按钮。
-4. **提交并推送**。先核对本地提交和推送目标，再单独确认推送。首次发布和已有上游的待推记录都按提交号、提交说明、用户、日期时间单行排列。点击任意一行可查看完整提交号和正文。取消第一步不写入提交，取消第二步保留本地提交。结果未知时先核对远端，失败时只重试推送。
+Use the language menu next to the settings gear to choose English, Simplified Chinese, or **Follow system**. You can set the AI output language separately.
 
-普通模式和智能分批的每批消息默认使用「约定式提交」。提示词要求根据所选差异写一行 `<emoji> <type>(<scope>): <subject>`，例如 `🐛 fix(datasource): 提前解析数据源地址中的配置占位符`。标题默认用简体中文，可在 **设置 → AI → 提交助手** 中更改输出语言。已改写的提示词和副本会保留。
+RustGit only allows fast-forward pulls on a clean worktree and never force-pushes. [Read about Git operations and safeguards](rust-git-desktop/README.md#git-操作与保护).
 
-聚合模式默认使用「变更清单」，只生成一条提交。首行用一句话概括主要改动，不加 Emoji 或类型前缀。空一行后按改动目的逐项列出正文，每项使用 `- <emoji> <type>(<scope>): <subject>`，独立选择类型和范围，相同目的的改动合并为一项。
+### Browser demo
 
-智能分批默认根据勾选的实际 Diff 按变更目的规划提交。同一功能的页面和接口可以跨目录合为一批，能独立回退的其他改动分开。每个文件只归入一批，混合改动在分组理由中提示复核。审核计划后，每批只用本批差异，默认沿用普通模式的「约定式提交」规范生成单行标题。
+The demo uses file paths in an in-memory repository to simulate grouping and message generation. You can try it without installing Rust or setting up AI. It never runs Git, contacts a remote, or calls a model.
 
-**操作边界**　勾选不会改变 Git 暂存区。对同时有暂存和未暂存修改的普通文件，选择“仅暂存”只提交暂存版本。拉取限干净工作树上的快进操作，推送不强制覆盖远端。内置终端提供受限的查询、文件浏览和需确认的切换分支命令。详见[桌面版使用说明](rust-git-desktop/README.md)和[桌面版验收清单](docs/RustGit-桌面版验收.md)。
+Run these commands from the project root.
 
-**数据与升级**　草稿以明文保存在 `~/.rust-git/rust-git.sqlite3`。首次升级旧版数据库前会在同一用户目录下的 `backups/` 创建单独的 SQLite 备份。启动时重新检查分支、HEAD、文件和暂存内容，不会自动续跑终端、生成、提交或推送。
-
-## 体验浏览器原型
-
-以下操作示例使用原型中的演示仓库。原型不会读取电脑上的 Git 仓库、调用智能体、执行系统命令或连接远端。
-
-如果已有构建产物，双击 `rust-git-prototype/dist/RustGit.html` 即可离线体验。可在 **项目** 中打开 `package.json`，右键选择 **使用 Git 追溯注解**。原型根据示例提交和演示差异模拟行归属，缺少历史的行标为「无记录」。
-
-从源码启动需要 Node.js 22.13 或更高版本和 npm。在仓库根目录运行以下命令。
-
-```powershell
+```sh
 cd rust-git-prototype
 npm ci
 npm run dev
 ```
 
-打开 Vite 输出的本地地址。要生成离线页面，在 `rust-git-prototype/` 下运行 `npm run build`。
+Open the local URL printed by Vite and try deferring one group of changes.
 
-也可在 **设置 → 外观与行为 → 外观与布局 → 界面语言** 中选择语言，点击 **应用** 或 **确定**。在设置中搜索 `国际化` 或 `UI language` 可直接找到该项。原型在同一浏览器、同一地址下记住选择。只有 **跟随系统** 模式会随浏览器语言偏好切换。下文按中文界面说明。
+1. In `iccs-admin-web`, keep the five preselected files and check `SampleList.tsx`.
+2. Select **Smart batches → Generate commit plan**. Review the three groups and their messages.
+3. Uncheck the `.env.test` batch and click **Commit 2 batches**. Two new commits appear in the log. `.env.test` and `.openidea/.gitignore` stay in the working tree.
 
-标题栏会根据系统切换布局。Windows 右侧固定显示最小化、最大化和关闭按钮。点击左上角的三横线按钮或按 `F10`，**文件、视图、Git、帮助** 菜单会暂时取代项目工具。选择命令或按 `Esc` 即可恢复。macOS 左侧显示红、黄、绿三个窗口按钮，后面直接显示项目工具。
+Reload the page to reset the sample. To try it offline, run `npm run build` in `rust-git-prototype/` and open `dist/RustGit.html`.
 
-在 **文件** 中可新建、模拟从 Git 服务器克隆、打开仓库，或切换到最近使用的 10 个仓库。两种布局都可通过项目名称旁的下拉菜单管理仓库。
+## AI and privacy
 
-点击 **终端** 或按 `Alt+F12` 开关当前仓库的终端。切到未打开终端的仓库时，面板会隐藏。切回原仓库时，终端会恢复先前的显示状态和会话。
+1. **Connect a client.** For Codex CLI or Claude Code, sign in locally first. For Ollama, OpenAI-compatible APIs, Azure OpenAI, or Anthropic, add or edit a connection in **Settings → AI → LLM Clients**. If a key is required, enter the name of the environment variable that holds it.
+2. **Choose your templates.** In **Settings → AI → Commit Assistant**, choose a client, output language, and prompts globally or for the current worktree. Normal, Aggregate, batch planning, and per-group messages can each use a different template.
+3. **Review what you send.** Open the menu next to the generation button and choose **Preview current input… → Review actual diff…** to see the input and its destination. The preview does not call the model.
 
-点击 **文件 → 设置** 或项目工具栏上的齿轮，按 **外观与行为、AI、编辑器、版本控制、工具** 浏览多级目录。可搜索关键词定位设置，切换页面时保留草稿。蓝点表示该页还有未应用的更改，可单独撤销。原型内置 **JetBrains Mono**，默认字号 **13 px**、行高 **1.2 倍**。
+> **Generating a plan or message sends the selected diff directly to the configured client.** Even a local CLI may use a cloud service. RustGit stores commit drafts in plain text in `~/.rust-git/rust-git.sqlite3`. Database backups are also unencrypted.
 
-在 **AI → 提交助手** 中为所有仓库或当前仓库选择 LLM 客户端、提示词和输出语言。**LLM 客户端** 和 **提示词库** 采用左右分栏。左侧列表顶部的单行工具栏占满栏宽，依次为搜索框、筛选（漏斗图标）、添加、删除和复制。删除和复制作用于当前高亮的条目。右侧可查看详情、编辑条目或预览提示词，点击 **使用** 才会更改提交助手的选择。
+## Development and documentation
 
-提交面板生成按钮旁的菜单也能打开预览和 AI 设置。预览仅使用当前勾选的变更。原型仅校验客户端参数，不读取密钥或请求模型。演示草稿仍按文件路径生成，已有草稿会在替换前要求确认。
+RustGit uses Tauri 2, Rust, React, and TypeScript. From `rust-git-desktop/`, run `npm test` and `npm run test:rust`. Build a release binary with `npm run desktop:build`. For a macOS app bundle or a Windows ZIP, see the [build guide](rust-git-desktop/README.md#运行与构建).
 
-在 **外观与行为 → 系统设置 → 网络代理** 中可选择直连、系统代理或手动 HTTP、SOCKS5 配置。克隆窗口会预览连接方式，原型只检查参数格式，不会联网或修改系统代理。原型仅在浏览器本地保存界面语言偏好，其他设置和最近记录在刷新后重置。
+When you [report an issue](https://github.com/liuyha/RustGit/issues), include your operating system, Git version, and steps to reproduce the problem.
 
-浏览器原型在页面内模拟最小化和关闭，恢复窗口后保留草稿。[原型操作说明](rust-git-prototype/README.md)介绍了如何在同一台电脑预览两种标题栏。
-
-## 在原型中选择提交模式
-
-在右侧 **提交** 面板勾选文件，点击说明框上方的模式名称切换。三种模式都只处理选中的文件。
-
-| 模式 | 适合的场景 | 日志中的结果 |
-| --- | --- | --- |
-| 普通模式 | 用一句话概括一项改动 | 1 条提交 |
-| 聚合模式 | 一起交付多项改动，在同一标题下分条说明 | 1 条提交，详情中可查看分条正文 |
-| 智能分批模式 | 希望各项改动可以分别审查、追溯 | 每个勾选批次各 1 条提交 |
-
-普通和聚合模式共用草稿，点击星光按钮生成说明。在 **设置 → AI → 提交助手** 中，可以为全局或当前仓库设置默认模式、指定提示词，并勾选是否记住上次使用的模式。
-
-普通模式和聚合模式各用一个提示词。智能分批分两步，**分批规划提示词**（默认「智能分批规划」）决定文件归属和顺序，**提交消息提示词**（默认「约定式提交」）为每批生成说明。点击右上角的 **输入预览…**，切换到智能分批模式，可以分别核对规划输入和每批的文件与统计。
-
-### 试一次智能分批
-
-1. 在初始仓库 `iccs-admin-web` 保留默认勾选的 5 项，再勾选 **未跟踪文件** 中的 `SampleList.tsx`。
-2. 选择 **智能分批模式 → 生成提交计划**。6 个文件分成 3 批，样本列表的页面、样式、接口和组件归为一批，`.env.test` 和 `package.json` 各一批。
-3. 点击文件名核对差异，按需拖动文件或调整批次顺序。取消勾选 `.env.test` 所在批次，点击 **提交 2 批**。
-4. **日志** 新增两条连续记录，底部显示 **2 条待推送**。工作区仍保留 `.env.test` 和 `.openidea/.gitignore`。点击 **推送** 可核对待推送的两条提交。
-
-智能分批按整文件分组，提交前需审核计划。若同一文件包含多个目的的修改，可以暂缓该批。桌面版还可在普通或聚合模式下单独选择未暂存文本文件中的代码块。
-
-### 试一次普通模式的选择性提交
-
-从初始状态开始（可刷新页面恢复），在 `iccs-admin-web` 的 `develop` 分支提交样本列表功能，同时把环境配置和依赖改动留在工作区。
-
-1. 在 **提交** 面板的 **变更** 中取消勾选 `.env.test` 和 `package.json`。点击文件名可以查看差异。
-2. 在 **未跟踪文件** 中勾选 `SampleList.tsx`，保留 `.openidea/.gitignore` 未勾选。此时共选中 4 个文件。
-3. 点击 **生成提交说明**，按需编辑生成的说明。选择 **提交并推送…**，核对目标分支 `origin/develop`。如需修改，可点 **取消** 返回，勾选和草稿都会保留。
-4. 在确认框中点击 **提交并推送**。打开 **日志** 查看新提交，再按 `Alt+F12` 打开 **终端**，运行 `git status -sb`。
-
-此时状态栏显示 **已同步**，表示没有待推送的提交。终端仍会列出未提交的 `.env.test`、`package.json` 和 `.openidea/.gitignore`。
-
-## 桌面版实现
-
-| 模块 | 方案 | 职责 |
-| --- | --- | --- |
-| 界面 | React 19、TypeScript、Vite、Tailwind CSS 4、shadcn/ui | 双语工作台、三种提交模式、设置、差异查看和终端 |
-| 桌面端 | Tauri 2、Rust、Tokio、notify | 校验工作树身份、监听文件、管理进程、按共享 Git 目录串行写入 |
-| Git 操作 | 系统 Git CLI | 克隆、历史检索、分支、独立索引提交、修订、回滚、抓取、快进拉取与推送 |
-| 提交助手 | Codex CLI、Claude Code、OpenAI 兼容、Azure OpenAI、Ollama、Anthropic | 使用全局或工作树配置，直接生成可编辑的草稿与计划，可按需预览输入 |
-| 本地存储 | SQLite、rusqlite | 保存全局偏好和每个工作空间的配置、状态与操作结果，校验版本并备份升级 |
-
-**本机 CLI**　macOS 版会在应用的 `PATH`、Homebrew 安装目录和 `~/.local/bin` 中查找 `codex` 和 `claude`。如需指定版本，可在 **设置 → AI → LLM 客户端** 中将 **可执行文件** 改为程序的绝对路径。
-
-**点击生成会直接把所选差异交给配置的客户端。** 本机客户端也可能使用云端服务。可从生成按钮旁的菜单选择 **预览本次输入… → 核对实际差异…**，预览不会调用智能体。分批生成时，每次只发送对应批次的差异，自动跳过暂缓批次和已有标题的批次。每批完成后，说明立即填入对应输入框。中途取消或失败会保留已填好的说明，重试只补齐缺少标题的批次。生成不会提交代码。推送前会展示远端、目标分支和所有待推送提交，确认后再核对远端版本。
-
-桌面版会沿用上次应用的界面语言，仅在「跟随系统」模式下读取电脑语言。启动时优先打开上次使用的仓库，恢复面板布局、文件标签和提交草稿。同一仓库的多个 Git 工作树各自保存状态。文件勾选和分批计划会先与本地 Git 状态核对，未完成的操作不会自动继续。
-
-## 项目文档
-
-- [产品设计与验收场景](docs/RustGit-产品设计文档.md) · [Word 版](docs/RustGit-产品设计文档.docx)
-- [桌面版工作空间保存与启动恢复设计](docs/RustGit-工作空间持久化设计.md) · [SQLite 初始结构](docs/workspace-v1.sql) · [v2 迁移](docs/workspace-v2.sql)
-- [桌面版运行、构建与验证](rust-git-desktop/README.md) · [功能验收与边界](docs/RustGit-桌面版验收.md)
-- [原型操作说明与快捷键](rust-git-prototype/README.md)
-- [贡献指南与验证命令](AGENTS.md)
+[Desktop guide](rust-git-desktop/README.md) · [Browser demo](rust-git-prototype/README.md) · [Product design](docs/RustGit-产品设计文档.md) ([Word](docs/RustGit-产品设计文档.docx)) · [Workspace storage](docs/RustGit-工作空间持久化设计.md) · [Acceptance tests](docs/RustGit-桌面版验收.md) · [Contributing](AGENTS.md)
