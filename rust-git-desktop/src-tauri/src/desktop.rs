@@ -258,9 +258,7 @@ impl Desktop {
         }
         let mut saved = self.store()?.load(id)?;
         let old_view = saved.view.tabs.clone();
-        saved.view.keep_tabs(|p| {
-            project.binary_search_by(|s| s.as_str().cmp(p)).is_ok() && repo.source(p).is_ok()
-        });
+        saved.view.keep_tabs(|p| repo.readable_tab(&project, p));
         let mut recovery = Recovery::default();
         if pending.is_none() {
             let old = saved.commit.clone();

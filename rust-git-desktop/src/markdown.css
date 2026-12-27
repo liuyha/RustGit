@@ -81,6 +81,7 @@
   font-size: calc(var(--app-font-size) + 2px);
   line-height: 1.7;
   overflow-wrap: anywhere;
+  -webkit-user-select: text;
   user-select: text;
 }
 .markdown-body > div > :first-child {

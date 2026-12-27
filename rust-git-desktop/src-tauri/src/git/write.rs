@@ -19,7 +19,7 @@ pub(super) use remote::{endpoint_allowed, network};
 pub use remote::{PushReview, Remote};
 pub use rollback::{RollbackReview, Undo};
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct Patch {
     pub path: String,
     pub patch: String,
@@ -166,23 +166,55 @@ impl Repository {
     ) -> GitResult<Vec<Patch>> {
         let changes =
             snapshot.selected_changes(prep.base.as_ref().ok_or("selection_changed")?, items)?;
+        self.reviewed_patches(prep, &changes, &snapshot.base)
+    }
+
+    fn reviewed_patches(
+        &self,
+        prep: &Preparation,
+        changes: &[&status::Change],
+        base: &Base,
+    ) -> GitResult<Vec<Patch>> {
         let paths = changes
             .iter()
             .flat_map(|change| change.paths())
             .collect::<Vec<_>>();
         self.check_filters(None, &(paths.join("\0") + "\0"))?;
-        let mut size = 0;
-        changes
-            .into_iter()
-            .map(|change| {
-                let patch = self.reviewed_patch(prep, change, &snapshot.base)?;
-                size += patch.len();
-                if size > PATCH_LIMIT {
-                    return Err("tooLarge".into());
+        let mut remaining = PATCH_LIMIT;
+        let mut patches = HashMap::new();
+        let mut staged = Vec::new();
+        let mut working = Vec::new();
+        for &change in changes {
+            // Keep renames isolated so Git cannot pair files across selections.
+            // Partial selections count only the reviewed hunks towards the limit.
+            if changes.len() == 1
+                || change.original.is_some()
+                || change.status.contains('T')
+                || prep.hunks.contains_key(&change.path)
+            {
+                let patch = self.reviewed_patch(prep, change, base)?;
+                remaining = remaining.checked_sub(patch.len()).ok_or("tooLarge")?;
+                patches.insert(change.path.clone(), patch);
+            } else {
+                self.checked_file(&change.path)?;
+                if change.use_index() {
+                    staged.push(change);
+                } else {
+                    working.push(change);
                 }
+            }
+        }
+        for group in [staged, working] {
+            for batch in path_batches(&group, |c| c.path.len()) {
+                self.collect_patches(base, batch, &mut patches, &mut remaining)?;
+            }
+        }
+        changes
+            .iter()
+            .map(|change| {
                 Ok(Patch {
                     path: change.path.clone(),
-                    patch,
+                    patch: patches.remove(&change.path).ok_or("selection_changed")?,
                 })
             })
             .collect()
@@ -202,18 +234,29 @@ impl Repository {
             if !plan.valid() || plan.base != snapshot.base || items != plan.selection {
                 return Err("stale_plan".into());
             }
+            // Read all enabled paths together so the size limit applies to the
+            // entire review. Keep the plan's batch order and the selection's file order.
+            let mut group = HashMap::new();
             for b in plan.batches.iter().filter(|b| b.enabled) {
-                let subset: Vec<_> = items
-                    .iter()
-                    .filter(|i| b.paths.contains(&i.path))
-                    .cloned()
-                    .collect();
+                for path in &b.paths {
+                    group.insert(path, batches.len());
+                }
                 batches.push(ReviewedBatch {
                     id: Some(b.id.clone()),
                     message: b.message.clone(),
-                    files: self.patches(prep, &subset, &snapshot)?,
+                    files: Vec::new(),
                     amend,
                 });
+            }
+            let enabled: Vec<_> = items
+                .iter()
+                .filter(|item| group.contains_key(&item.path))
+                .cloned()
+                .collect();
+            if !enabled.is_empty() {
+                for patch in self.patches(prep, &enabled, &snapshot)? {
+                    batches[group[&patch.path]].files.push(patch);
+                }
             }
         } else {
             batches.push(ReviewedBatch {
@@ -237,15 +280,6 @@ impl Repository {
                 .any(|b| b.message.lines().next().is_none_or(|s| s.trim().is_empty()))
         {
             return Err("invalid_message".into());
-        }
-        if batches
-            .iter()
-            .flat_map(|b| &b.files)
-            .map(|f| f.patch.len())
-            .sum::<usize>()
-            > PATCH_LIMIT
-        {
-            return Err("tooLarge".into());
         }
         self.run(&["var", "GIT_AUTHOR_IDENT"])
             .map_err(|_| "identity_missing")?;
@@ -271,20 +305,24 @@ impl Repository {
         let mut unstaged = Vec::new();
         let mut partial = Vec::new();
         let mut whole = Vec::new();
-        for file in &batch.files {
-            let change = snapshot
-                .changes
-                .iter()
-                .find(|f| f.path == file.path)
-                .ok_or("selection_changed")?;
-            if !prep
-                .selection
-                .as_ref()
-                .is_some_and(|v| v.iter().any(|i| i.path == file.path))
-                || self.reviewed_patch(prep, change, &snapshot.base)? != file.patch
-            {
-                return Err("selection_changed".into());
-            }
+        let selected: HashSet<_> = prep.selection.iter().flatten().map(|f| &f.path).collect();
+        let mut by_path: HashMap<_, _> = snapshot
+            .changes
+            .iter()
+            .filter(|c| selected.contains(&c.path))
+            .map(|c| (&c.path, c))
+            .collect();
+        let changes = batch
+            .files
+            .iter()
+            .map(|file| by_path.remove(&file.path).ok_or("selection_changed"))
+            .collect::<Result<Vec<_>, _>>()?;
+        if !changes.is_empty()
+            && self.reviewed_patches(prep, &changes, &snapshot.base)? != batch.files
+        {
+            return Err("selection_changed".into());
+        }
+        for (file, change) in batch.files.iter().zip(changes) {
             if prep.hunks.contains_key(&file.path) {
                 partial.push(file);
                 paths.push(file.path.as_str());
@@ -293,7 +331,7 @@ impl Repository {
             if !change.index_only() {
                 whole.extend(change.paths());
             }
-            let selected = if change.status.ends_with('.') || change.index_only() {
+            let selected = if change.use_index() {
                 &mut staged
             } else {
                 &mut unstaged
@@ -303,9 +341,6 @@ impl Repository {
         }
         if paths.is_empty() && !batch.amend {
             return Err("no_selection".into());
-        }
-        if !paths.is_empty() {
-            self.check_filters(None, &(paths.join("\0") + "\0"))?;
         }
         let temp = tempdir_in(&self.git_dir).map_err(|_| "index_locked")?;
         let isolated = temp.path().join("commit-index");
@@ -321,11 +356,11 @@ impl Repository {
         // A staged blob may have metadata (e.g. --chmod=+x on Windows) that
         // cannot be reconstructed by re-adding the working copy. Copy the exact
         // staged entries, including the removal side of a rename.
-        if !staged.is_empty() {
+        for batch in path_batches(&staged, |path| path.len()) {
             let entries = read(
                 self.git()
                     .args(["ls-files", "--stage", "-z", "--"])
-                    .args(&staged),
+                    .args(batch),
             )?;
             let zero = match self.run(&["rev-parse", "--show-object-format"])?.trim() {
                 "sha1" => "0".repeat(40),
@@ -333,7 +368,7 @@ impl Repository {
                 _ => return Err(FAILED.into()),
             };
             let mut input = tempfile::tempfile_in(temp.path()).map_err(|_| FAILED)?;
-            for path in &staged {
+            for path in batch {
                 write!(input, "0 {zero}\t{path}\0").map_err(|_| FAILED)?;
             }
             input.write_all(entries.as_bytes()).map_err(|_| FAILED)?;
@@ -348,18 +383,18 @@ impl Repository {
                 self.git()
                     .env("GIT_INDEX_FILE", &isolated)
                     .args(["ls-files", "--stage", "-z", "--"])
-                    .args(&staged),
+                    .args(batch),
             )?;
             if copied != entries {
                 return Err("selection_changed".into());
             }
         }
-        if !unstaged.is_empty() {
+        for batch in path_batches(&unstaged, |path| path.len()) {
             read(
                 worktree_command(&self.root)?
                     .env("GIT_INDEX_FILE", &isolated)
                     .args(["add", "-A", "--"])
-                    .args(&unstaged),
+                    .args(batch),
             )?;
         }
         for file in &partial {
@@ -392,12 +427,12 @@ impl Repository {
         // index. Check both the prepared index and the live fingerprints.
         // An index-only selection must differ from its working copy. Its
         // staged blob and mode were compared with the locked index above.
-        if !whole.is_empty() {
+        for batch in path_batches(&whole, |path| path.len()) {
             read(
                 worktree_command(&self.root)?
                     .env("GIT_INDEX_FILE", &isolated)
                     .args(["diff", "--quiet", "--no-ext-diff", "--no-textconv", "--"])
-                    .args(&whole),
+                    .args(batch),
             )
             .map_err(|_| "selection_changed")?;
         }
@@ -415,15 +450,16 @@ impl Repository {
         if current_index.try_exists().map_err(|_| FAILED)? {
             fs::copy(&current_index, &index).map_err(|_| FAILED)?;
         }
-        if !paths.is_empty() {
+        if paths.is_empty() && !index.exists() {
+            return Err("index_locked".into());
+        }
+        for batch in path_batches(&paths, |path| path.len()) {
             read(
                 self.git()
                     .env("GIT_INDEX_FILE", &index)
                     .args(["reset", "-q", &tree, "--"])
-                    .args(&paths),
+                    .args(batch),
             )?;
-        } else if !index.exists() {
-            return Err("index_locked".into());
         }
         verify_writable(&self.snapshot()?, prep, batch.amend)?;
 

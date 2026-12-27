@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   ArrowRight,
   Undo2,
@@ -18,6 +18,7 @@ import { Modal } from './Modal'
 import { DiffView } from './DiffView'
 import { useText } from './localeContext'
 import { OutgoingCommits } from './OutgoingCommits'
+import { FileRows } from './ui'
 import { listRowHeight } from './platform'
 import { indexOnly, filename, shortId, shortRef, type Approval, type Session } from './workspace'
 
@@ -37,11 +38,19 @@ export function ReviewDialog({
   afterPush: boolean
 }) {
   const t = useText()
-  const [index, setIndex] = useState(0)
+  const [[group, index], setIndex] = useState([0, 0])
   const d = approval.data
-  const files = 'batches' in d ? d.batches.flatMap((b) => b.files) : []
-  const selected = files[index]
-  const staged = new Set(s.snapshot.changes.filter(indexOnly).map((f) => f.path))
+  const selected = 'batches' in d ? d.batches[group]?.files[index] : undefined
+  const staged = useMemo(
+    () =>
+      new Set(
+        approval.kind === 'rollback'
+          ? approval.data.staged
+          : s.snapshot.changes.filter(indexOnly).map((f) => f.path),
+      ),
+    [approval, s.snapshot.changes],
+  )
+  const untracked = new Set(approval.kind === 'rollback' ? approval.data.untracked : [])
   const pull = approval.kind === 'pull'
   const agent = approval.kind === 'agent'
   const actions = {
@@ -139,12 +148,12 @@ export function ReviewDialog({
               <li className="flex gap-2 break-all border-b py-2" key={path}>
                 <FileIcon path={path} />
                 {path}
-                {approval.data.untracked.includes(path) && (
+                {untracked.has(path) && (
                   <span className="ml-auto shrink-0 text-destructive">
                     {t('未跟踪 · 删除', 'Untracked · delete')}
                   </span>
                 )}
-                {approval.data.staged.includes(path) && (
+                {staged.has(path) && (
                   <span className="ml-auto shrink-0 text-amber-600">{t('已暂存', 'Staged')}</span>
                 )}
               </li>
@@ -266,7 +275,7 @@ export function ReviewDialog({
                   'Only the changes below will be committed. Other staged and unstaged changes are preserved.',
                 )}
           </p>
-          {files.some((f) => staged.has(f.path)) && (
+          {approval.data.batches.some((b) => b.files.some((f) => staged.has(f.path))) && (
             <p className="notice warn">
               {t(
                 '标记为「仅暂存」的文件只提交已暂存版本。未暂存改动将保留在工作区。',
@@ -299,7 +308,7 @@ export function ReviewDialog({
             </section>
           )}
           <div className="review-grid">
-            <div className="review-list">
+            <div data-row-viewport className="review-list">
               {approval.data.batches.map((b, i) => (
                 <section key={b.id ?? 'single'}>
                   <div className="mb-2 flex items-start gap-2 px-2 pt-2">
@@ -308,20 +317,27 @@ export function ReviewDialog({
                       {b.message}
                     </strong>
                   </div>
-                  {b.files.map((f) => (
-                    <button
-                      key={f.path}
-                      aria-pressed={f === selected}
-                      onClick={() => setIndex(files.indexOf(f))}
-                      title={f.path}
-                    >
-                      <FileIcon path={f.path} />
-                      <span className="truncate">{f.path}</span>
-                      {staged.has(f.path) && (
-                        <span className="shrink-0 text-xs text-primary">{t('仅暂存', 'Index only')}</span>
-                      )}
-                    </button>
-                  ))}
+                  <FileRows items={b.files} selected={i === group ? index : -1}>
+                    {(f, top, j) => (
+                      <button
+                        style={{ top }}
+                        key={f.path}
+                        aria-pressed={f === selected}
+                        onClick={() => setIndex([i, j])}
+                        title={f.path}
+                      >
+                        <FileIcon path={f.path} />
+                        <span className="truncate text-left" dir="rtl">
+                          <bdi>{f.path}</bdi>
+                        </span>
+                        {staged.has(f.path) && (
+                          <span className="shrink-0 text-xs text-primary">
+                            {t('仅暂存', 'Index only')}
+                          </span>
+                        )}
+                      </button>
+                    )}
+                  </FileRows>
                 </section>
               ))}
             </div>

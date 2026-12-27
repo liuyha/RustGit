@@ -425,6 +425,7 @@
 }
 .review-list button,
 .batch-file {
+  position: absolute;
   display: flex;
   align-items: center;
   width: 100%;
@@ -477,6 +478,10 @@
   padding: 8px;
   resize: vertical;
   font-size: inherit;
+}
+.batch-files {
+  max-height: min(38vh, 320px);
+  overflow: auto;
 }
 .batch-file {
   cursor: grab;

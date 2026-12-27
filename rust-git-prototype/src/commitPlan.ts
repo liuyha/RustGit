@@ -88,7 +88,8 @@ export function newBatch(paths: string[]): Batch {
 }
 
 function selection(repo: Repo) {
-  return repo.changes.filter((f) => repo.checked.includes(f.path))
+  const checked = new Set(repo.checked)
+  return repo.changes.filter((f) => checked.has(f.path))
 }
 
 function snapshot(repo: Repo) {

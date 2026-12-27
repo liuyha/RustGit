@@ -199,11 +199,12 @@ export function headOf(repo: Repo) {
 
 export function createCommit(repo: Repo, push: boolean): Repo {
   const [message, ...lines] = repo.message.trim().split('\n')
+  const checked = new Set(repo.checked)
   const files = repo.changes
-    .filter((file) => repo.checked.includes(file.path))
+    .filter((file) => checked.has(file.path))
     .map<Change>((file) => (file.status === '?' ? { ...file, status: 'A' } : file))
   const head = headOf(repo)
-  if (repo.amend) files.push(...head.files.filter((f) => !repo.checked.includes(f.path)))
+  if (repo.amend) files.push(...head.files.filter((f) => !checked.has(f.path)))
   const hash = crypto.randomUUID().slice(0, 8)
   const commit: Commit = {
     hash,
@@ -232,7 +233,7 @@ export function createCommit(repo: Repo, push: boolean): Repo {
     history: [commit, ...repo.history.filter((c) => !canReplace || c.hash !== head.hash)],
     heads: { ...repo.heads, [branch]: hash },
     remotes: push ? { ...repo.remotes, [branch]: hash } : repo.remotes,
-    changes: repo.changes.filter((f) => !repo.checked.includes(f.path)),
+    changes: repo.changes.filter((f) => !checked.has(f.path)),
     outgoing: {
       ...repo.outgoing,
       [branch]: push ? 0 : repo.amend ? Math.max(1, oldCount) : oldCount + 1,

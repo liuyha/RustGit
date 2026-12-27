@@ -8,7 +8,9 @@ export type DiffLine = {
   noNewline?: boolean
 }
 
-/** Parse Git's unified patches. Keep headers for mode, rename, and binary-only changes. */
+export const maxDiffRows = 5000
+
+/** Count the entire patch, but stop building rows once even the paired view is too long. */
 export function parseDiff(patch: string) {
   const lines: DiffLine[] = []
   let before = 0
@@ -18,31 +20,36 @@ export function parseDiff(patch: string) {
   let removed = 0
   let newFile = false
 
-  for (const raw of patch.split(/\r?\n/)) {
-    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw)
+  for (let offset = 0; offset < patch.length;) {
+    const newline = patch.indexOf('\n', offset)
+    const end = newline < 0 ? patch.length : newline
+    const raw = patch.slice(offset, patch[end - 1] === '\r' && newline >= 0 ? end - 1 : end)
+    offset = end + 1
+    const keep = lines.length <= 2 * maxDiffRows
     const mark = raw[0]
-    if (hunk) {
-      before = Number(hunk[1])
-      after = Number(hunk[2])
-      inHunk = true
-      lines.push({ mark: 'hunk', text: raw })
-    } else if (inHunk && (mark === '-' || mark === '+' || mark === ' ')) {
+    if (inHunk && (mark === '-' || mark === '+' || mark === ' ')) {
+      if (mark === '+') added++
+      if (mark === '-') removed++
+      if (!keep) continue
       const line: DiffLine = { mark, text: raw.slice(1) }
       if (mark !== '+') line.before = before++
       if (mark !== '-') line.after = after++
-      if (mark === '+') added++
-      if (mark === '-') removed++
       lines.push(line)
     } else if (inHunk && raw.startsWith('\\ ')) {
       // The end-of-file marker belongs to the preceding line, not its own row.
-      lines[lines.length - 1].noNewline = true
+      if (keep) lines[lines.length - 1].noNewline = true
     } else if (raw) {
-      inHunk = false
-      if (raw === '--- /dev/null' || raw.startsWith('new file mode ')) newFile = true
-      lines.push({ mark: 'meta', text: raw })
+      const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw)
+      inHunk = !!hunk
+      if (hunk) {
+        before = Number(hunk[1])
+        after = Number(hunk[2])
+      } else if (raw === '--- /dev/null' || raw.startsWith('new file mode ')) newFile = true
+      if (keep) lines.push({ mark: hunk ? 'hunk' : 'meta', text: raw })
     }
   }
-  return { lines, added, removed, newFile }
+  const truncated = lines.length > 2 * maxDiffRows
+  return { lines: truncated ? [] : lines, added, removed, newFile, truncated }
 }
 
 type Pair = [DiffLine | undefined, DiffLine | undefined]
@@ -85,7 +92,7 @@ export function selectedDiffStats(lines: DiffLine[], hunks: number[]): [number, 
 export type Highlight = 'words' | 'chars' | 'lines'
 export function highlightPairs(rows: ReturnType<typeof alignDiff>, mode: Highlight) {
   const highlights = new Map<DiffLine, { text: string; changed: boolean }[]>()
-  if (mode === 'lines' || rows.length > 5000) return highlights
+  if (mode === 'lines' || rows.length > maxDiffRows) return highlights
   for (const row of rows) {
     if (!Array.isArray(row)) continue
     const [a, b] = row

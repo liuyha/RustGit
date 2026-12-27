@@ -10,7 +10,8 @@ const recent = [
 const session = {
   workspace: recent[0],
   snapshot: {
-    base: { branch: 'main' },
+    base: { branch: 'main', oid: 'a'.repeat(40) },
+    remotes: [{ name: 'origin' }],
     references: [
       'refs/heads/main',
       'refs/heads/a&b',
@@ -119,6 +120,20 @@ test('macOS 菜单跟随面板和源码查找状态，弹窗、后台任务和�
     assert.equal(find(blocked, '视图', '随处搜索').enabled, false)
     assert.equal(find(blocked, '文件', '打开…').enabled, false)
     assert.equal(find(blocked, 'Git', '推送…').enabled, false)
+  }
+})
+
+test('无远端、尚无提交和分离 HEAD 时禁用同步，不影响本地分支合并', () => {
+  for (const state of [
+    { remotes: [] },
+    { base: { branch: 'main', oid: null } },
+    { base: { branch: null, oid: 'a' } },
+  ]) {
+    const snapshot = { ...session.snapshot, ...state }
+    const items = menu({ s: { ...session, snapshot } })
+    for (const label of ['抓取…', '拉取…', '推送…'])
+      assert.equal(find(items, 'Git', label).enabled, false)
+    if (state.remotes) assert.equal(find(items, 'Git', '合并分支…').enabled, true)
   }
 })
 

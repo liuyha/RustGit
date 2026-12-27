@@ -35,6 +35,7 @@ import {
   manualPlan,
   mergeObservation,
   signedMessage,
+  validDraftEdit,
   WorkspaceSaver,
   type Approval,
   type Bootstrap,
@@ -183,6 +184,11 @@ export function useDesktop() {
     if (running.current) return
     if (modal?.kind === 'review' || modal?.kind === 'mergeReview') void api.discard(modal.approval.token)
     show(null)
+    if (modal?.kind === 'review' && modal.approval.kind === 'commit') {
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>('#commit-message:enabled,#edit-plan:enabled')?.focus(),
+      )
+    }
   }
   function install(s: Session | null, reset = true) {
     const previous = active.current
@@ -257,7 +263,17 @@ export function useDesktop() {
     internal = false,
   ) {
     const s = active.current
-    if (!s || (running.current && !internal)) return
+    if (!s || (running.current && !internal)) return false
+    if (change.commit && !validDraftEdit(change.commit)) {
+      toast.error(
+        t(
+          '每条提交说明最多 64 KiB，且不能包含空字符。已保留原草稿。',
+          'Each message must be within 64 KiB and contain no NUL characters. Your draft is unchanged.',
+        ),
+        { id: 'draft-limit' },
+      )
+      return false
+    }
     const saved = {
       ...s.saved,
       view: change.view ? { ...s.saved.view, ...change.view } : s.saved.view,
@@ -275,6 +291,7 @@ export function useDesktop() {
     active.current = { ...s, saved, hunkStats }
     setSession(active.current)
     if (!s.pending) saver.current?.edit(saved)
+    return true
   }
   const view = (part: Partial<View>) => edit({ view: part })
   const commit = (part: Partial<Preparation>, hunk?: { path: string; stats: [number, number] }) =>
@@ -606,8 +623,7 @@ export function useDesktop() {
     }
     void task(async () => {
       const msg = await api.metadata(s.workspace.id, s.snapshot.base, 'amend')
-      edit({ commit: { amendDraft: msg } }, true)
-      setAmend(true)
+      if (edit({ commit: { amendDraft: msg } }, true)) setAmend(true)
     })
   }
   function undo(id: string, token: string) {
@@ -647,7 +663,7 @@ export function useDesktop() {
         if (active.current?.workspace.id === s.workspace.id) edit({ commit: { plan } }, true)
       })
       if ('grouping' in result) {
-        edit({ commit: { plan: result.grouping } }, true)
+        if (!edit({ commit: { plan: result.grouping } }, true)) return
         show({ kind: 'batches', proposal: result })
         note(['已生成提交计划', 'Commit plan ready'])
       } else if ('plan' in result) {
@@ -665,9 +681,10 @@ export function useDesktop() {
           const batches = plan.batches.map((b) =>
             b.id === request.batchId ? { ...b, message: result.draft, automatic: true } : b,
           )
-          edit({ commit: { plan: { ...plan, batches } } }, true)
+          if (!edit({ commit: { plan: { ...plan, batches } } }, true)) return
         } else {
-          edit({ commit: amend ? { amendDraft: result.draft } : { draft: result.draft } }, true)
+          if (!edit({ commit: amend ? { amendDraft: result.draft } : { draft: result.draft } }, true))
+            return
         }
         note(['已生成提交说明草稿', 'Commit draft ready'])
       }
@@ -676,6 +693,10 @@ export function useDesktop() {
   function review(kind: Approval['kind'], afterPush = false, rollbackSelection?: Selected[]) {
     const s = active.current
     if (!s) return
+    if (afterPush && !s.snapshot.remotes.length) {
+      toast(explain(t, 'no_remote'))
+      return
+    }
     const prep = s.saved.commit
     if (kind === 'agent' && missingProfile(settings, s.workspace.id)) {
       show({ kind: 'settings', page: 'assistant' })
@@ -707,12 +728,13 @@ export function useDesktop() {
             : amend
               ? { amendDraft: signedMessage(c.amendDraft ?? '', trailer) }
               : { draft: signedMessage(c.draft, trailer) }
-        setSignoff(false)
         if (JSON.stringify({ ...c, ...part }) !== JSON.stringify(c)) {
-          edit({ commit: part }, true)
+          if (!edit({ commit: part }, true)) return
+          setSignoff(false)
           toast(t('已添加签署行，请复核后再次提交。', 'Sign-off added. Review it and submit again.'))
           return
         }
+        setSignoff(false)
       }
       const revision = await flush()
       const approval = await api.review(

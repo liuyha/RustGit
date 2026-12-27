@@ -143,7 +143,7 @@ impl Repository {
             if !symbols && !lines {
                 break;
             }
-            let syntax = if symbols { declarations(&path) } else { None };
+            let mut syntax = if symbols { declarations(&path) } else { None };
             if !lines && syntax.is_none() {
                 continue;
             }
@@ -162,6 +162,11 @@ impl Repository {
                 continue;
             }
             for (index, line) in source.lines().enumerate() {
+                // A generated source file can span tens of thousands of lines.
+                // Don't make a newer query wait for the next file boundary.
+                if index > 0 && index % 512 == 0 && cancelled() {
+                    return Ok(ProjectResults::default());
+                }
                 let declaration = syntax.and_then(|re| re.captures(line)).and_then(|c| {
                     if let Some(name) = c.get(1) {
                         Some(("class", name))
@@ -171,30 +176,35 @@ impl Repository {
                         None
                     }
                 });
-                let (kind, found, list) = if let Some((kind, name)) =
-                    declaration.filter(|(_, name)| matches_name(name.as_str()))
-                {
+                let mut symbol = declaration.filter(|(_, name)| matches_name(name.as_str()));
+                if symbol.is_some() && hits.len() == limit {
+                    more = true;
+                    symbols = false;
+                    syntax = None;
+                    if !lines {
+                        break;
+                    }
+                    // Continue literal text search in this file, just as for later files.
+                    symbol = None;
+                }
+                let (kind, found, list) = if let Some((kind, name)) = symbol {
                     (kind, name, &mut hits)
                 } else if lines {
                     let Some(found) = pattern.find(line) else {
                         continue;
                     };
+                    if text.len() == limit {
+                        more = true;
+                        lines = false;
+                        if syntax.is_none() {
+                            break;
+                        }
+                        continue;
+                    }
                     ("text", found, &mut text)
                 } else {
                     continue;
                 };
-                if list.len() == limit {
-                    more = true;
-                    if kind == "text" {
-                        lines = false
-                    } else {
-                        symbols = false
-                    }
-                    if !lines && !symbols {
-                        break;
-                    }
-                    continue;
-                }
                 let before = &line[..found.start()];
                 let label = if kind == "text" {
                     let start = before.char_indices().rev().nth(59).map_or(0, |(i, _)| i);

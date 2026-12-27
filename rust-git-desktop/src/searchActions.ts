@@ -28,6 +28,7 @@ import {
 import type { ToolbarProps } from './Toolbar'
 import type { Text } from './locale'
 import { conflictFiles, mergeSources } from './integration'
+import { syncBlock } from './workspace'
 import { mac, modifier } from './platform'
 import { copy } from './ui'
 
@@ -74,11 +75,12 @@ export function searchActions(a: ToolbarProps, t: Text, native: boolean) {
     if (snapshot.base.oid)
       actions.push(['比较分支', 'Compare branches', GitCompare, () => a.integrate({ kind: 'compare' })])
     if (!s.pending) {
-      actions.push(
-        ['抓取', 'Fetch', Download, () => a.sync('fetch')],
-        ['拉取', 'Pull', ArrowDown, () => a.sync('pull')],
-        ['推送', 'Push', ArrowUp, a.push],
-      )
+      if (!syncBlock(snapshot))
+        actions.push(
+          ['抓取', 'Fetch', Download, () => a.sync('fetch')],
+          ['拉取', 'Pull', ArrowDown, () => a.sync('pull')],
+          ['推送', 'Push', ArrowUp, a.push],
+        )
       if (conflictFiles(snapshot).length || snapshot.merge)
         actions.push([
           '解决冲突或继续合并',

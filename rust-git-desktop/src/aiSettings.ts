@@ -141,7 +141,8 @@ export function previewBatchMessage(
   paths: string[],
   locale: Locale = 'zh',
 ) {
-  const checked = repo.checked.filter((path) => paths.includes(path))
+  const group = new Set(paths)
+  const checked = repo.checked.filter((path) => group.has(path))
   return renderPrompt(prompt, { ...repo, checked }, language, locale)
 }
 

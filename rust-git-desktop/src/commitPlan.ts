@@ -19,8 +19,9 @@ const tests = /(?:^|\/)(?:__tests__|tests?|specs?)(?:\/|$)|[._-](?:spec|test)\.|
 const docs = /(?:^|\/)docs?\/|\.(?:md|rst|adoc)$/i
 export function batchGroups(repo: Repo, linkRelated: boolean) {
   const groups = new Map<string, string[]>()
+  const checked = new Set(repo.checked)
   for (const { path } of repo.changes) {
-    if (!repo.checked.includes(path)) continue
+    if (!checked.has(path)) continue
     const module = path.match(/^(?:packages|apps|crates|modules)\/([^/]+)\//)?.[0] ?? 'source'
     const key = manifest.test(path)
       ? 'dependencies'

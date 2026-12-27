@@ -201,8 +201,8 @@ const reasons: Record<string, [string, string]> = {
     'This file has both staged and unstaged changes. Review it in Git first.',
   ],
   overlap: [
-    '同一路径有多种状态。请先用 Git 核对。',
-    'A path has overlapping changes. Review it in Git first.',
+    '变更路径重叠，可能涉及文件与目录互换。请先用 Git 处理这些路径。',
+    'These paths overlap, possibly because a file replaced a directory or vice versa. Resolve them in Git first.',
   ],
   detached: [
     '当前处于分离 HEAD，请先切换或新建分支。',
@@ -252,6 +252,7 @@ const reasons: Record<string, [string, string]> = {
     '已推送，未能设置跟踪分支。请在 Git 中核对上游，无需再次推送。',
     'Pushed, but tracking could not be set. Check the upstream in Git. No repeat push is needed.',
   ],
+  no_remote: ['尚未配置远端', 'No remote configured'],
   no_upstream: [
     '没有明确的推送或抓取目标。请在 Git 中配置远端和上游分支。',
     'Set and fetch an upstream tracking branch in Git first.',

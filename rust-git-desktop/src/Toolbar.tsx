@@ -50,7 +50,7 @@ import { RepositoryList, type RepositoryListProps } from './RepositoryList'
 import { LanguageMenu } from './LanguageMenu'
 import type { LanguagePreference } from './locale'
 import { useText } from './localeContext'
-import { filename, type View } from './workspace'
+import { filename, syncBlock, type View } from './workspace'
 import { BranchPicker } from './BranchList'
 import { conflictFiles, mergeSources, type BranchAction } from './integration'
 
@@ -324,6 +324,8 @@ export function Toolbar(props: ToolbarProps) {
     !!s?.pending,
     current,
     conflicts,
+    snapshot?.remotes.length,
+    snapshot?.base.oid,
     snapshot?.blocked,
     !!snapshot?.merge,
     snapshot?.references,
@@ -491,6 +493,9 @@ export function Toolbar(props: ToolbarProps) {
   const pushLabel = t('推送', 'Push')
   const fetchLabel = t('抓取', 'Fetch')
   const pullLabel = t('拉取', 'Pull')
+  const syncIssue = snapshot && syncBlock(snapshot)
+  const syncDisabled = !s || busy || !!s.pending || !!syncIssue
+  const syncHint = syncIssue ? explain(t, syncIssue) : undefined
   return (
     <header className="topbar" data-platform={mac ? 'macos' : 'windows'} data-tauri-drag-region ref={top}>
       {mac ? (
@@ -569,21 +574,13 @@ export function Toolbar(props: ToolbarProps) {
             <Option icon={RefreshCw} disabled={!s || busy} onClick={run(refresh)}>
               {t('刷新仓库', 'Refresh repository')}
             </Option>
-            <Option
-              icon={Download}
-              disabled={!s || busy || !!s.pending}
-              onClick={run(() => sync('fetch'))}
-            >
+            <Option icon={Download} disabled={syncDisabled} onClick={run(() => sync('fetch'))}>
               {fetchLabel}…
             </Option>
-            <Option
-              icon={ArrowDown}
-              disabled={!s || busy || !!s.pending}
-              onClick={run(() => sync('pull'))}
-            >
+            <Option icon={ArrowDown} disabled={syncDisabled} onClick={run(() => sync('pull'))}>
               {pullLabel}…
             </Option>
-            <Option icon={ArrowUp} disabled={!s || busy || !!s.pending} onClick={run(push)}>
+            <Option icon={ArrowUp} disabled={syncDisabled} onClick={run(push)}>
               {pushLabel}…
             </Option>
             <DropdownMenuSeparator />
@@ -675,8 +672,8 @@ export function Toolbar(props: ToolbarProps) {
                 <button
                   className="top-button"
                   aria-label={fetchLabel}
-                  title={fetchLabel}
-                  disabled={busy || !!s.pending}
+                  title={syncHint ?? fetchLabel}
+                  disabled={syncDisabled}
                   onClick={() => sync('fetch')}
                 >
                   <Download size={16} />
@@ -685,8 +682,8 @@ export function Toolbar(props: ToolbarProps) {
                 <button
                   className="top-button pull"
                   aria-label={pullLabel}
-                  title={pullLabel}
-                  disabled={busy || !!s.pending}
+                  title={syncHint ?? pullLabel}
+                  disabled={syncDisabled}
                   onClick={() => sync('pull')}
                 >
                   <ArrowDown size={17} />
@@ -696,9 +693,9 @@ export function Toolbar(props: ToolbarProps) {
                 <button
                   className="top-button push"
                   aria-label={pushLabel}
-                  title={pushLabel}
+                  title={syncHint ?? pushLabel}
                   onClick={push}
-                  disabled={busy || !!s.pending}
+                  disabled={syncDisabled}
                 >
                   <ArrowUp size={17} />
                   <span className="icon-label">{pushLabel}</span>

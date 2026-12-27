@@ -71,18 +71,13 @@ impl Repository {
             return Err("whole_only".into());
         }
         let mut review = RollbackReview {
-            base: state.base,
+            base: state.base.clone(),
             files: vec![],
             untracked: vec![],
             staged: vec![],
             selection: prep.selection.clone().ok_or("no_selection")?,
         };
-        for f in &review.selection {
-            let c = state
-                .changes
-                .iter()
-                .find(|c| c.path == f.path)
-                .ok_or(CHANGED)?;
+        for c in state.selected_changes(&review.base, &review.selection)? {
             if c.index_only() {
                 return Err("whole_only".into());
             }
@@ -105,12 +100,17 @@ impl Repository {
         Ok(review)
     }
 
-    fn read_entries(&self, paths: &[&str]) -> GitResult<String> {
-        read(
-            self.git()
-                .args(["ls-files", "--stage", "-z", "--"])
-                .args(paths),
-        )
+    fn read_entries(&self, paths: &[&str], index: &Path) -> GitResult<String> {
+        let mut entries = String::new();
+        for batch in path_batches(paths, |path| path.len()) {
+            entries.push_str(&read(
+                self.git()
+                    .env("GIT_INDEX_FILE", index)
+                    .args(["ls-files", "--stage", "-z", "--"])
+                    .args(batch),
+            )?);
+        }
+        Ok(entries)
     }
 
     pub(super) fn capture(&self, paths: &[&str]) -> GitResult<Version> {
@@ -128,10 +128,10 @@ impl Repository {
             }
             files.insert(path.to_string(), file);
         }
-        Ok(Version {
-            files,
-            entries: self.read_entries(paths)?,
-        })
+        // Use the same sorted order for capture and comparison across command lines.
+        let paths: Vec<_> = files.keys().map(String::as_str).collect();
+        let entries = self.read_entries(&paths, &self.git_dir.join("index"))?;
+        Ok(Version { files, entries })
     }
 
     fn checkout_at(&self, base: &Base, paths: &[&str]) -> GitResult<Version> {
@@ -144,11 +144,14 @@ impl Repository {
                 entries: String::new(),
             });
         };
-        let listing = read(
-            self.git()
-                .args(["ls-tree", "-l", "-z", oid, "--"])
-                .args(paths),
-        )?;
+        let mut listing = String::new();
+        for batch in path_batches(paths, |path| path.len()) {
+            listing.push_str(&read(
+                self.git()
+                    .args(["ls-tree", "-l", "-z", oid, "--"])
+                    .args(batch),
+            )?);
+        }
         let mut extract = vec![];
         let mut size = 0usize;
         for record in listing.split_terminator('\0') {
@@ -179,24 +182,21 @@ impl Repository {
                 .env("GIT_INDEX_FILE", &index)
                 .args(["read-tree", oid]),
         )?;
-        let entries = read(
-            self.git()
-                .env("GIT_INDEX_FILE", &index)
-                .args(["ls-files", "--stage", "-z", "--"])
-                .args(paths),
-        )?;
+        let entries = self.read_entries(paths, &index)?;
         let dest = temp.path().join("work");
         fs::create_dir(&dest).map_err(|_| FAILED)?;
         let prefix = format!(
             "--prefix={}/",
             dest.to_str().ok_or(INVALID)?.replace('\\', "/")
         );
-        read(
-            worktree_command(&self.root)?
-                .env("GIT_INDEX_FILE", &index)
-                .args(["checkout-index", &prefix, "--"])
-                .args(&extract),
-        )?;
+        for batch in path_batches(&extract, |path| path.len()) {
+            read(
+                worktree_command(&self.root)?
+                    .env("GIT_INDEX_FILE", &index)
+                    .args(["checkout-index", &prefix, "--"])
+                    .args(batch),
+            )?;
+        }
         for p in extract {
             files.insert(p.into(), Some(contents(&dest.join(p))?));
         }
@@ -238,13 +238,13 @@ impl Repository {
         mut lock: IndexLock,
     ) -> GitResult<()> {
         let paths: Vec<_> = from.files.keys().map(String::as_str).collect();
+        let index = self.git_dir.join("index");
         if self.head()? != *base
-            || self.read_entries(&paths)? != from.entries
+            || self.read_entries(&paths, &index)? != from.entries
             || !from.files.keys().eq(to.files.keys())
         {
             return Err(CHANGED.into());
         }
-        let index = self.git_dir.join("index");
         let update = from.entries != to.entries;
         if update {
             let temp = tempdir_in(&self.git_dir).map_err(|_| FAILED)?;

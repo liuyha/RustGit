@@ -6,6 +6,7 @@ import {
   alignDiff,
   findDiffMatches,
   highlightPairs,
+  maxDiffRows,
   parseDiff,
   selectedDiffStats,
   type DiffLine,
@@ -103,7 +104,11 @@ export function DiffView({
   const parsed = useMemo(() => parseDiff(patch), [patch])
   const aligned = useMemo(() => alignDiff(parsed.lines), [parsed])
   const rows = paired ? aligned : parsed.lines
-  const highlights = useMemo(() => highlightPairs(aligned, highlight), [aligned, highlight])
+  const long = parsed.truncated || rows.length > maxDiffRows
+  const highlights = useMemo(
+    () => highlightPairs(aligned, long ? 'lines' : highlight),
+    [aligned, highlight, long],
+  )
   const starts = useMemo(
     () =>
       new Set(
@@ -113,7 +118,6 @@ export function DiffView({
       ),
     [parsed],
   )
-  const long = rows.length > 5000
   const plain = useMemo<DiffLine>(() => ({ mark: ' ', text: patch }), [patch])
   const matches = useMemo(
     () => findDiffMatches(long ? [plain] : parsed.lines, query),
@@ -237,8 +241,10 @@ export function DiffView({
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (
+        e.defaultPrevented ||
         e.isComposing ||
-        !body.current ||
+        !body.current?.getClientRects().length ||
+        body.current.closest('[inert]') ||
         body.current.closest('[role=dialog]') !==
           document.querySelector('[role=dialog]:not([aria-hidden=true])')
       )
@@ -257,15 +263,15 @@ export function DiffView({
     <section className="git-diff">
       <div className="diff-header flex min-w-0 shrink-0 items-center gap-2 border-b px-3 py-2">
         <FileIcon path={path} />
-        <strong className="truncate" title={path}>
-          {path}
+        <strong className="truncate text-left" dir="rtl" title={path}>
+          <bdi>{path}</bdi>
         </strong>
         {source && (
           <span className="diff-directory truncate text-xs text-muted-foreground">{source}</span>
         )}
         <span className="ml-auto text-green-600">+{parsed.added}</span>
         <span className="text-red-600">−{parsed.removed}</span>
-        {!long && (
+        {!parsed.truncated && aligned.length <= maxDiffRows && (
           <div className="diff-modes flex">
             <button
               title={t('统一', 'Unified')}
@@ -326,6 +332,14 @@ export function DiffView({
           aria-pressed={query !== null}
           onClick={() => (query === null ? find() : setQuery(null))}
         />
+        {long && (
+          <span className="text-xs text-muted-foreground">
+            {t(
+              `超过 ${maxDiffRows} 行，已用纯文本显示完整补丁`,
+              `Over ${maxDiffRows} rows. Showing the full patch as plain text.`,
+            )}
+          </span>
+        )}
         {!long && (
           <Select
             aria-label={t('高亮方式', 'Highlight changes')}
@@ -349,11 +363,9 @@ export function DiffView({
             </button>
           }
         >
-          {!long && (
-            <Option chosen={wrap} onClick={() => setWrap(!wrap)}>
-              {t('自动换行', 'Soft wraps')}
-            </Option>
-          )}
+          <Option chosen={wrap} onClick={() => setWrap(!wrap)}>
+            {t('自动换行', 'Soft wraps')}
+          </Option>
           {!long && (
             <Option chosen={headers} onClick={() => setHeaders(!headers)}>
               {t('显示补丁文件头', 'Show patch headers')}
@@ -437,7 +449,7 @@ export function DiffView({
         key={path + String(paired)}
       >
         {content}
-        {!rows.length && (
+        {!long && !rows.length && (
           <p className="empty">
             {loading
               ? t('正在读取…', 'Loading…')

@@ -166,4 +166,4 @@ RustGit uses Tauri 2, Rust, React, and TypeScript. From `rust-git-desktop/`, run
 
 When you [report an issue](https://github.com/liuyha/RustGit/issues), include your operating system, Git version, and steps to reproduce the problem.
 
-[Desktop guide](rust-git-desktop/README.md) · [Browser demo](rust-git-prototype/README.md) · [Product design](docs/RustGit-产品设计文档.md) ([Word](docs/RustGit-产品设计文档.docx)) · [Workspace storage](docs/RustGit-工作空间持久化设计.md) · [Acceptance tests](docs/RustGit-桌面版验收.md) · [Contributing](AGENTS.md)
+[Desktop guide](rust-git-desktop/README.md) · [Browser demo](rust-git-prototype/README.md) · [Product design](docs/RustGit-产品设计文档.md) ([Word](docs/RustGit-产品设计文档.docx)) · [Workspace storage](docs/RustGit-工作空间持久化设计.md) · [Acceptance tests](docs/RustGit-桌面版验收.md) · [Robustness and performance assessment](docs/RustGit-健壮性评测.md) · [Contributing](AGENTS.md)

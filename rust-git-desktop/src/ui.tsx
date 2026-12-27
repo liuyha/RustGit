@@ -12,6 +12,25 @@ import { toast, type ExternalToast } from 'sonner'
 import type { Text } from './locale'
 import { useText } from './localeContext'
 import { mac } from './platform'
+import { useRowWindow } from './useRowWindow'
+
+export function FileRows<T>({
+  items,
+  selected = -1,
+  children,
+}: {
+  items: T[]
+  selected?: number
+  children: (item: T, top: number, index: number) => ReactNode
+}) {
+  const { viewport, indices } = useRowWindow(items.length, 'group', selected)
+  const rowHeight = 29
+  return (
+    <div className="relative" ref={viewport} style={{ height: items.length * rowHeight }}>
+      {indices.map((i) => children(items[i], i * rowHeight, i))}
+    </div>
+  )
+}
 
 export function Select(props: ComponentProps<'select'>) {
   if (!mac) return <select {...props} />

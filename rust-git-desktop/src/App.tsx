@@ -46,7 +46,7 @@ import { RepositoryPanel } from './RepositoryPanel'
 import { StatusLocations } from './RepositoryLocations'
 import { Sidebar, SidebarTools } from './Sidebar'
 import { useDesktop, type Workbench } from './useDesktop'
-import { filename, shortId, type View } from './workspace'
+import { filename, shortId, syncBlock, type View } from './workspace'
 import { newTerminal } from './terminalCommands'
 import './workspace.css'
 import './window-controls.css'
@@ -199,8 +199,11 @@ function Welcome({ app: a }: { app: Workbench }) {
 function Status({ app: a, stripes }: { app: Workbench; stripes: boolean }) {
   const { t, session: s, busy } = a
   const snap = s?.snapshot
+  const syncIssue = snap && syncBlock(snap)
   let sync = t('同步状态未知', 'Sync status unknown')
-  if (snap && snap.ahead !== null && snap.behind !== null) {
+  if (syncIssue) {
+    sync = syncIssue === 'detached' ? t('分离 HEAD', 'Detached HEAD') : explain(t, syncIssue)
+  } else if (snap && snap.ahead !== null && snap.behind !== null) {
     const counts = []
     if (snap.ahead) counts.push(t(snap.ahead + ' 条待推送', snap.ahead + ' outgoing'))
     if (snap.behind) counts.push(t('落后 ' + snap.behind + ' 条', snap.behind + ' behind'))
@@ -216,9 +219,9 @@ function Status({ app: a, stripes }: { app: Workbench; stripes: boolean }) {
       ) : s && snap ? (
         <button
           className="flex items-center gap-1.5"
-          title={snap.upstream ?? t('未配置上游', 'No upstream')}
+          title={syncIssue ? explain(t, syncIssue) : (snap.upstream ?? t('未配置上游', 'No upstream'))}
           onClick={() => a.review('push')}
-          disabled={!!s.pending}
+          disabled={!!s.pending || !!syncIssue}
         >
           {snap.ahead === 0 && snap.behind === 0 ? (
             <Check size={14} className="text-green-600" />

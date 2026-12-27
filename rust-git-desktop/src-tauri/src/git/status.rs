@@ -46,6 +46,10 @@ impl Change {
         staged_only(&self.status) && self.fingerprint.is_some()
     }
 
+    pub(super) fn use_index(&self) -> bool {
+        self.index_only() || self.status.ends_with('.')
+    }
+
     pub fn paths(&self) -> impl Iterator<Item = &str> {
         self.original
             .as_deref()
@@ -74,6 +78,14 @@ pub(super) const DIFF: &[&str] = &[
     "--no-renames",
     "--ignore-submodules=all",
     "--no-relative",
+];
+
+const PATCH_OPTIONS: &[&str] = &[
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+    "--unified=3",
+    "--no-indent-heuristic",
+    "--diff-algorithm=myers",
 ];
 
 fn untracked_lines(bytes: &[u8]) -> Option<usize> {
@@ -168,6 +180,17 @@ impl Repository {
             }
             metadata.push((record, fields, original));
         }
+        // When a file becomes a directory (or vice versa), Git cannot add the
+        // replacement without deleting the other side. Keep unrelated files usable.
+        let mut overlaps = HashSet::new();
+        for &path in &by_path {
+            for (end, _) in path.match_indices('/') {
+                if by_path.contains(&path[..end]) {
+                    overlaps.insert(&path[..end]);
+                    overlaps.insert(path);
+                }
+            }
+        }
         result.operation = [
             ("rebase-merge", "rebase"),
             ("rebase-apply", "rebase"),
@@ -225,6 +248,8 @@ impl Repository {
                 Some("conflict")
             } else if status != "??" && fields[2].starts_with('S') {
                 Some("submodule")
+            } else if overlaps.contains(*path) || original.is_some_and(|p| overlaps.contains(p)) {
+                Some("overlap")
             } else if status != "??" && !status.contains('.') && !index_only {
                 Some("partial")
             } else if original.is_some_and(|p| !valid_path(p)) || status.contains('C') {
@@ -349,7 +374,7 @@ impl Repository {
     }
 
     pub fn selected_patch(&self, change: &Change, base: &Base) -> GitResult<String> {
-        self.patch_against_base(change, base, change.index_only())
+        self.patch_against_base(change, base, change.use_index())
     }
 
     pub fn worktree_patch(&self, change: &Change, base: &Base) -> GitResult<String> {
@@ -358,9 +383,6 @@ impl Repository {
 
     fn patch_against_base(&self, change: &Change, base: &Base, cached: bool) -> GitResult<String> {
         let path = &change.path;
-        if !valid_path(path) || change.original.as_deref().is_some_and(|p| !valid_path(p)) {
-            return Err(INVALID.into());
-        }
         self.checked_file(path)?;
         if let Some(old) = &change.original {
             self.checked_file(old)?;
@@ -383,13 +405,7 @@ impl Repository {
                 path,
             ]);
         } else {
-            cmd.args(DIFF).args([
-                "--src-prefix=a/",
-                "--dst-prefix=b/",
-                "--unified=3",
-                "--no-indent-heuristic",
-                "--diff-algorithm=myers",
-            ]);
+            cmd.args(DIFF).args(PATCH_OPTIONS);
             if change.original.is_some() {
                 cmd.arg("--find-renames");
             }
@@ -402,5 +418,59 @@ impl Repository {
             cmd.arg("--").args(change.paths());
         }
         output(&mut cmd, PATCH_LIMIT, new_file)
+    }
+
+    // Git emits --raw -z and -p in the same order (which may be changed by
+    // diff.orderFile). Use the raw path, never a quoted or space-delimited header.
+    pub(super) fn collect_patches(
+        &self,
+        base: &Base,
+        changes: &[&Change],
+        patches: &mut HashMap<String, String>,
+        remaining: &mut usize,
+    ) -> GitResult<()> {
+        let mut cmd = worktree_command(&self.root)?;
+        cmd.arg("diff")
+            .args(DIFF)
+            .args(PATCH_OPTIONS)
+            .args(["--raw", "-z", "-p"]);
+        let _index;
+        if changes[0].use_index() {
+            cmd.arg("--cached");
+        } else if changes.iter().any(|c| c.status == "??") {
+            let new = changes
+                .iter()
+                .filter(|c| c.status == "??")
+                .map(|c| c.path.as_str());
+            _index = self.intent_index(&mut cmd, new)?;
+        }
+        if let Some(oid) = &base.oid {
+            cmd.arg(oid);
+        }
+        cmd.arg("--").args(changes.iter().map(|c| &c.path));
+        // --raw -z adds two modes, two object IDs (up to 64 hex digits
+        // each), status, delimiters and the literal path before the patch.
+        let data = output(
+            &mut cmd,
+            *remaining + changes.iter().map(|c| c.path.len() + 160).sum::<usize>(),
+            false,
+        )?;
+        let (raw, body) = data.split_once("\0\0").ok_or("selection_changed")?;
+        *remaining = remaining.checked_sub(body.len()).ok_or("tooLarge")?;
+        let mut names = raw.split('\0').skip(1).step_by(2);
+        let mut start = 0;
+        for end in body
+            .match_indices("\ndiff --git ")
+            .map(|(at, _)| at + 1)
+            .chain([body.len()])
+        {
+            let name = names.next().ok_or("selection_changed")?;
+            patches.insert(name.to_owned(), body[start..end].to_owned());
+            start = end;
+        }
+        if names.next().is_some() {
+            return Err("selection_changed".into());
+        }
+        Ok(())
     }
 }

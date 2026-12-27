@@ -64,6 +64,30 @@ pub fn valid_path(path: &str) -> bool {
         })
 }
 
+// Git diff and ls-files take paths on the command line. Leave room for the
+// executable, flags and quoting within the Windows command-line limit.
+fn path_batches<'a, T>(
+    mut items: &'a [T],
+    length: impl Fn(&T) -> usize + 'a,
+) -> impl Iterator<Item = &'a [T]> {
+    std::iter::from_fn(move || {
+        if items.is_empty() {
+            return None;
+        }
+        let mut bytes = 0;
+        let count = items
+            .iter()
+            .take_while(|item| {
+                bytes += length(item) + 3;
+                bytes <= 24 * 1024
+            })
+            .count();
+        let (batch, rest) = items.split_at(count);
+        items = rest;
+        Some(batch)
+    })
+}
+
 fn valid_name(name: &str) -> bool {
     valid_path(name)
         && !name.contains('/')
@@ -170,10 +194,12 @@ impl Repository {
         let Some(file) = self.checked_file(path)? else {
             return Ok(None);
         };
+        let file = File::open(file).map_err(|_| INVALID)?;
+        if file.metadata().map_err(|_| INVALID)?.len() > FILE_LIMIT as u64 {
+            return Err("tooLarge".into());
+        }
         let mut bytes = Vec::new();
-        File::open(file)
-            .map_err(|_| INVALID)?
-            .take(FILE_LIMIT as u64 + 1)
+        file.take(FILE_LIMIT as u64 + 1)
             .read_to_end(&mut bytes)
             .map_err(|_| INVALID)?;
         if bytes.len() > FILE_LIMIT {
@@ -268,6 +294,15 @@ impl Repository {
         self.project_text(path).map(|(text, _)| text)
     }
 
+    // Restoring tabs already has a single, sorted listing for the whole project.
+    // Keep the same link, size and encoding checks as an individual source read.
+    pub(crate) fn readable_tab(&self, project: &[String], path: &str) -> bool {
+        project.binary_search_by(|p| p.as_str().cmp(path)).is_ok()
+            && self
+                .bytes(path)
+                .is_ok_and(|data| data.is_some_and(|bytes| text_file(bytes).is_ok()))
+    }
+
     pub fn markdown_image(&self, path: &str) -> GitResult<String> {
         use base64::prelude::*;
 
@@ -291,11 +326,7 @@ impl Repository {
 
     fn project_text(&self, path: &str) -> GitResult<(String, bool)> {
         let (bytes, tracked) = self.project_bytes(path)?;
-        if bytes.contains(&0) {
-            return Err("binary".into());
-        }
-        let text = String::from_utf8(bytes).map_err(|_| "invalidEncoding")?;
-        Ok((text, tracked))
+        Ok((text_file(bytes)?, tracked))
     }
 
     // -t distinguishes untracked files from index entries, even if a different
@@ -322,6 +353,13 @@ impl Repository {
         let bytes = self.bytes(path)?.ok_or("file_missing")?;
         Ok((bytes, tag != "?"))
     }
+}
+
+fn text_file(bytes: Vec<u8>) -> GitResult<String> {
+    if bytes.contains(&0) {
+        return Err("binary".into());
+    }
+    String::from_utf8(bytes).map_err(|_| "invalidEncoding".into())
 }
 
 #[cfg(test)]

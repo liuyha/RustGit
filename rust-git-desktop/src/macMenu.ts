@@ -1,7 +1,7 @@
 import type { CheckMenuItemOptions, MenuOptions } from '@tauri-apps/api/menu'
 import type { Text } from './locale'
 import type { ToolbarProps } from './Toolbar'
-import type { Workspace } from './workspace.ts'
+import { syncBlock, type Workspace } from './workspace.ts'
 import { branchTree, type BranchNode } from './branchTree.ts'
 import { mergeSources } from './integration.ts'
 
@@ -17,7 +17,8 @@ export function macMenu(
 ): MenuOptions {
   const ready = !busy && !dialogOpen
   const repo = ready && !!s
-  const remote = repo && !s.pending
+  const idle = repo && !s.pending
+  const remote = idle && !syncBlock(s.snapshot)
   const view = s?.saved.view
   const current = s?.snapshot.base.branch
   const references = s?.snapshot.references ?? []
@@ -166,7 +167,7 @@ export function macMenu(
           ),
           command(t('合并分支…', 'Merge Branches…'), (a) => a.integrate({ kind: 'merge' }), {
             enabled:
-              remote &&
+              idle &&
               !storageError &&
               !s.snapshot.blocked &&
               !!s.snapshot.base.oid &&
@@ -177,7 +178,7 @@ export function macMenu(
             (a) => a.integrate({ kind: 'conflicts' }),
             {
               enabled:
-                remote &&
+                idle &&
                 (!!s.snapshot.merge || !!s.snapshot.changes?.some((c) => c.reason === 'conflict')),
             },
           ),

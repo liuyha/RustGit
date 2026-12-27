@@ -11,14 +11,59 @@ import {
   groupedSubject,
   indexOnly,
   manualPlan,
+  mergeGroups,
   mergeObservation,
   moveFile,
   pendingMessages,
   planMatches,
+  splitGroup,
   togglePaths,
+  validDraftEdit,
+  validateGroups,
   WorkspaceSaver,
 } from '../src/workspace.ts'
 import { rowDestination } from '../src/useRowWindow.ts'
+
+test('大批量拆分保留路径顺序，拒绝重复、缺失的路径和超出 100 批的拆分', () => {
+  const paths = Array.from({ length: 1216 }, (_, i) => 'src/' + i)
+  const plan = {
+    selection: paths.map((path) => ({ path })),
+    batches: [{ id: 'group', paths, enabled: true, message: '保留草稿' }],
+  }
+  const chosen = [paths[1180], paths[30], paths[42]]
+  const next = splitGroup(plan, 'group', chosen)
+  assert.equal(validateGroups(next), true)
+  assert.deepEqual(next.batches[1].paths, chosen)
+  assert.deepEqual(
+    next.batches[0].paths,
+    paths.filter((path) => !chosen.includes(path)),
+  )
+  assert.equal(next.batches[0].message, '保留草稿')
+  assert.equal(splitGroup(plan, 'group', [paths[0], paths[0]]), plan)
+  assert.equal(splitGroup(plan, 'group', ['missing']), plan)
+  let full = plan
+  for (const path of paths.slice(0, 99)) full = splitGroup(full, 'group', [path])
+  assert.equal(full.batches.length, 100)
+  assert.equal(validateGroups(full), true)
+  assert.equal(splitGroup(full, 'group', [paths[99]]), full)
+})
+
+test('按 UTF-8 字节数限制普通、修改上次和合并批次草稿，保留原批次', () => {
+  const limit = '写'.repeat(21845) + 'a'
+  assert.equal(validDraftEdit({ draft: limit }), true)
+  assert.equal(validDraftEdit({ draft: limit + 'a' }), false)
+  assert.equal(validDraftEdit({ amendDraft: '🌱'.repeat(16384) }), true)
+  assert.equal(validDraftEdit({ amendDraft: limit + '🌱' }), false)
+  assert.equal(validDraftEdit({ draft: 'a\0b' }), false)
+  const plan = {
+    batches: [
+      { id: 'a', paths: ['a'], message: limit },
+      { id: 'b', paths: ['b'], message: 'b' },
+    ],
+  }
+  assert.equal(validDraftEdit({ plan: mergeGroups(plan, 'a', 'b') }), false)
+  assert.equal(validDraftEdit({ plan }), true)
+})
 
 test('分支按路径逐层分组，同名末段和不同远端各自保留完整引用', () => {
   const refs = [

@@ -83,7 +83,8 @@ export function renderPrompt(
   locale: Locale = 'zh',
 ): string {
   const t = getText(locale)
-  const files = repo.changes.filter((file) => repo.checked.includes(file.path))
+  const checked = new Set(repo.checked)
+  const files = repo.changes.filter((file) => checked.has(file.path))
   const added = files.reduce((total, file) => total + file.added, 0)
   const removed = files.reduce((total, file) => total + file.removed, 0)
   const values: ReturnType<typeof promptVariables> = {

@@ -1,4 +1,5 @@
-import { useState, useEffect, useLayoutEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { toast } from 'sonner'
 import {
   ArrowDown,
   Sparkles,
@@ -14,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Modal } from './Modal'
 import { FileIcon } from './FileIcon'
-import { Menu, Option, Tool } from './ui'
+import { FileRows, Menu, Option, Tool } from './ui'
 import { useText } from './localeContext'
 import { api } from './api'
 import { DiffView } from './DiffView'
@@ -67,7 +68,10 @@ export function BatchDialog({
   const plan = prep.plan!
   const { generate, generation, cancelGeneration, filled, busy } = workbench
   const generatingId = generation?.ids[generation.index]
-  const staged = new Set(session.snapshot.changes.filter(indexOnly).map((f) => f.path))
+  const changes = useMemo(
+    () => new Map(session.snapshot.changes.map((file) => [file.path, file])),
+    [session.snapshot.changes],
+  )
   const { profile, client, prompt, batchMessagePrompt } = resolveProfile(
     session.catalog.settings,
     session.workspace.id,
@@ -77,7 +81,7 @@ export function BatchDialog({
   const [links, setLinks] = useState<[string, string][]>([])
   const [unavailable, setUnavailable] = useState(false)
   const [preview, setPreview] = useState<{ path: string; value?: string }>()
-  const [picks, pick] = useState<string[]>([])
+  const [picks, pick] = useState(new Set<string>())
   const [confirmLocal, setConfirmLocal] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   const previousTops = useRef(new Map<Element, number>())
@@ -96,12 +100,12 @@ export function BatchDialog({
     positions.clear()
   }, [plan.batches])
   const { language } = profile
-  const ids = JSON.stringify(prep.selection.map((f) => f.path))
+  const paths = useMemo(() => prep.selection.map((f) => f.path), [prep.selection])
   useEffect(() => {
     if (!profile.checkDependencies) return
     let active = true
     api
-      .dependencies(session.workspace.id, JSON.parse(ids))
+      .dependencies(session.workspace.id, paths)
       .then((data) => {
         if (active) setLinks(data)
       })
@@ -111,7 +115,7 @@ export function BatchDialog({
     return () => {
       active = false
     }
-  }, [session.workspace.id, ids, profile.checkDependencies])
+  }, [session.workspace.id, paths, profile.checkDependencies])
   async function diff(path: string) {
     setPreview({ path })
     let value
@@ -129,11 +133,16 @@ export function BatchDialog({
     profile.checkDependencies,
   )
   const stats = (paths: string[]) => {
-    const files = session.snapshot.changes.filter((c) => paths.includes(c.path))
+    let added = 0
+    let removed = 0
+    for (const path of paths) {
+      const file = changes.get(path)
+      added += file?.added ?? 0
+      removed += file?.removed ?? 0
+    }
     return (
       <span className="ml-2 whitespace-nowrap text-xs">
-        <span className="text-green-600">+{files.reduce((n, f) => n + (f.added ?? 0), 0)}</span>{' '}
-        <span className="text-red-600">−{files.reduce((n, f) => n + (f.removed ?? 0), 0)}</span>
+        <span className="text-green-600">+{added}</span> <span className="text-red-600">−{removed}</span>
       </span>
     )
   }
@@ -272,7 +281,14 @@ export function BatchDialog({
               return
             }
             const groups = batchGroups(previewRepo(session), profile.linkRelated)
-            if (groups.length <= 100)
+            if (groups.length > 100)
+              toast.error(
+                t(
+                  '分组结果超过 100 批，已保留原计划。请减少勾选文件或手动分组。',
+                  'More than 100 groups. Your plan is unchanged. Select fewer files or group them manually.',
+                ),
+              )
+            else
               update({
                 plan: {
                   base: prep.base,
@@ -458,83 +474,95 @@ export function BatchDialog({
             </header>
             <div className="batch-content">
               <div>
-                {batch.paths.map((path) => (
-                  <div
-                    className="batch-file"
-                    key={path}
-                    draggable={!stale}
-                    onDragStart={(e) => e.dataTransfer.setData('application/x-rustgit-path', path)}
-                  >
-                    <GripVertical size={14} className="text-muted-foreground" />
-                    <FileIcon path={path} />
-                    {batch.paths.length > 1 && (
-                      <Checkbox
-                        disabled={stale}
-                        aria-label={t('选择拆分 ', 'Select for split ') + path}
-                        checked={picks.includes(path)}
-                        onCheckedChange={(v) =>
-                          pick((prev) => (v ? [...prev, path] : prev.filter((p) => p !== path)))
-                        }
-                      />
-                    )}
-                    <button
-                      className="min-w-0 flex-1 truncate text-left hover:text-primary"
-                      title={path}
-                      onClick={() => void diff(path)}
-                    >
-                      {path}
-                    </button>
-                    {staged.has(path) && (
-                      <span className="text-xs text-primary">{t('仅暂存', 'Index only')}</span>
-                    )}
-                    {stats([path])}
-                    <Menu
-                      trigger={
-                        <Tool
-                          icon={ChevronDown}
-                          disabled={stale}
-
-                          label={t('移动文件 ', 'Move file ') + path}
-                          caption={t('移动', 'Move')}
-                        />
-                      }
-                    >
-                      {plan.batches.map((target, j) =>
-                        j === i ? null : (
-                          <Option
-                            key={target.id}
-                            onClick={() => update({ plan: moveFile(plan, path, target.id, language) })}
-                          >
-                            {t('移动到第 ' + (j + 1) + ' 批', 'Move to group ' + (j + 1))}
-                          </Option>
-                        ),
-                      )}
-                      <Option
-                        icon={Plus}
-                        disabled={batch.paths.length < 2 || plan.batches.length >= 100}
-                        onClick={() => update({ plan: moveFile(plan, path, '', language) })}
+                <div data-row-viewport className="batch-files">
+                  <FileRows items={batch.paths}>
+                    {(path, top) => (
+                      <div
+                        className="batch-file"
+                        style={{ top }}
+                        key={path}
+                        draggable={!stale}
+                        onDragStart={(e) => e.dataTransfer.setData('application/x-rustgit-path', path)}
                       >
-                        {t('拆成新批次', 'Split into new group')}
-                      </Option>
-                    </Menu>
-                  </div>
-                ))}
-                {batch.paths.some((p) => picks.includes(p)) && (
+                        <GripVertical size={14} className="text-muted-foreground" />
+                        <FileIcon path={path} />
+                        {batch.paths.length > 1 && (
+                          <Checkbox
+                            disabled={stale}
+                            aria-label={t('选择拆分 ', 'Select for split ') + path}
+                            checked={picks.has(path)}
+                            onCheckedChange={(v) =>
+                              pick((prev) => {
+                                const next = new Set(prev)
+                                if (v) next.add(path)
+                                else next.delete(path)
+                                return next
+                              })
+                            }
+                          />
+                        )}
+                        <button
+                          className="min-w-0 flex-1 truncate text-left hover:text-primary"
+                          dir="rtl"
+                          title={path}
+                          onClick={() => void diff(path)}
+                        >
+                          <bdi>{path}</bdi>
+                        </button>
+                        {indexOnly(changes.get(path)) && (
+                          <span className="text-xs text-primary">{t('仅暂存', 'Index only')}</span>
+                        )}
+                        {stats([path])}
+                        <Menu
+                          trigger={
+                            <Tool
+                              icon={ChevronDown}
+                              disabled={stale}
+                              label={t('移动文件 ', 'Move file ') + path}
+                              caption={t('移动', 'Move')}
+                            />
+                          }
+                        >
+                          {plan.batches.map((target, j) =>
+                            j === i ? null : (
+                              <Option
+                                key={target.id}
+                                onClick={() =>
+                                  update({ plan: moveFile(plan, path, target.id, language) })
+                                }
+                              >
+                                {t('移动到第 ' + (j + 1) + ' 批', 'Move to group ' + (j + 1))}
+                              </Option>
+                            ),
+                          )}
+                          <Option
+                            icon={Plus}
+                            disabled={batch.paths.length < 2 || plan.batches.length >= 100}
+                            onClick={() => update({ plan: moveFile(plan, path, '', language) })}
+                          >
+                            {t('拆成新批次', 'Split into new group')}
+                          </Option>
+                        </Menu>
+                      </div>
+                    )}
+                  </FileRows>
+                </div>
+                {batch.paths.some((p) => picks.has(p)) && (
                   <button
                     className="text-xs text-primary p-1 disabled:opacity-50"
                     disabled={
-                      batch.paths.every((p) => picks.includes(p)) || plan.batches.length >= 100 || stale
+                      batch.paths.every((p) => picks.has(p)) || plan.batches.length >= 100 || stale
                     }
                     onClick={() => {
                       update({
                         plan: splitGroup(
                           plan,
                           batch.id,
-                          batch.paths.filter((p) => picks.includes(p)),
+                          batch.paths.filter((p) => picks.has(p)),
                           language,
                         ),
                       })
-                      pick([])
+                      pick(new Set())
                     }}
                   >
                     {t('拆出选中文件', 'Split selected files')}

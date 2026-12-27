@@ -6,6 +6,7 @@ use uuid::Uuid;
 mod change_actions;
 mod change_patch;
 mod integration;
+mod review;
 mod search;
 
 fn git(path: &Path, args: &[&str]) -> String {

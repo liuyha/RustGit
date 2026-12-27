@@ -14,6 +14,28 @@ import {
   unresolved,
 } from '../src/mergeDocument.ts'
 
+test('超长补丁不保留逐行对象，仍统计后续区块并可搜索完整原文', () => {
+  const patch =
+    '--- /dev/null\r\n+++ b/new\r\n@@ -0,0 +1,50000 @@\r\n' +
+    '+\r\n'.repeat(50000) +
+    '\\ No newline at end of file\n@@ -2 +50002 @@\n-old\n+last'
+  const result = parseDiff(patch)
+  assert.equal(result.newFile, true)
+  assert.equal(result.truncated, true)
+  assert.deepEqual(result.lines, [])
+  assert.equal(result.added, 50001)
+  assert.equal(result.removed, 1)
+  const plain = { mark: ' ', text: patch }
+  assert.equal(findDiffMatches([plain], 'last').get(plain)[1], 'last')
+})
+
+test('并排后恰好 5000 行的替换仍可逐行查看', () => {
+  const patch = '@@ -1,4999 +1,4999 @@\n' + '-a\n'.repeat(4999) + '+b\n'.repeat(4999)
+  const parsed = parseDiff(patch)
+  assert.equal(parsed.truncated, false)
+  assert.equal(alignDiff(parsed.lines).length, 5000)
+})
+
 test('按真实区块起点标行号，代码中的连续加减号不当作文件头', () => {
   const patch = [
     'diff --git a/a b/a',

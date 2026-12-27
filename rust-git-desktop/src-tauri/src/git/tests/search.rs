@@ -125,6 +125,47 @@ fn search_project_text_options_caps_and_cancellation() {
 }
 
 #[test]
+fn project_search_observes_cancellation_inside_the_last_file() {
+    let (_temp, repo) = init();
+    let source = "class Widget {}\n".to_string() + &"// generated\n".repeat(4000);
+    fs::write(repo.root.join("data.ts"), source).unwrap();
+    let started = std::cell::Cell::new(false);
+    let obsolete = repo
+        .search_project(request("Widget", All), || started.replace(true))
+        .unwrap();
+    assert!(obsolete.hits.is_empty());
+    assert!(!obsolete.more);
+    let current = repo
+        .search_project(request("Widget", All), || false)
+        .unwrap();
+    assert_eq!(current.hits.len(), 1);
+    assert_eq!(current.hits[0].kind, "class");
+}
+
+#[test]
+fn all_search_fills_both_categories_without_losing_the_first_overflow_line() {
+    let (_temp, repo) = init();
+    let source = (0..150)
+        .map(|n| format!("export class Order{n} {{}}\n"))
+        .collect::<String>();
+    fs::write(repo.root.join("data.ts"), source).unwrap();
+    let results = repo
+        .search_project(request("Order", All), || false)
+        .unwrap();
+    assert!(results.more);
+    assert_eq!(results.hits.len(), 100);
+    for (index, hit) in results.hits.iter().enumerate() {
+        assert_eq!(hit.line, index + 1);
+        assert_eq!(hit.kind, if index < 50 { "class" } else { "text" });
+    }
+    let symbols = repo
+        .search_project(request("Order", Symbols), || false)
+        .unwrap();
+    assert_eq!(symbols.hits.len(), 100);
+    assert!(symbols.more && symbols.hits.iter().all(|h| h.kind == "class"));
+}
+
+#[test]
 fn search_commits_includes_partial_authors_and_stops_an_obsolete_scan() {
     let (_temp, repo) = fixture();
     for title in ["Second", "Third"] {

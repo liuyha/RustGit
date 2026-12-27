@@ -46,6 +46,13 @@ export type Snapshot = {
   operation: string | null
   merge: MergeState | null
 }
+// Standalone sync requires a commit. Commit-and-push can create the first one.
+export function syncBlock(snapshot: Snapshot) {
+  if (!snapshot.remotes.length) return 'no_remote'
+  if (!snapshot.base.branch) return 'detached'
+  if (!snapshot.base.oid) return 'no_commits'
+  return null
+}
 export type Selected = { path: string; fingerprint: string }
 export type Batch = {
   id: string
@@ -215,6 +222,14 @@ export function togglePaths(changes: Change[], selection: Selected[], paths: str
     fingerprint && chosen.has(path) ? [{ path, fingerprint }] : [],
   )
 }
+// Match the workspace's UTF-8 byte limit before replacing a recoverable draft.
+const utf8 = new TextEncoder()
+export function validDraftEdit({ draft, amendDraft, plan }: Partial<Preparation>) {
+  const valid = (text?: string | null) =>
+    !text || (text.length <= 65536 && !text.includes('\0') && utf8.encode(text).length <= 65536)
+  return valid(draft) && valid(amendDraft) && (!plan || plan.batches.every((b) => valid(b.message)))
+}
+
 export function signedMessage(text: string, trailer: string) {
   if (/^Signed-off-by:\s*\S/im.test(text) || !text.trim()) return text
   return text.trimEnd() + (/\n[\w-]+: [^\n]+$/.test(text.trimEnd()) ? '\n' : '\n\n') + trailer
@@ -262,9 +277,8 @@ export function mergeObservation(s: Session, observation: Observation): Session 
     changed.push(file.path)
     return false
   })
-  const hunks = Object.fromEntries(
-    Object.entries(commit.hunks).filter(([path]) => !changed.includes(path)),
-  )
+  const removed = new Set(changed)
+  const hunks = Object.fromEntries(Object.entries(commit.hunks).filter(([path]) => !removed.has(path)))
   const nextCommit =
     moved || changed.length ? { ...commit, base: snapshot.base, selection, hunks } : commit
   const visible = new Set(project)
@@ -353,24 +367,16 @@ export function mergeGroups(plan: Plan, source: string, target: string): Plan {
 }
 export function splitGroup(plan: Plan, source: string, paths: string[], language = '简体中文'): Plan {
   const from = plan.batches.find((b) => b.id === source)
-  if (
-    !from ||
-    !paths.length ||
-    paths.length >= from.paths.length ||
-    paths.some((p) => !from.paths.includes(p)) ||
-    new Set(paths).size !== paths.length ||
-    plan.batches.length >= 100
-  )
+  if (!from || !paths.length || paths.length >= from.paths.length || plan.batches.length >= 100)
     return plan
+  const selected = new Set(paths)
+  const remaining = from.paths.filter((path) => !selected.has(path))
+  if (remaining.length + paths.length !== from.paths.length) return plan
   const batches = plan.batches.flatMap((b) =>
     b.id !== source
       ? [b]
       : [
-          refreshed(
-            b,
-            b.paths.filter((p) => !paths.includes(p)),
-            language,
-          ),
+          refreshed(b, remaining, language),
           {
             id: crypto.randomUUID(),
             paths,

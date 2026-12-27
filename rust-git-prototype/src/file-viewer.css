@@ -173,6 +173,7 @@
 .source-text {
   padding-inline: 14px 28px;
   color: #25272b;
+  -webkit-user-select: text;
   user-select: text;
   cursor: text;
 }

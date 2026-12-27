@@ -203,6 +203,10 @@ nav.diff-controls > .select-control {
   white-space: pre;
   min-width: max-content;
 }
+.diff-body[data-wrap='true'] > pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 @container (max-width: 650px) {
   .diff-controls .tool .icon-label {
     display: none;
