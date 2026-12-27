@@ -1,0 +1,59 @@
+HELP.md
+target/
+**/target/
+**/node_modules/
+.pnpm-store/
+**/dist/
+**/.umi/
+**/.umi-production/
+**/.umi-test/
+**/.temp/
+**/logs/
+**/.eslintcache
+**/src/.ccs/
+.codex-work/
+
+### IntelliJ IDEA ###
+.idea/
+**/.idea/
+*.iws
+*.iml
+*.ipr
+*.log
+*.bak
+~$*
+.~*
+
+# Local environment overrides and secrets
+.env.local
+.env.*.local
+/.env.*.private
+application-local.yml
+bootstrap-local.override.yml
+logs/
+
+
+# Mac
+.DS_Store
+**/.DS_Store
+
+
+### VS Code ###
+.vscode/
+**/.vscode/
+
+**/.gitkeep
+
+
+# Agents
+## claude
+.claude
+
+## codex
+.codex
+!/.codex/
+/.codex/*
+!/.codex/config.toml
+
+# docs
+docs/plan/*
