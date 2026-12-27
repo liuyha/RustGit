@@ -126,6 +126,8 @@ npm run desktop:dev
 
 L’application de bureau exécute de vraies commandes Git. Pour commencer, ouvrez un dépôt de test et appuyez sur `⌘K` sous macOS ou `Ctrl+K` sous Windows pour accéder au panneau de commit. Rédigez votre message ou [configurez l’assistant de commit](#ia-et-confidentialité).
 
+Appuyez deux fois sur `Shift` pour ouvrir **Search Everywhere**. Vous pouvez y rechercher des fichiers, des symboles, du texte et des actions, ou effectuer une recherche dans l’historique Git. Appuyez sur `Tab` pour changer de catégorie et sur `Enter` pour ouvrir le résultat sélectionné ou exécuter l’action.
+
 Le menu des langues, à côté de la roue dentée des réglages, permet de choisir l’anglais, le chinois simplifié ou la langue du système. La langue de sortie de l’IA se règle séparément.
 
 Un pull exige un arbre de travail propre et une fusion en avance rapide (fast-forward). RustGit ne force jamais un push. [Consulter les opérations Git et les protections](../../rust-git-desktop/README.md#git-操作与保护).

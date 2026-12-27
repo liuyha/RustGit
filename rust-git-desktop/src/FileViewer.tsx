@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from './api'
+import type { SourceJump } from './search'
 import { explain } from './errors'
 import { expandDetails, renderMarkdown } from './markdown'
 import { MarkdownPreview } from './MarkdownPreview'
@@ -28,8 +29,9 @@ import './file-viewer.css'
 const matchLimit = 5000
 
 // Map literal matches onto the rendered text, even when a match crosses syntax spans.
-function findRanges(code: HTMLElement, query: string) {
-  const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
+function findRanges(code: HTMLElement, query: string | SourceJump) {
+  const text = code.textContent
+  if (!text) return []
   const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT)
   let node = walker.nextNode() as Text
   let start = 0
@@ -40,12 +42,29 @@ function findRanges(code: HTMLElement, query: string) {
     }
     return [node, index - start]
   }
-  const ranges: Range[] = []
-  for (const match of (code.textContent ?? '').matchAll(pattern)) {
+  function span(from: number, to: number) {
     const range = document.createRange()
-    range.setStart(...position(match.index))
-    range.setEnd(...position(match.index + match[0].length))
-    ranges.push(range)
+    range.setStart(...position(from))
+    range.setEnd(...position(to))
+    return range
+  }
+  if (typeof query !== 'string') {
+    // Use the rendered text: highlighted HTML normalizes CRLF to LF.
+    let row = 0
+    for (let line = 1; line < query.line; line++) {
+      const newline = text.indexOf('\n', row)
+      if (newline < 0) break
+      row = newline + 1
+    }
+    const newline = text.indexOf('\n', row)
+    const end = newline < 0 ? text.length : newline
+    const from = Math.min(row + query.column - 1, end)
+    return [span(from, query.length ? Math.min(from + query.length, end) : end)]
+  }
+  const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
+  const ranges: Range[] = []
+  for (const match of text.matchAll(pattern)) {
+    ranges.push(span(match.index, match.index + match[0].length))
     if (ranges.length === matchLimit) break
   }
   return ranges
@@ -53,6 +72,8 @@ function findRanges(code: HTMLElement, query: string) {
 
 type ViewerProps = {
   repo: { id: string; name: string; changes: Change[]; project: string[] }
+  jump?: SourceJump
+  onJumped: () => void
   onFile: (path: string) => void
   annotated: boolean
   setAnnotated: (enabled: boolean) => void
@@ -66,6 +87,8 @@ type ViewerProps = {
 
 export function FileViewer({
   repo,
+  jump,
+  onJumped,
   source,
   path,
   fontSize,
@@ -119,7 +142,7 @@ export function FileViewer({
     () => (language === 'markdown' ? renderMarkdown(path, source) : null),
     [language, path, source],
   )
-  const [split, setSplit] = useState(annotated)
+  const [split, setSplit] = useState(annotated || !!jump)
   const [outline, setOutline] = useState(true)
   const showSource = !markdown || split
   const hasOutline = !split && !!markdown?.headings.length
@@ -144,6 +167,7 @@ export function FileViewer({
   const [finding, setFinding] = useState(false)
   const [query, setQuery] = useState('')
   const [matches, setMatches] = useState<Range[]>([])
+  const [destination, setDestination] = useState<Range>()
   const [index, setIndex] = useState(0)
   const menu = {
     source,
@@ -197,7 +221,20 @@ export function FileViewer({
     }
   }, [split])
 
+  useLayoutEffect(() => {
+    if (!jump) return
+    if (!showSource) {
+      setSplit(true)
+      return
+    }
+    setFinding(false)
+    setDestination(findRanges(raw.current!, jump)[0])
+    sourceView.current?.focus({ preventScroll: true })
+    onJumped()
+  }, [jump, showSource, onJumped])
+
   function openFind() {
+    setDestination(undefined)
     const selection = window.getSelection()
     if (selection?.anchorNode && code.current?.contains(selection.anchorNode)) {
       const selected = selection.toString()
@@ -252,7 +289,7 @@ export function FileViewer({
   }, [matches])
 
   useEffect(() => {
-    const active = matches[index]
+    const active = destination ?? matches[index]
     const view = viewport.current
     if (!active || !view?.contains(active.endContainer)) return
     const element = active.endContainer.parentElement
@@ -279,7 +316,7 @@ export function FileViewer({
       observer.disconnect()
       CSS.highlights?.delete('source-current')
     }
-  }, [index, matches, fontSize, lineNumbers, viewport, code])
+  }, [destination, index, matches, fontSize, lineNumbers, viewport, code])
 
   return (
     <section

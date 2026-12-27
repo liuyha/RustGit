@@ -15,6 +15,8 @@ mod navigation;
 pub use navigation::SwitchRequest;
 mod project;
 pub use project::ProjectEntry;
+mod search;
+pub use search::{ProjectResults, ProjectSearch};
 mod status;
 mod write;
 

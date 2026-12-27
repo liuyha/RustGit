@@ -148,6 +148,7 @@ export type ToolbarProps = RepositoryListProps & {
   focusCommit: () => void
   details: () => void
   compact: () => void
+  searchEverywhere: () => void
   focusLog: () => void
   openTrayPage: (id: string, page: TrayPage) => void
   toggle: (which: 'left' | View['rightPanel'] | 'terminal') => void
@@ -174,6 +175,7 @@ export function Toolbar(props: ToolbarProps) {
     focusCommit,
     details,
     compact,
+    searchEverywhere,
     focusLog,
     toggle,
     resetLayout,
@@ -484,6 +486,8 @@ export function Toolbar(props: ToolbarProps) {
     </>
   )
   const repo = t('打开仓库', 'Open repository')
+  const searchLabel = t('随处搜索', 'Search Everywhere')
+  const searchShortcut = t('连按两次 Shift', 'Double Shift')
   const pushLabel = t('推送', 'Push')
   const fetchLabel = t('抓取', 'Fetch')
   const pullLabel = t('拉取', 'Pull')
@@ -506,6 +510,10 @@ export function Toolbar(props: ToolbarProps) {
             {fileItems}
           </Menu>
           <Menu align="start" {...menuProps(1, t('视图', 'View'))}>
+            <Option icon={Search} disabled={!ready} onClick={run(searchEverywhere)}>
+              {searchLabel} <kbd>{searchShortcut}</kbd>
+            </Option>
+            <DropdownMenuSeparator />
             <Option icon={History} disabled={!s} onClick={run(goLog)}>
               {t('打开日志', 'Show log')}
             </Option>
@@ -716,15 +724,15 @@ export function Toolbar(props: ToolbarProps) {
                 <div className="separator terminal-separator" />
               </>
             )}
-            {view && (
-              <Tool
-                icon={Search}
-                label={t('搜索日志', 'Search log')}
-                caption={t('搜索', 'Search')}
-                className="top-search"
-                onClick={focusLog}
-              />
-            )}
+            <Tool
+              icon={Search}
+              label={searchLabel + ' (' + searchShortcut + ')'}
+              aria-label={searchLabel}
+              caption={t('搜索', 'Search')}
+              className={view ? 'top-search' : undefined}
+              disabled={!ready}
+              onClick={searchEverywhere}
+            />
             {view && !stripes && (
               <>
                 <Tool

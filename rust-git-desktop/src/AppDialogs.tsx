@@ -619,6 +619,7 @@ export function AppDialogs({
               [modifier + ',', t('设置', 'Settings')],
               ...(mac ? [] : [['F10', t('主菜单', 'Main menu')]]),
               ['F5', t('刷新仓库', 'Refresh repository')],
+              [t('连按两次 Shift', 'Double Shift'), t('随处搜索', 'Search Everywhere')],
               [modifier + 'F', t('查找日志、源码或差异', 'Search log, source or diff')],
               [modifier + 'D', t('比较选中分支、提交或文件', 'Compare selected branch, commit or file')],
               [

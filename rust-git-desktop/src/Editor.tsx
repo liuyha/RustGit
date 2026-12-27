@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from 'react'
 import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { api } from './api'
+import type { SearchJump, SourceJump } from './search'
 import { explain } from './errors'
 import { useText } from './localeContext'
 import { listRowHeight } from './platform'
@@ -26,6 +27,8 @@ const FileViewer = lazy(() => import('./FileViewer').then(({ FileViewer }) => ({
 
 type Props = {
   inert: boolean
+  jump?: SearchJump
+  onJumped: () => void
   toggleLog: (option: 'showHash' | 'showLabels') => void
   commit: (part: Partial<Preparation>, hunk?: { path: string; stats: [number, number] }) => void
   s: Session
@@ -45,6 +48,8 @@ type Props = {
 }
 function FileContent({
   onFile,
+  jump,
+  onJumped,
   commit,
   compare,
   resolve,
@@ -56,6 +61,8 @@ function FileContent({
   target: DiffTarget | null
   setTarget: Props['setTarget']
   onFile: Props['onFile']
+  jump?: SourceJump
+  onJumped: Props['onJumped']
   commit: Props['commit']
   compare: Props['compare']
   resolve: Props['resolve']
@@ -99,6 +106,9 @@ function FileContent({
       active = false
     }
   }, [target, path, id, snapshot, version, full])
+  useEffect(() => {
+    if (error && jump) onJumped()
+  }, [error, jump, onJumped])
   if (error)
     return (
       <div className="empty m-auto">
@@ -151,6 +161,8 @@ function FileContent({
       key={loaded?.revision}
       repo={{ id, name: filename(root), changes: s.snapshot.changes, project: s.project }}
       onFile={onFile}
+      jump={jump}
+      onJumped={onJumped}
       annotated={annotated}
       setAnnotated={setAnnotated}
       source={value}
@@ -211,6 +223,8 @@ export function Editor(p: Props) {
       }
     >
       <LogView
+        jump={p.jump?.kind === 'source' ? undefined : p.jump}
+        onJumped={p.onJumped}
         rowHeight={rowHeight}
         hidden={showFile}
         toggleLog={p.toggleLog}
@@ -294,6 +308,8 @@ export function Editor(p: Props) {
         <Suspense fallback={<p className="empty m-auto">{t('正在读取…', 'Loading…')}</p>}>
           <FileContent
             onFile={p.onFile}
+            jump={p.jump?.kind === 'source' && p.jump.path === view.activeFile ? p.jump : undefined}
+            onJumped={p.onJumped}
             commit={p.commit}
             compare={p.compare}
             resolve={p.resolve}

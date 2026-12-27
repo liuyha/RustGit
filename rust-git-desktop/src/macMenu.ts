@@ -100,6 +100,8 @@ export function macMenu(
       {
         text: t('视图', 'View'),
         items: [
+          command(t('随处搜索', 'Search Everywhere'), (a) => a.searchEverywhere()),
+          separator,
           command(t('打开日志', 'Show Log'), (a) => a.goLog(), { enabled: repo }),
           command(t('搜索日志', 'Search Log'), (a) => a.focusLog(), {
             enabled: repo,

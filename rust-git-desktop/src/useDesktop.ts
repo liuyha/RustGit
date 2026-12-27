@@ -54,6 +54,7 @@ import {
 
 type ModalState =
   | IntegrationDialog
+  | { kind: 'search' }
   | ProjectEdit
   | ChangeDialog
   | { kind: 'settings'; page?: SettingsPage }

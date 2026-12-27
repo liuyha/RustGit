@@ -126,6 +126,8 @@ npm run desktop:dev
 
 Aplikasi desktop menjalankan perintah Git sungguhan. Untuk percobaan pertama, buka repositori uji. Tekan `⌘K` di macOS atau `Ctrl+K` di Windows untuk beralih ke panel commit. Tulis pesan sendiri atau [siapkan asisten commit](#ai-dan-privasi).
 
+Tekan `Shift` dua kali untuk membuka **Search Everywhere**. Anda bisa mencari berkas, simbol, teks, riwayat Git, dan tindakan. Tekan `Tab` untuk berpindah kategori dan `Enter` untuk membuka hasil yang dipilih atau menjalankan tindakan.
+
 Gunakan menu bahasa di samping ikon roda gigi untuk memilih bahasa Inggris, bahasa Mandarin dengan aksara sederhana, atau bahasa sistem. Anda bisa mengatur bahasa keluaran AI secara terpisah.
 
 Pull memerlukan worktree yang bersih dan hanya mendukung penggabungan fast-forward. RustGit tidak pernah melakukan force push. [Pelajari operasi dan perlindungan Git](../../rust-git-desktop/README.md#git-操作与保护).

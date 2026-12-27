@@ -6,6 +6,7 @@ use uuid::Uuid;
 mod change_actions;
 mod change_patch;
 mod integration;
+mod search;
 
 fn git(path: &Path, args: &[&str]) -> String {
     let _slot = command::process_slot().unwrap();

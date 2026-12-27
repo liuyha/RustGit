@@ -9,7 +9,10 @@ mod workspace;
 use agent::Suggestion;
 use desktop::{Approval, Bootstrap, Desktop, Session};
 use git::{Base, Detail, GitResult, History, Repository};
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::PathBuf,
+    sync::{atomic::Ordering, Arc},
+};
 use tauri::{ipc::Channel, Manager, State};
 use workspace::{Catalog, Preparation, Relocation, Saved, Selected, Settings, View};
 
@@ -241,6 +244,22 @@ async fn history(
 }
 
 #[tauri::command]
+async fn search_commits(app: App<'_>, id: String, query: String) -> GitResult<History> {
+    let generation = app.commit_search.fetch_add(1, Ordering::Relaxed) + 1;
+    blocking(&app, move |d| {
+        d.repository(&id)?.search_commits(query, || {
+            d.commit_search.load(Ordering::Relaxed) != generation
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+fn cancel_commit_search(app: App<'_>) {
+    app.commit_search.fetch_add(1, Ordering::Relaxed);
+}
+
+#[tauri::command]
 async fn history_options(
     app: App<'_>,
     id: String,
@@ -426,6 +445,26 @@ async fn project_entries(
         d.repository(&id)?.project_entries(expanded, compact)
     })
     .await
+}
+
+#[tauri::command]
+async fn search_project(
+    app: App<'_>,
+    id: String,
+    request: git::ProjectSearch,
+) -> GitResult<git::ProjectResults> {
+    let generation = app.project_search.fetch_add(1, Ordering::Relaxed) + 1;
+    blocking(&app, move |d| {
+        d.repository(&id)?.search_project(request, || {
+            d.project_search.load(Ordering::Relaxed) != generation
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+fn cancel_project_search(app: App<'_>) {
+    app.project_search.fetch_add(1, Ordering::Relaxed);
 }
 
 #[tauri::command]
@@ -731,6 +770,8 @@ pub fn run() {
             apply_settings,
             reset_records,
             history,
+            search_commits,
+            cancel_commit_search,
             history_options,
             compare,
             unique_commits,
@@ -744,6 +785,8 @@ pub fn run() {
             change_patch,
             path_history,
             project_entries,
+            search_project,
+            cancel_project_search,
             open_project_directory,
             create_project_entry,
             rename_project_entry,

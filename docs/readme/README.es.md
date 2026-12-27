@@ -126,6 +126,8 @@ npm run desktop:dev
 
 La aplicación de escritorio ejecuta comandos reales de Git. Para empezar, abre un repositorio de prueba y pulsa `⌘K` en macOS o `Ctrl+K` en Windows para ir al panel de commit. Puedes escribir el mensaje tú mismo o [configurar el asistente de commits](#ia-y-privacidad).
 
+Pulsa `Shift` dos veces para abrir **Search Everywhere**. Puedes buscar archivos, símbolos, texto y acciones, o consultar el historial de Git. Pulsa `Tab` para cambiar de categoría y `Enter` para abrir el resultado seleccionado o ejecutar la acción.
+
 En el menú de idioma junto al engranaje de configuración puedes elegir inglés, chino simplificado o el idioma del sistema. El idioma de las respuestas de la IA se configura por separado.
 
 Para hacer pull, el árbol de trabajo debe estar limpio y la fusión debe permitir un avance rápido (fast-forward). RustGit nunca fuerza un push. [Consulta las operaciones de Git y sus protecciones](../../rust-git-desktop/README.md#git-操作与保护).

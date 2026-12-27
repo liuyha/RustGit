@@ -126,6 +126,8 @@ npm run desktop:dev
 
 The desktop app runs real Git commands. Try it with a test repository first. Press `⌘K` on macOS or `Ctrl+K` on Windows to focus the Commit panel. Write your own message or [set up the Commit Assistant](#ai-and-privacy).
 
+Press `Shift` twice to open **Search Everywhere**. Find files, symbols, text, and actions, or search Git history. Use `Tab` to switch categories and `Enter` to open the selected result or run an action.
+
 Use the language menu next to the settings gear to choose English, Simplified Chinese, or **Follow system**. You can set the AI output language separately.
 
 RustGit only allows fast-forward pulls on a clean worktree and never force-pushes. [Read about Git operations and safeguards](rust-git-desktop/README.md#git-操作与保护).

@@ -9,7 +9,7 @@ use serde::Serialize;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{atomic::AtomicUsize, Arc, Mutex, MutexGuard},
 };
 use uuid::Uuid;
 
@@ -22,6 +22,8 @@ pub struct Desktop {
     approval: Mutex<Option<Approval>>,
     undo: Mutex<Option<(String, String, Undo)>>,
     pub jobs: Jobs,
+    pub project_search: AtomicUsize,
+    pub commit_search: AtomicUsize,
 }
 
 #[derive(Serialize)]
@@ -115,6 +117,8 @@ impl Desktop {
             approval: Mutex::default(),
             undo: Mutex::default(),
             jobs: Jobs::default(),
+            project_search: AtomicUsize::default(),
+            commit_search: AtomicUsize::default(),
         })
     }
 

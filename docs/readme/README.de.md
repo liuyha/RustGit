@@ -126,6 +126,8 @@ npm run desktop:dev
 
 Die Desktop-App führt echte Git-Befehle aus. Öffne zum Ausprobieren ein Test-Repository und wechsle mit `⌘K` unter macOS oder `Ctrl+K` unter Windows in den Commit-Bereich. Schreibe die Nachricht selbst oder [richte den Commit-Assistenten ein](#ki-und-datenschutz).
 
+Drücke zweimal `Shift`, um **Search Everywhere** zu öffnen. Dort kannst du nach Dateien, Symbolen, Text und Aktionen suchen oder den Git-Verlauf durchsuchen. Mit `Tab` wechselst du die Kategorie, mit `Enter` öffnest du den ausgewählten Treffer oder führst die Aktion aus.
+
 Im Sprachmenü neben dem Zahnrad kannst du Englisch, vereinfachtes Chinesisch oder die Systemsprache wählen. Die Ausgabesprache der KI lässt sich separat einstellen.
 
 Ein Pull setzt einen sauberen Worktree voraus und ist nur per Fast-Forward möglich. RustGit führt keine Force-Pushes aus. [Mehr zu Git-Aktionen und Schutzmaßnahmen](../../rust-git-desktop/README.md#git-操作与保护).

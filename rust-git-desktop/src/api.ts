@@ -40,6 +40,14 @@ import type {
 } from './workspace'
 
 import type { HistoryFilter, Facets } from './logFilter'
+export type ProjectHit = {
+  kind: 'class' | 'symbol' | 'text'
+  name: string
+  path: string
+  line: number
+  column: number
+  length: number
+}
 export const native = isTauri()
 export const api = {
   saveWindow: () => invoke<void>('save_window'),
@@ -57,6 +65,19 @@ export const api = {
   pathHistory: (id: string, path: string) => invoke<Commit[]>('path_history', { id, path }),
   projectEntries: (id: string, expanded: string[] | null, compact: boolean) =>
     invoke<ProjectEntry[]>('project_entries', { id, expanded, compact }),
+  searchProject: (
+    id: string,
+    query: string,
+    mode: 'all' | 'classes' | 'symbols' | 'text',
+    matchCase: boolean,
+    wholeWord: boolean,
+    regex: boolean,
+  ) =>
+    invoke<{ hits: ProjectHit[]; more: boolean }>('search_project', {
+      id,
+      request: { query, mode, matchCase, wholeWord, regex },
+    }),
+  cancelProjectSearch: () => invoke<void>('cancel_project_search'),
   openProjectDirectory: (id: string, path: string) =>
     invoke<void>('open_project_directory', { id, path }),
   createProjectEntry: (id: string, revision: number, path: string, name: string, directory: boolean) =>
@@ -89,6 +110,8 @@ export const api = {
   resetRecords: () => invoke<Catalog>('reset_records'),
   history: (id: string, reference: string | null, offset = 0, filter?: HistoryFilter) =>
     invoke<HistoryPage>('history', { id, reference, offset, filter }),
+  searchCommits: (id: string, query: string) => invoke<HistoryPage>('search_commits', { id, query }),
+  cancelCommitSearch: () => invoke<void>('cancel_commit_search'),
   historyOptions: (id: string, reference: string | null) =>
     invoke<Facets>('history_options', { id, reference }),
   detail: (id: string, oid: string) => invoke<{ files: FileInfo[] }>('detail', { id, oid }),

@@ -58,6 +58,19 @@ test('macOS 菜单按界面语言排列，欢迎页保留打开仓库和系统�
   assert.equal(find(en, 'Help').id, '__tauri_help_menu__')
 })
 
+test('欢迎页与仓库都能从视图菜单打开随处搜索，日志查找保留原快捷键', () => {
+  const calls = []
+  for (const s of [null, session]) {
+    const items = menu({ s, searchEverywhere: () => calls.push('search') })
+    const search = find(items, '视图', '随处搜索')
+    assert.equal(search.enabled, true)
+    search.action()
+    assert.equal(find(items, '视图', '搜索日志').enabled, !!s)
+  }
+  assert.deepEqual(calls, ['search', 'search'])
+  assert.equal(find(menu({ s: session }, 'en'), 'View', 'Search Everywhere').enabled, true)
+})
+
 test('最近仓库和分支按原始标识执行操作，菜单保留同名路径和 & 字符', () => {
   const calls = []
   const items = menu({ s: session, select: (id) => calls.push(id), branch: (ref) => calls.push(ref) })
@@ -103,6 +116,7 @@ test('macOS 菜单跟随面板和源码查找状态，弹窗、后台任务和�
     assert.equal(find(pending, 'Git', label).enabled, false)
   for (const state of [{ dialogOpen: true }, { busy: true }]) {
     const blocked = menu({ s: session, ...state })
+    assert.equal(find(blocked, '视图', '随处搜索').enabled, false)
     assert.equal(find(blocked, '文件', '打开…').enabled, false)
     assert.equal(find(blocked, 'Git', '推送…').enabled, false)
   }

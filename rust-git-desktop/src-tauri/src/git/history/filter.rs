@@ -45,13 +45,23 @@ impl HistoryFilter {
             .map(Some)
             .map_err(|_| "invalid_regex".into())
     }
-    fn matches(&self, c: &Commit, pattern: Option<&Regex>, dirs: &BTreeSet<String>) -> bool {
+    fn matches(
+        &self,
+        c: &Commit,
+        pattern: Option<&Regex>,
+        dirs: &BTreeSet<String>,
+        search_author: bool,
+    ) -> bool {
         (self.author.is_empty() || self.author == c.author)
             && self.since.is_none_or(|time| c.timestamp >= time)
             && self.until.is_none_or(|time| c.timestamp < time)
             && (self.directory.is_empty() || dirs.contains(&self.directory))
-            && pattern
-                .is_none_or(|p| p.is_match(&c.title) || p.is_match(&c.body) || p.is_match(&c.oid))
+            && pattern.is_none_or(|p| {
+                p.is_match(&c.title)
+                    || p.is_match(&c.body)
+                    || p.is_match(&c.oid)
+                    || search_author && p.is_match(&c.author)
+            })
     }
 }
 
@@ -195,8 +205,31 @@ impl Repository {
     pub fn search_history(
         &self,
         reference: Option<&str>,
+        offset: usize,
+        filter: &HistoryFilter,
+    ) -> GitResult<History> {
+        self.filtered_history(reference, offset, filter, false, || false)
+    }
+
+    pub fn search_commits(
+        &self,
+        query: String,
+        cancelled: impl FnMut() -> bool,
+    ) -> GitResult<History> {
+        let filter = HistoryFilter {
+            text: query,
+            ..Default::default()
+        };
+        self.filtered_history(None, 0, &filter, true, cancelled)
+    }
+
+    fn filtered_history(
+        &self,
+        reference: Option<&str>,
         mut offset: usize,
         filter: &HistoryFilter,
+        search_author: bool,
+        mut cancelled: impl FnMut() -> bool,
     ) -> GitResult<History> {
         let pattern = filter.pattern()?;
         if !filter.ascending
@@ -230,7 +263,12 @@ impl Repository {
             !filter.directory.is_empty(),
             filter.ascending,
             |c, dirs| {
-                if !filter.matches(&c, pattern.as_ref(), dirs) {
+                if cancelled() {
+                    // Stop the Git child through scan_history's normal early exit.
+                    result.commits.clear();
+                    return Ok(false);
+                }
+                if !filter.matches(&c, pattern.as_ref(), dirs, search_author) {
                     return Ok(true);
                 }
                 if offset > 0 {

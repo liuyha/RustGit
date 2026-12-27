@@ -1,0 +1,213 @@
+:root [data-slot='dialog-overlay']:has(+ .search-everywhere) {
+  background: #11182718;
+}
+:root [data-slot='dialog-content'].search-everywhere {
+  top: min(15dvh, 128px);
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: min(740px, 100vw - 24px);
+  max-width: none;
+  max-height: 80dvh;
+  padding: 0;
+  overflow: hidden;
+  border-color: var(--color-input);
+  border-radius: 10px;
+  background: var(--color-popover);
+  color: var(--color-popover-foreground);
+}
+.search-scope,
+.search-scope [role='tablist'],
+.search-scope label,
+.search-query,
+.search-footer {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.search-scope {
+  justify-content: space-between;
+  padding: 0 14px 0 6px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.search-scope [role='tablist'] {
+  flex-shrink: 1;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.search-scope button {
+  padding: 10px 11px;
+  color: var(--muted);
+}
+.search-scope button:hover,
+.search-query button:hover {
+  background: var(--hover);
+}
+.search-scope button[aria-selected='true'] {
+  font-weight: 600;
+  color: var(--color-foreground);
+  box-shadow: inset 0 -3px var(--blue);
+}
+.search-scope label {
+  gap: 6px;
+  margin-left: 8px;
+  font-size: 0.92em;
+  cursor: pointer;
+  accent-color: var(--color-primary);
+}
+.search-query {
+  gap: 6px;
+  color: var(--icon);
+  padding: 0 12px 0 16px;
+  min-height: max(44px, 2.6em);
+  border-bottom: 1px solid var(--line);
+}
+.search-query input {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-foreground);
+  font-size: 1.17em;
+  outline: none;
+  margin-left: 4px;
+}
+.search-query button,
+.search-icon,
+.search-type {
+  display: grid;
+  place-items: center;
+}
+.search-query button {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+}
+.search-query button[aria-pressed='true'] {
+  background: var(--select);
+  color: var(--active-foreground);
+}
+.search-list {
+  min-height: 0;
+  max-height: min(400px, 51dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  scroll-padding: 5px;
+}
+.search-list [role='option'] {
+  display: flex;
+  align-items: center;
+  min-height: max(25px, 1.9em);
+  padding: 2px 9px;
+  gap: 6px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.search-list [aria-selected='true'] {
+  background: var(--select);
+  color: var(--color-foreground);
+}
+.search-icon {
+  width: 18px;
+  flex-shrink: 0;
+  color: var(--icon);
+}
+.search-icon .repo-icon {
+  width: 17px;
+  height: 17px;
+  font-size: 10px;
+}
+.search-type {
+  width: 15px;
+  height: 15px;
+  font: bold 11px/1 var(--font-sans);
+  border-radius: 50%;
+  color: #1c508a;
+  background: #9dcaff;
+}
+.search-type.symbol {
+  background: #d5bafa;
+  color: #613394;
+}
+.search-type.text {
+  width: 13px;
+  height: 13px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--icon);
+  font-size: 10px;
+}
+.search-name,
+.search-detail {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: pre;
+}
+.search-detail,
+.search-everywhere kbd,
+.search-footer,
+.search-empty {
+  font-size: 0.92em;
+  color: var(--muted);
+}
+.search-name {
+  flex: 0 1 auto;
+}
+.search-detail {
+  margin-left: auto;
+  flex: 0 0 auto;
+  max-width: 44%;
+}
+.search-list kbd {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.search-more .search-name,
+.search-more .search-icon {
+  color: var(--link, var(--active-foreground));
+}
+.search-list mark {
+  background: transparent;
+  color: var(--link, var(--active-foreground));
+  font-weight: 700;
+}
+.search-empty {
+  min-height: 86px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+.search-footer {
+  gap: 5px;
+  padding: 8px 14px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  overflow: hidden;
+}
+.search-footer kbd {
+  color: var(--color-foreground);
+  font-family: inherit;
+  font-weight: 500;
+}
+.search-footer kbd:not(:first-child) {
+  margin-left: 12px;
+}
+@media (max-width: 700px) {
+  .search-scope button {
+    padding-inline: 7px;
+  }
+  .search-scope label,
+  .search-footer > span {
+    display: none;
+  }
+  .search-detail {
+    max-width: 34%;
+  }
+  .search-footer {
+    flex-wrap: wrap;
+  }
+}

@@ -35,9 +35,12 @@ import { api, native } from './api'
 import { mac, modifier } from './platform'
 import { explain } from './errors'
 import { conflictFiles } from './integration'
-import { Toolbar } from './Toolbar'
+import { Toolbar, type ToolbarProps } from './Toolbar'
+import { SearchEverywhere } from './SearchEverywhere'
+import { useDoubleShift } from './useDoubleShift'
 import type { TrayPage } from './trayMenu'
 import { Editor } from './Editor'
+import type { SearchJump, SourcePosition } from './search'
 import { CommitPanel } from './CommitPanel'
 import { RepositoryPanel } from './RepositoryPanel'
 import { StatusLocations } from './RepositoryLocations'
@@ -409,6 +412,8 @@ export function App() {
   const v = s?.saved.view
   const [width, setWidth] = useState(window.innerWidth)
   const [drawer, setDrawer] = useState<'left' | View['rightPanel'] | null>(null)
+  const [jump, setJump] = useState<SearchJump>()
+  const recentFiles = useRef(new Map<string, string[]>())
   const [trayPage, setTrayPage] = useState<TrayPage>()
   const { terminals, setTerminals } = a
   const narrow = width < 600
@@ -488,12 +493,13 @@ export function App() {
     else if (remote) show({ kind: 'branch', preset: name, oid: remote.oid, remote: remote.name })
     else toast.error(explain(t, 'invalid_ref'))
   }
-  function file(path: string) {
+  function file(path: string, position?: SourcePosition) {
     if (!v) return
     if (path && v.tabs.length >= 100 && !v.tabs.includes(path)) {
       toast(t('请先关闭部分文件标签。', 'Close some tabs first.'))
       return
     }
+    setJump(position ? { kind: 'source', path, ...position } : undefined)
     a.setTarget(null)
     setDrawer(null)
     view({
@@ -541,7 +547,21 @@ export function App() {
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [])
-  useEffect(() => setDrawer(null), [s?.workspace.id])
+  const id = s?.workspace.id
+  useEffect(() => {
+    setDrawer(null)
+    setJump(undefined)
+  }, [id])
+  useEffect(() => {
+    if (!id || !v?.activeFile) return
+    const paths = recentFiles.current.get(id) ?? []
+    recentFiles.current.set(
+      id,
+      [v.activeFile, ...paths.filter((path) => path !== v.activeFile)].slice(0, 30),
+    )
+  }, [id, v?.activeFile])
+  const searchEverywhere = () => show({ kind: 'search' })
+  useDoubleShift(!a.modal && !busy, searchEverywhere)
   // Wait for the selected workspace to render so its own tabs and layout are used.
   useEffect(() => {
     if (!trayPage) return
@@ -594,57 +614,54 @@ export function App() {
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
   })
-  const id = s?.workspace.id
   const leftLimit = Math.min(600, Math.floor(width * (stacked ? 0.32 : 0.25)))
   const rightLimit = Math.min(720, Math.floor(width * 0.33))
   const leftSize = left && !narrow ? Math.min(v!.leftWidth, leftLimit) : 0
   const rightSize = right && !narrow && !stacked ? Math.min(v!.rightWidth, rightLimit) : 0
+  const toolbar: ToolbarProps = {
+    s: screen,
+    stripes,
+    busy,
+    dialogOpen: !!a.modal,
+    diffOpen: !!a.target,
+    storageError: !!boot.storageError,
+    detailsVisible,
+    catalog: boot.catalog,
+    open,
+    create,
+    clone: () => show({ kind: 'clone' }),
+    select: a.select,
+    openTrayPage: (id, page) => {
+      if (id === s?.workspace.id) setTrayPage(page)
+      else a.select(id, () => setTrayPage(page))
+    },
+    remove: (workspace) => show({ kind: 'remove', workspace }),
+    locate: (workspace) => show({ kind: 'locate', workspace }),
+    unavailable: a.unavailable,
+    refresh,
+    branch: checkout,
+    integrate: show,
+    push: () => a.review('push'),
+    sync: (kind) => a.review(kind),
+    settings,
+    changeLanguage: a.changeLanguage,
+    help: (page) => show({ kind: 'help', page }),
+    focusCommit,
+    compact: () => void a.apply({ ...a.settings, compact: !a.settings.compact }, false, false),
+    goLog: () => file(''),
+    details: toggleDetails,
+    searchEverywhere,
+    focusLog,
+    toggle,
+    resetLayout: () => {
+      setDrawer(null)
+      void a.apply({ ...a.settings, left: true, right: true, compact: false, details: true }, true, false)
+    },
+  }
   return (
     <TextContext.Provider value={t}>
       <div className={a.settings.compact ? 'app compact' : 'app'} data-stripes={stripes}>
-        <Toolbar
-          s={screen}
-          stripes={stripes}
-          busy={busy}
-          dialogOpen={!!a.modal}
-          diffOpen={!!a.target}
-          storageError={!!boot.storageError}
-          detailsVisible={detailsVisible}
-          catalog={boot.catalog}
-          open={open}
-          create={create}
-          clone={() => show({ kind: 'clone' })}
-          select={a.select}
-          openTrayPage={(id, page) => {
-            if (id === s?.workspace.id) setTrayPage(page)
-            else a.select(id, () => setTrayPage(page))
-          }}
-          remove={(workspace) => show({ kind: 'remove', workspace })}
-          locate={(workspace) => show({ kind: 'locate', workspace })}
-          unavailable={a.unavailable}
-          refresh={refresh}
-          branch={checkout}
-          integrate={show}
-          push={() => a.review('push')}
-          sync={(kind) => a.review(kind)}
-          settings={settings}
-          changeLanguage={a.changeLanguage}
-          help={(page) => show({ kind: 'help', page })}
-          focusCommit={focusCommit}
-          compact={() => void a.apply({ ...a.settings, compact: !a.settings.compact }, false, false)}
-          goLog={() => file('')}
-          details={toggleDetails}
-          focusLog={focusLog}
-          toggle={toggle}
-          resetLayout={() => {
-            setDrawer(null)
-            void a.apply(
-              { ...a.settings, left: true, right: true, compact: false, details: true },
-              true,
-              false,
-            )
-          }}
-        />
+        <Toolbar {...toolbar} />
         {stripes && v && (
           <div className="tool-stripe">
             <SidebarTools
@@ -737,6 +754,8 @@ export function App() {
                 />
               )}
               <Editor
+                jump={jump}
+                onJumped={() => setJump(undefined)}
                 inert={!!drawer}
                 toggleLog={(option) =>
                   void a.apply({ ...a.settings, [option]: !a.settings[option] }, false, false)
@@ -831,6 +850,23 @@ export function App() {
         )}
         <Status app={a} stripes={stripes} />
       </div>
+      {a.modal?.kind === 'search' && (
+        <SearchEverywhere
+          toolbar={toolbar}
+          recent={id ? recentFiles.current.get(id) : undefined}
+          close={a.close}
+          onFile={file}
+          onDiff={openDiff}
+          onHistory={(ref, oid) => {
+            setDrawer(null)
+            a.setTarget(null)
+            updatePanel({ activeFile: null, terminal: 'hidden', details: true })
+            a.setFilter(ref)
+            setJump(oid ? { kind: 'commit', oid } : { kind: 'ref' })
+          }}
+          onSettings={(page) => show({ kind: 'settings', page })}
+        />
+      )}
       <AppDialogs
         app={a}
         width={width}

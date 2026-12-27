@@ -27,6 +27,7 @@ import {
 } from 'lucide-react'
 import { bounds, type Facets } from './logFilter'
 import { api } from './api'
+import type { HistoryJump } from './search'
 import { explain } from './errors'
 import { useText } from './localeContext'
 import { FileIcon } from './FileIcon'
@@ -246,6 +247,8 @@ const Details = memo(function Details({
 })
 
 type Props = {
+  jump?: HistoryJump
+  onJumped: () => void
   rowHeight: number
   hidden: boolean
   children: ReactNode
@@ -259,6 +262,8 @@ type Props = {
   compare: (left: string, right: string) => void
 }
 export function LogView({
+  jump,
+  onJumped,
   rowHeight,
   s,
   toggleLog,
@@ -286,9 +291,9 @@ export function LogView({
   const [days, setDays] = useState(0)
   const [ascending, setAscending] = useState(false)
   const [selected, setSelected] = useState('')
+  const [locateRequest, setLocateRequest] = useState(0)
   const request = useRef(0)
-  const revealHead = useRef(false)
-  const focusSelection = useRef(false)
+  const reveal = useRef<'focus' | 'scroll' | null>(null)
   const showSelected = useEventCallback(() => update({ details: true, terminal: 'hidden' }))
   const openFile = useEventCallback(open)
   const [matchCase, setMatchCase] = useState(false)
@@ -356,9 +361,12 @@ export function LogView({
     const token = ++request.current
     setLoading(true)
     setError('')
+    const destination = jump?.kind === 'commit' ? jump.oid : base.oid
+    const anchor =
+      direction === 'initial' && !filtered && !ascending ? (destination ?? undefined) : undefined
     try {
       const next = await api.history(id, filter, offset, {
-        anchor: direction === 'initial' && !filtered && !ascending ? (base.oid ?? undefined) : undefined,
+        anchor,
         text: query,
         author,
         matchCase,
@@ -368,7 +376,7 @@ export function LogView({
         ...bounds(days),
       })
       if (token !== request.current) return
-      revealHead.current = direction === 'initial' && !filtered && !ascending
+      reveal.current = jump ? 'focus' : anchor ? 'scroll' : null
       setPage((p) =>
         direction === 'initial'
           ? next.commits
@@ -380,22 +388,25 @@ export function LogView({
       if (direction !== 'older') {
         setStart(next.offset)
         setPrevious(next.previous)
-        setSelected(
-          direction === 'initial' &&
-            !filtered &&
-            !ascending &&
-            next.commits.some((c) => c.oid === base.oid)
-            ? base.oid!
-            : (next.commits[0]?.oid ?? ''),
-        )
+        setSelected(next.commits.find((c) => c.oid === anchor)?.oid ?? next.commits[0]?.oid ?? '')
         if (list.current) list.current.scrollTop = 0
       }
     } catch (e) {
       if (token === request.current) setError(String(e))
     } finally {
-      if (token === request.current) setLoading(false)
+      if (token === request.current) {
+        setLoading(false)
+        if (jump) onJumped()
+      }
     }
   }
+  // A new jump must reload even when the ref and filters haven't changed.
+  // Consuming it must leave the requested history page in place.
+  useLayoutEffect(() => {
+    if (!jump) return
+    resetConditions()
+    setLocateRequest((n) => n + 1)
+  }, [jump])
   useEffect(() => {
     setPage([])
     setPrevious(null)
@@ -408,7 +419,7 @@ export function LogView({
       clearTimeout(timeout)
       request.current++
     }
-  }, [historyKey, filter, query, author, directory, days, matchCase, regex, ascending])
+  }, [historyKey, filter, query, author, directory, days, matchCase, regex, ascending, locateRequest])
   useEffect(() => {
     resetConditions()
   }, [id, base.branch, base.oid])
@@ -429,12 +440,12 @@ export function LogView({
   const compareCommits = useEventCallback(compare)
   const { viewport: list, indices } = useRowWindow(rows.length, rowHeight, activeIndex)
   useLayoutEffect(() => {
-    if (!focusSelection.current) return
-    focusSelection.current = false
+    if (!reveal.current) return
     const row = list.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')
-    row?.focus({ preventScroll: true })
+    if (reveal.current === 'focus') row?.focus({ preventScroll: true })
     row?.scrollIntoView({ block: 'nearest' })
-  }, [activeIndex, list])
+    reveal.current = null
+  }, [activeIndex, list, rows])
   const refs = useMemo(() => {
     const map = new Map<string, string[]>()
     for (const r of references) {
@@ -457,17 +468,12 @@ export function LogView({
   function locate() {
     resetConditions()
     setFilter(null)
+    if (base.oid && !page.some((c) => c.oid === base.oid)) setLocateRequest((n) => n + 1)
     setSelected(base.oid ?? '')
     requestAnimationFrame(() =>
       list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }),
     )
   }
-  useEffect(() => {
-    if (!revealHead.current || loading) return
-    revealHead.current = false
-    if (selected === base.oid)
-      list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' })
-  }, [loading, selected, base.oid, rows, list])
   const dateFormat = useMemo(
     () =>
       new Intl.DateTimeFormat(t.locale === 'zh' ? 'zh-CN' : 'en-GB', {
@@ -529,7 +535,7 @@ export function LogView({
               if (next !== undefined) {
                 e.preventDefault()
                 if (index !== next) {
-                  focusSelection.current = true
+                  reveal.current = 'focus'
                   setSelected(rows[next].oid)
                 }
               } else if (e.key === 'Enter') {
