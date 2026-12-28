@@ -20,6 +20,7 @@ import {
   Info,
   LoaderCircle,
   Palette,
+  PanelRightClose,
   RefreshCw,
   Sparkles,
   SquareTerminal,
@@ -28,7 +29,7 @@ import {
 } from 'lucide-react'
 import { Toaster, toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Tool, Menu, RepoIcon } from './ui'
+import { Tool, RepoIcon } from './ui'
 import { TextContext } from './localeContext'
 import { AppDialogs } from './AppDialogs'
 import { api, native } from './api'
@@ -38,7 +39,7 @@ import { conflictFiles } from './integration'
 import { Toolbar, type ToolbarProps } from './Toolbar'
 import { SearchEverywhere } from './SearchEverywhere'
 import { useDoubleShift } from './useDoubleShift'
-import type { TrayPage } from './trayMenu'
+import type { TrayTarget } from './trayMenu'
 import { Editor } from './Editor'
 import type { SearchJump, SourcePosition } from './search'
 import { CommitPanel } from './CommitPanel'
@@ -196,7 +197,7 @@ function Welcome({ app: a }: { app: Workbench }) {
   )
 }
 
-function Status({ app: a, stripes }: { app: Workbench; stripes: boolean }) {
+function Status({ app: a, children }: { app: Workbench; children?: React.ReactNode }) {
   const { t, session: s, busy } = a
   const snap = s?.snapshot
   const syncIssue = snap && syncBlock(snap)
@@ -262,44 +263,42 @@ function Status({ app: a, stripes }: { app: Workbench; stripes: boolean }) {
           )}
         </>
       )}
-      {!stripes && <Notifications app={a} />}
+      {children}
     </footer>
   )
 }
 
-function Notifications({ app: a }: { app: Workbench }) {
+function Notifications({ app: a, close }: { app: Workbench; close: () => void }) {
   const { t } = a
+  const title = t('通知', 'Notifications')
   return (
-    <Menu
-      trigger={
-        <Tool
-          className="relative"
-          icon={Bell}
-          label={t('通知', 'Notifications')}
-          caption={t('通知', 'Alerts')}
-        >
-          {!!a.notifications.length && (
-            <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
-          )}
-        </Tool>
-      }
+    <aside
+      tabIndex={-1}
+      aria-label={title}
+      className="right-panel notification-panel flex min-h-0 min-w-0 flex-col border-l"
     >
-      <div className="flex w-[min(320px,80vw)] items-center gap-2 px-2 py-1">
-        <b>{t('通知', 'Notifications')}</b>
+      <div className="panel-title border-b">
+        <h2 className="mr-auto">{title}</h2>
         <button
-          className="ml-auto text-xs text-primary disabled:text-muted-foreground"
+          className="text-xs text-(--link) disabled:text-muted-foreground"
           disabled={!a.notifications.length}
           onClick={a.clearNotifications}
         >
           {t('清空', 'Clear')}
         </button>
+        <Tool
+          icon={PanelRightClose}
+          label={t('隐藏通知面板', 'Hide notifications')}
+          caption={t('隐藏', 'Hide')}
+          onClick={close}
+        />
       </div>
       {!a.notifications.length ? (
         <div className="empty">{t('暂无通知', 'No notifications')}</div>
       ) : (
-        <ol className="max-h-[60vh] w-[min(320px,80vw)] overflow-auto">
+        <ol className="min-h-0 flex-1 overflow-auto select-text">
           {a.notifications.map((event) => (
-            <li className="border-t px-2 py-2 text-sm" key={event.id}>
+            <li className="border-b px-4 py-3" key={event.id}>
               <div className="mb-1 flex gap-2 text-xs text-muted-foreground">
                 <span className="truncate">{event.repo}</span>
                 <time className="ml-auto">
@@ -315,7 +314,7 @@ function Notifications({ app: a }: { app: Workbench }) {
           ))}
         </ol>
       )}
-    </Menu>
+    </aside>
   )
 }
 
@@ -354,7 +353,7 @@ function Messages({ app: a }: { app: Workbench }) {
     text = previous
       ? t('原分支为 ', 'Previous branch ') +
         (previous.branch ?? 'HEAD') +
-        t('，已保留说明，请重新勾选变更。', '. Draft preserved. Review your selection again.')
+        t('，已保留提交消息，请重新勾选变更。', '. Draft preserved. Review your selection again.')
       : t(
           '已恢复 ' +
             s.saved.commit.selection.length +
@@ -415,17 +414,19 @@ export function App() {
   const v = s?.saved.view
   const [width, setWidth] = useState(window.innerWidth)
   const [drawer, setDrawer] = useState<'left' | View['rightPanel'] | null>(null)
+  const [welcomeNotifications, setWelcomeNotifications] = useState(false)
   const [jump, setJump] = useState<SearchJump>()
   const recentFiles = useRef(new Map<string, string[]>())
-  const [trayPage, setTrayPage] = useState<TrayPage>()
+  const [tray, setTray] = useState<{ id: string; target: TrayTarget }>()
   const { terminals, setTerminals } = a
   const narrow = width < 600
-  const stacked = !narrow && width < 970
   const stripes = width >= 1120 && !!s
   const left = narrow ? drawer === 'left' : v?.showLeft
   let right = v?.showRight ? v.rightPanel : null
   if (narrow) right = drawer === 'left' ? null : drawer
-  if (a.generation && !a.modal) right = 'commit'
+  if (a.generation && !a.modal && !a.autoCommit) right = 'commit'
+  const stacked = width < 970 && (!narrow || right === 'notifications')
+  const overlay = !!drawer && drawer !== 'notifications'
   const screen =
     s && v
       ? {
@@ -471,6 +472,23 @@ export function App() {
     else if (side === 'left') view({ showLeft: !left })
     else view({ showRight: right !== side, rightPanel: side })
   }
+  const toggleNotifications = () =>
+    s ? toggle('notifications') : setWelcomeNotifications(!welcomeNotifications)
+  const bell = (
+    <Tool
+      className="relative"
+      icon={Bell}
+      label={t('通知', 'Notifications')}
+      caption={t('通知', 'Alerts')}
+      data-panel="notifications"
+      aria-pressed={s ? right === 'notifications' : welcomeNotifications}
+      onClick={toggleNotifications}
+    >
+      {!!a.notifications.length && (
+        <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
+      )}
+    </Tool>
+  )
   function checkout(ref?: string, current = s) {
     if (!current || busy) return
     if (!ref) {
@@ -570,15 +588,26 @@ export function App() {
   useDoubleShift(!a.modal && !busy, searchEverywhere)
   // Wait for the selected workspace to render so its own tabs and layout are used.
   useEffect(() => {
-    if (!trayPage) return
-    if (trayPage === 'log') file('')
-    else if (trayPage === 'changes') focusCommit()
-    else {
+    if (!tray) return
+    setTray(undefined)
+    if (!s || tray.id !== id) return
+    const { target } = tray
+    if (target === 'log') file('')
+    else if (target === 'outgoing') a.review('push')
+    else if (target === 'project') {
       view({ sidebar: 'project', showLeft: true })
       if (narrow) setDrawer('left')
+    } else {
+      focusCommit()
+      if (target === 'plan') {
+        if (a.amend) toast(explain(t, 'tray_amend'))
+        else if (Object.keys(s.saved.commit.hunks).length) toast(explain(t, 'whole_only'))
+        else if (!s.saved.commit.plan) toast(explain(t, 'stale_plan'))
+        else if (a.commit({ lastMode: 'batch' }))
+          show({ kind: 'batches', proposal: a.trayPlan?.proposal })
+      }
     }
-    setTrayPage(undefined)
-  }, [trayPage])
+  }, [tray])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.isComposing || a.modal || busy) return
@@ -637,9 +666,15 @@ export function App() {
     create,
     clone: () => show({ kind: 'clone' }),
     select: a.select,
-    openTrayPage: (id, page) => {
-      if (id === s?.workspace.id) setTrayPage(page)
-      else a.select(id, () => setTrayPage(page))
+    quit: a.quit,
+    trayCommit: a.trayCommit,
+    trayStatus: a.trayStatus,
+    trayPlanId: a.trayPlan?.tray,
+    canCancelTray: a.canCancelTray,
+    cancelGeneration: a.cancelGeneration,
+    openTrayTarget: (id, target) => {
+      if (id === s?.workspace.id) setTray({ id, target })
+      else a.select(id, () => setTray({ id, target }))
     },
     remove: (workspace) => show({ kind: 'remove', workspace }),
     locate: (workspace) => show({ kind: 'locate', workspace }),
@@ -651,7 +686,6 @@ export function App() {
     push: () => a.review('push'),
     sync: (kind) => a.review(kind),
     settings,
-    changeLanguage: a.changeLanguage,
     help: (page) => show({ kind: 'help', page }),
     focusCommit,
     compact: () => void a.apply({ ...a.settings, compact: !a.settings.compact }, false, false),
@@ -710,7 +744,7 @@ export function App() {
                     : undefined,
               }}
             >
-              {drawer && (
+              {overlay && (
                 <button
                   className="drawer-cover"
                   aria-label={t('关闭面板', 'Close panel')}
@@ -764,7 +798,7 @@ export function App() {
                 key={id}
                 jump={jump}
                 onJumped={() => setJump(undefined)}
-                inert={!!drawer}
+                inert={overlay}
                 toggleLog={(option) =>
                   void a.apply({ ...a.settings, [option]: !a.settings[option] }, false, false)
                 }
@@ -777,6 +811,15 @@ export function App() {
                 filter={a.filter}
                 setFilter={a.setFilter}
                 refresh={refresh}
+                logActions={{
+                  readOnly: busy || !!boot.storageError,
+                  open: show,
+                  push: (through) => a.review('push', false, { through }),
+                  jump: (oid) => {
+                    a.setFilter(null)
+                    setJump({ kind: 'commit', oid })
+                  },
+                }}
                 onBranch={(oid) => show({ kind: 'branch', oid })}
                 compare={(left, right, path) => show({ kind: 'compare', left, right, path })}
                 resolve={(path) => show({ kind: 'conflicts', path })}
@@ -802,6 +845,7 @@ export function App() {
                   resize={(rightWidth) => view({ rightWidth })}
                 />
               )}
+              {right === 'notifications' && <Notifications app={a} close={toggleNotifications} />}
               {right === 'repository' && (
                 <RepositoryPanel
                   key={'info:' + id}
@@ -833,7 +877,10 @@ export function App() {
               )}
             </div>
           ) : (
-            <Welcome app={a} />
+            <div className="welcome-layout">
+              <Welcome app={a} />
+              {welcomeNotifications && <Notifications app={a} close={toggleNotifications} />}
+            </div>
           )}
         </div>
         {stripes && (
@@ -854,10 +901,10 @@ export function App() {
               data-panel="repository"
               onClick={() => toggle('repository')}
             />
-            <Notifications app={a} />
+            {bell}
           </div>
         )}
-        <Status app={a} stripes={stripes} />
+        <Status app={a}>{!stripes && bell}</Status>
       </div>
       {a.modal?.kind === 'search' && (
         <SearchEverywhere
@@ -888,6 +935,11 @@ export function App() {
       />
       <Toaster
         position={mac ? 'bottom-right' : 'bottom-center'}
+        offset={{
+          right: rightSize + (stripes ? 78 : 18),
+          bottom: stacked && right ? 'calc(38dvh + 40px)' : 40,
+        }}
+        mobileOffset={{ bottom: stacked && right ? 'calc(38dvh + 40px)' : right === 'commit' ? 90 : 40 }}
         closeButton
         icons={{
           close: (

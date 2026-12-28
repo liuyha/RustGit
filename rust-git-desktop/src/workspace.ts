@@ -113,7 +113,7 @@ export type Preparation = {
 export type View = {
   changeLists?: ChangeList[]
   sidebar: 'branches' | 'project'
-  rightPanel: 'commit' | 'repository'
+  rightPanel: 'commit' | 'repository' | 'notifications'
   tabs: string[]
   expanded: string[]
   compactFolders: boolean
@@ -174,6 +174,7 @@ type Remote = {
 }
 export type PushReview = {
   base: Base
+  through?: string
   remote: string
   target: string
   endpoint: string
@@ -267,6 +268,21 @@ export function validDraftEdit({ draft, amendDraft, plan }: Partial<Preparation>
 export function signedMessage(text: string, trailer: string) {
   if (/^Signed-off-by:\s*\S/im.test(text) || !text.trim()) return text
   return text.trimEnd() + (/\n[\w-]+: [^\n]+$/.test(text.trimEnd()) ? '\n' : '\n\n') + trailer
+}
+
+export function signPreparation(c: Preparation, trailer: string, amend: boolean): Partial<Preparation> {
+  if (c.lastMode === 'batch' && c.plan)
+    return {
+      plan: {
+        ...c.plan,
+        batches: c.plan.batches.map((b) =>
+          b.enabled ? { ...b, message: signedMessage(b.message, trailer) } : b,
+        ),
+      },
+    }
+  return amend
+    ? { amendDraft: signedMessage(c.amendDraft ?? '', trailer) }
+    : { draft: signedMessage(c.draft, trailer) }
 }
 
 export function chooseHunks(

@@ -67,7 +67,10 @@ export function changeCommands(
   const openDirectory = () =>
     void api.openProjectDirectory(id, path!).catch((e) => toast.error(explain(a.t, e)))
   const actions = {
-    rollback: { disabled: disabled || !whole, onSelect: () => a.review('rollback', false, selection) },
+    rollback: {
+      disabled: disabled || !whole,
+      onSelect: () => a.review('rollback', false, { rollbackSelection: selection }),
+    },
     move: { disabled: readOnly || unavailable, onSelect: () => editList('move') },
     diff: { disabled: !paths.length || conflict, onSelect: () => open(paths[0], paths) },
     source: {
@@ -161,10 +164,11 @@ export function ChangeMenu({
                 <Menu.Item
                   disabled={disabled}
                   onSelect={() => {
-                    a.commit({
+                    const selected = a.commit({
                       selection,
                       lastMode: prep.lastMode === 'batch' ? 'normal' : prep.lastMode,
                     })
+                    if (!selected) return
                     if ((a.amend ? prep.amendDraft : prep.draft)?.split('\n')[0].trim())
                       a.review('commit')
                     else requestAnimationFrame(() => document.getElementById('commit-message')?.focus())

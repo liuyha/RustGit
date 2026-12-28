@@ -91,7 +91,7 @@ test('最近仓库和分支按原始标识执行操作，菜单保留同名路�
   ])
 })
 
-test('仓库信息与提交面板共用右栏，视图菜单只选中正在显示的面板', () => {
+test('通知、仓库信息与提交面板共用右栏，视图菜单只选中正在显示的面板', () => {
   const calls = []
   const items = menu({
     s: { ...session, saved: { view: { showRight: true, rightPanel: 'repository' } } },
@@ -101,7 +101,15 @@ test('仓库信息与提交面板共用右栏，视图菜单只选中正在显�
   assert.equal(find(items, '视图', '提交面板').checked, false)
   find(items, '视图', '提交面板').action()
   find(items, '视图', '仓库信息').action()
-  assert.deepEqual(calls, ['commit', 'repository'])
+  const notifications = find(items, '视图', '通知')
+  assert.equal(notifications.checked, false)
+  notifications.action()
+  const next = menu({
+    s: { ...session, saved: { view: { showRight: true, rightPanel: 'notifications' } } },
+  })
+  assert.equal(find(next, '视图', '通知').checked, true)
+  assert.equal(find(next, '视图', '仓库信息').checked, false)
+  assert.deepEqual(calls, ['commit', 'repository', 'notifications'])
 })
 
 test('macOS 菜单跟随面板和源码查找状态，弹窗、后台任务和待核对操作限制相应命令', () => {

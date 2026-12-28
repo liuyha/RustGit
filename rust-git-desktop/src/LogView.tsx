@@ -1,4 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ContextMenu } from 'radix-ui'
+import { toast } from 'sonner'
+import { LogMenu } from './LogMenu'
+import type { LogActions } from './revisions'
 import { useEventCallback } from './useEventCallback'
 import { rowDestination, useRowWindow } from './useRowWindow'
 import {
@@ -247,6 +251,7 @@ const Details = memo(function Details({
 })
 
 type Props = {
+  actions: LogActions
   jump?: HistoryJump
   onJumped: () => void
   rowHeight: number
@@ -262,6 +267,7 @@ type Props = {
   compare: (left: string, right: string) => void
 }
 export function LogView({
+  actions,
   jump,
   onJumped,
   rowHeight,
@@ -291,6 +297,7 @@ export function LogView({
   const [days, setDays] = useState(0)
   const [ascending, setAscending] = useState(false)
   const [selected, setSelected] = useState('')
+  const [context, setContext] = useState<Commit>()
   const [locateRequest, setLocateRequest] = useState(0)
   const request = useRef(0)
   const reveal = useRef<'focus' | 'scroll' | null>(null)
@@ -328,6 +335,7 @@ export function LogView({
   // Changes to draft text or a worktree file do not invalidate the commit list.
   const historyKey = useMemo(() => JSON.stringify([id, base, references]), [id, base, references])
   useEffect(() => {
+    setContext(undefined)
     setFacets(undefined)
     setFacetsError('')
     return () => {
@@ -436,6 +444,27 @@ export function LogView({
     [rows, selected],
   )
   const active = rows[activeIndex]
+  const go = useEventCallback((oid: string) => {
+    if (!page.some((entry) => entry.oid === oid)) return actions.jump(oid)
+    reveal.current = 'focus'
+    setSelected(oid)
+  })
+  const shortcut = useEventCallback((c: Commit, key: string) => {
+    if (key === 'ArrowRight') {
+      if (c.parents.length) go(c.parents[0])
+    } else if (key === 'ArrowLeft') {
+      void api.revisionContext(id, c.oid).then(
+        ({ children }) => {
+          if (children.length) go(children[0])
+        },
+        (e) => toast.error(explain(t, e)),
+      )
+    } else if (!actions.readOnly && !s.pending && !s.snapshot.operation) {
+      if (key === 'F2' && !s.snapshot.blocked)
+        actions.open({ kind: 'revision', action: 'reword', oid: c.oid, title: c.title })
+      else if (key === 'branch') onBranch(c.oid)
+    }
+  })
   const branchFromActive = useEventCallback(() => onBranch(active.oid))
   const compareCommits = useEventCallback(compare)
   const { viewport: list, indices } = useRowWindow(rows.length, rowHeight, activeIndex)
@@ -524,7 +553,13 @@ export function LogView({
                 : setSelected(c.oid)
             }
             onDoubleClick={showSelected}
+            onContextMenu={(e) => {
+              e.currentTarget.focus({ preventScroll: true })
+              setSelected(c.oid)
+              setContext(c)
+            }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
               const next = rowDestination(
                 e.key,
                 index,
@@ -544,8 +579,28 @@ export function LogView({
               } else if ((e.ctrlKey || e.metaKey) && e.key === 'd') {
                 e.preventDefault()
                 compareCommits(c.oid, ':worktree')
-              } else if ((e.ctrlKey || e.metaKey) && e.key === 'c')
-                void copy(c.oid, t('提交号', 'Commit hash'), t)
+              } else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'c' || e.code === 'KeyC')) {
+                e.preventDefault()
+                void copy(c.oid, t('修订号', 'Revision number'), t)
+              } else if ((e.ctrlKey || e.metaKey) && e.altKey && e.code === 'KeyN') {
+                e.preventDefault()
+                shortcut(c, 'branch')
+              } else if (['ArrowRight', 'ArrowLeft', 'F2'].includes(e.key)) {
+                e.preventDefault()
+                shortcut(c, e.key)
+              } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+                e.preventDefault()
+                e.stopPropagation()
+                const { left, bottom } = e.currentTarget.getBoundingClientRect()
+                e.currentTarget.dispatchEvent(
+                  new MouseEvent('contextmenu', {
+                    bubbles: true,
+                    cancelable: true,
+                    clientX: left + 60,
+                    clientY: bottom,
+                  }),
+                )
+              }
             }}
           >
             <span />
@@ -581,6 +636,7 @@ export function LogView({
       base.branch,
       rowHeight,
       showSelected,
+      shortcut,
       compareCommits,
       showLabels,
       dateFormat,
@@ -741,7 +797,7 @@ export function LogView({
         </div>
         <div className="log-row column-labels">
           <GitCommitHorizontal className="ml-3" size={16} />
-          <span>{t('提交说明', 'Message')}</span>
+          <span>{t('提交消息', 'Message')}</span>
           <span>{t('作者', 'Author')}</span>
           <span className="date">{t('日期', 'Date')}</span>
           <span className="hash">{t('哈希', 'Hash')}</span>
@@ -758,10 +814,30 @@ export function LogView({
               {t('还有 ' + start + ' 条更新的记录 · 向前加载', start + ' newer commits · Load previous')}
             </button>
           )}
-          <div className="relative" style={{ height: rows.length * rowHeight }}>
-            <Graph indices={indices} rows={rows} head={base.oid} height={rowHeight} />
-            {entries}
-          </div>
+          <ContextMenu.Root
+            key={historyKey}
+            onOpenChange={(open) => {
+              if (!open) setContext(undefined)
+            }}
+          >
+            <ContextMenu.Trigger asChild>
+              <div className="relative" style={{ height: rows.length * rowHeight }}>
+                <Graph indices={indices} rows={rows} head={base.oid} height={rowHeight} />
+                {entries}
+              </div>
+            </ContextMenu.Trigger>
+            {context && (
+              <LogMenu
+                key={context.oid}
+                s={s}
+                commit={context}
+                actions={actions}
+                branch={() => onBranch(context.oid)}
+                compare={() => compare(context.oid, ':worktree')}
+                go={go}
+              />
+            )}
+          </ContextMenu.Root>
           {loading ? (
             <p className="empty">{t('正在读取日志…', 'Reading history…')}</p>
           ) : error ? (

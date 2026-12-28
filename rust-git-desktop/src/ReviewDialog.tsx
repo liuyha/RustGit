@@ -28,14 +28,12 @@ export function ReviewDialog({
   close,
   submit,
   running,
-  afterPush,
 }: {
   approval: Approval
   s: Session
   close: () => void
   submit: () => void
   running: boolean
-  afterPush: boolean
 }) {
   const t = useText()
   const [[group, index], setIndex] = useState([0, 0])
@@ -63,7 +61,7 @@ export function ReviewDialog({
       approval.kind === 'commit' && approval.data.amend
         ? t('核对修订内容', 'Review amended commit')
         : t('核对本地提交', 'Review local commits'),
-      afterPush ? t('先提交，再核对推送', 'Commit, then review push') : t('确认提交', 'Confirm commit'),
+      t('先提交，再核对推送', 'Commit, then review push'),
       GitCommitHorizontal,
     ],
   } as const
@@ -229,6 +227,14 @@ export function ReviewDialog({
             <Cloud size={16} />
             <span className="select-text break-all">{approval.data.endpoint}</span>
           </div>
+          {approval.data.through && (
+            <p className="text-sm">
+              {t('仅推送至所选提交（含）', 'Push up to and including ')}
+              <code className="select-text" title={approval.data.through}>
+                {shortId(approval.data.through)}
+              </code>
+            </p>
+          )}
           {!approval.data.previous && (
             <p className="notice warn">
               {t(
@@ -265,15 +271,10 @@ export function ReviewDialog({
             </p>
           )}
           <p className="notice">
-            {afterPush
-              ? t(
-                  '本次确认只创建本地提交。成功后，将列出全部待推记录并单独确认推送。',
-                  'This creates local commits. You will review all outgoing commits separately before pushing.',
-                )
-              : t(
-                  '仅提交以下内容，保留其他暂存和工作区改动。',
-                  'Only the changes below will be committed. Other staged and unstaged changes are preserved.',
-                )}
+            {t(
+              '本次确认只创建本地提交。成功后，将列出全部待推记录并单独确认推送。',
+              'This creates local commits. You will review all outgoing commits separately before pushing.',
+            )}
           </p>
           {approval.data.batches.some((b) => b.files.some((f) => staged.has(f.path))) && (
             <p className="notice warn">
@@ -344,7 +345,7 @@ export function ReviewDialog({
             {!selected && (
               <p className="m-auto text-muted-foreground">
                 {t(
-                  '仅修改提交说明，文件内容保持不变。',
+                  '仅修改提交消息，文件内容保持不变。',
                   'Only the message will change. All file contents are preserved.',
                 )}
               </p>

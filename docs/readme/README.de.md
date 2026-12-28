@@ -37,7 +37,7 @@ Verwalte mehrere Repositorys in einem Fenster. Links wählst du den Branch, in d
   <img src="images/workbench-en.png" alt="RustGit mit dem Branch search auf der linken Seite, Commit-Graph und Dateiänderungen in der Mitte und 5 von 7 ausgewählten Dateien rechts.">
 </picture>
 
-- **Repositorys verwalten.** Erstelle, klone oder öffne ein Repository. Über die macOS-Menüleiste oder den Infobereich von Windows wechselst du direkt zu den zuletzt verwendeten Projekten.
+- **Repositorys verwalten.** Erstelle, klone oder öffne ein Repository. Über die macOS-Menüleiste oder den Infobereich von Windows wechselst du direkt zu den zuletzt verwendeten Projekten. Nach dem Schließen des Fensters läuft RustGit im Hintergrund weiter. Mit **Quit RustGit** beendest du die App.
 - **Projektdateien lesen.** Code erscheint mit Syntaxhervorhebung im Stil von IntelliJ IDEA. Markdown öffnet sich in der Vorschau mit einem einklappbaren Inhaltsverzeichnis links. Mit **Source + Preview** siehst du Quelltext und Vorschau gleichzeitig.
 - **Änderungen nachverfolgen.** Filtere Commits nach Autor, Datum oder Pfad. Sieh nach, wer eine Zeile zuletzt geändert hat, und vergleiche zwei Versionen nebeneinander.
 - **Branches verwalten.** Erstelle einen Branch aus einem früheren Commit, vergleiche zwei Branches und prüfe die Merge-Vorschau. Konflikte löst du im dreispaltigen Editor.
@@ -46,7 +46,11 @@ Verwalte mehrere Repositorys in einem Fenster. Links wählst du den Branch, in d
 
 ## Commits mit KI
 
-Verbinde [Codex CLI, Claude Code, Ollama oder einen anderen Client](#ki-und-datenschutz). Die KI erstellt aus den ausgewählten Änderungen eine Commit-Nachricht oder gruppiert die Dateien vorab nach dem Zweck der Änderung. Du kannst Gruppen und Nachrichten bearbeiten. **RustGit führt Commits und Pushes erst nach deiner Bestätigung aus.**
+Verbinde [Codex CLI, Claude Code, Ollama oder einen anderen Client](#ki-und-datenschutz). Die KI erstellt aus den ausgewählten Änderungen eine Commit-Nachricht oder gruppiert die Dateien vorab nach dem Zweck der Änderung. Du kannst Gruppen und Nachrichten bearbeiten. Im Hauptfenster erstellt **Commit** sofort einen lokalen Commit. Vor einem Push prüfst du das Ziel und die ausstehenden Commits.
+
+Im Statusmenü erzeugen **Commit** und **Commit and Push** in den Modi **Normal** und **Aggregate** eine neue Nachricht für die ausgewählten Änderungen und erstellen automatisch einen lokalen Commit. **One-Click Batch Commit** generiert für jede Gruppe eine eigene Nachricht und erstellt den zugehörigen Commit nur lokal. Alle drei Aktionen laufen im Hintergrund, ohne das Hauptfenster zu öffnen.
+
+Prüfe im Menü das Remote-Repository, den Zielbranch und die noch ausstehenden Commits. Mit **Commit and Push** bestätigst du den Push des neuen Commits und aller aufgeführten Commits. RustGit führt ihn ohne weitere Rückfrage aus.
 
 Du hast die Navigation per Pfeiltasten in den Suchergebnissen ergänzt und gleich noch die Versionsnummer und die Release Notes aktualisiert. Wie verteilst du die **7 Dateien** auf Commits?
 
@@ -58,7 +62,7 @@ Du hast die Navigation per Pfeiltasten in den Suchergebnissen ergänzt und gleic
 
 ### Normaler Modus
 
-Wähle im Modus **Normal** nur die 5 Dateien für die Tastaturnavigation aus und klicke auf **Generate message**. Die Standardvorlage **Conventional commits** erzeugt einen einzeiligen Betreff. Bearbeite sie bei Bedarf und klicke auf **Commit…**, um Dateien und Diffs zu prüfen.
+Wähle im Modus **Normal** nur die 5 Dateien für die Tastaturnavigation aus und klicke auf **Generate message**. Die Standardvorlage **Conventional commits** erzeugt einen einzeiligen Betreff. Prüfe die Dateien und Diffs, passe den Betreff bei Bedarf an und klicke auf **Commit**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/commit-normal-en-dark.png">
@@ -67,7 +71,7 @@ Wähle im Modus **Normal** nur die 5 Dateien für die Tastaturnavigation aus und
 
 ### Kombinierter Commit
 
-Markiere alle 7 Dateien, wechsle zu **Aggregate** und klicke auf **Generate message**. Die KI fasst die Änderungen in einem Betreff zusammen. Darunter beschreibt sie die Tastaturnavigation und die Vorbereitungen für Version 1.4.0 in zwei Stichpunkten. Nach deiner Bestätigung erscheint ein einziger Commit im Git-Verlauf.
+Markiere alle 7 Dateien, wechsle zu **Aggregate** und klicke auf **Generate message**. Die KI fasst die Änderungen in einem Betreff zusammen. Darunter beschreibt sie die Tastaturnavigation und die Vorbereitungen für Version 1.4.0 in zwei Stichpunkten. Mit **Commit** legst du einen einzigen Commit an.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/commit-aggregate-en-dark.png">
@@ -98,8 +102,8 @@ Klicke auf **Generate all messages**. RustGit geht die markierten Gruppen ohne B
   <img src="images/commit-messages-en.png" alt="Das gesamte RustGit-Fenster mit den beiden hervorgehobenen Nachrichten rechts im Plan. Gruppe 1 hat den Betreff „💥 feat(search): navigate results with arrow keys“, Gruppe 2 den Betreff „🏰 chore(release): bump to 1.4.0 and add notes“.">
 </picture>
 
-- **Beide Gruppen jetzt committen.** Klicke auf **Commit 2 groups…**, prüfe die Änderungen und bestätige sie. Git legt zwei Commits in der angezeigten Reihenfolge an.
-- **Heute die Funktion committen, am Freitag die Version veröffentlichen.** Entferne das Häkchen bei Gruppe 2 und bestätige nur den Commit für Gruppe 1. Die Änderungen an `package.json` und `CHANGELOG.md` bleiben im Worktree.
+- **Beide Gruppen jetzt committen.** Prüfe die Änderungen und klicke auf **Commit 2 groups**. Git legt zwei Commits in der angezeigten Reihenfolge an.
+- **Heute die Funktion committen, am Freitag die Version veröffentlichen.** Entferne das Häkchen bei Gruppe 2 und klicke auf **Commit 1 group**. Die Änderungen an `package.json` und `CHANGELOG.md` bleiben im Worktree.
 
 ## Schnellstart
 
@@ -128,7 +132,7 @@ Die Desktop-App führt echte Git-Befehle aus. Öffne zum Ausprobieren ein Test-R
 
 Drücke zweimal `Shift`, um **Search Everywhere** zu öffnen. Dort kannst du nach Dateien, Symbolen, Text und Aktionen suchen oder den Git-Verlauf durchsuchen. Mit `Tab` wechselst du die Kategorie, mit `Enter` öffnest du den ausgewählten Treffer oder führst die Aktion aus.
 
-Im Sprachmenü neben dem Zahnrad kannst du Englisch, vereinfachtes Chinesisch oder die Systemsprache wählen. Die Ausgabesprache der KI lässt sich separat einstellen.
+Unter **Settings → Appearance & Behavior → Appearance & Layout → Interface language** kannst du Englisch, vereinfachtes Chinesisch oder die Systemsprache wählen. Die Ausgabesprache der KI lässt sich separat einstellen.
 
 Ein Pull setzt einen sauberen Worktree voraus und ist nur per Fast-Forward möglich. RustGit führt keine Force-Pushes aus. [Mehr zu Git-Aktionen und Schutzmaßnahmen](../../rust-git-desktop/README.md#git-操作与保护).
 

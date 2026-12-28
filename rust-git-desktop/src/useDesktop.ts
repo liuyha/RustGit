@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { showCommitNotice } from './CommitNotice'
+import { useEventCallback } from './useEventCallback'
+import type { RevisionDialog, RevisionAction } from './revisions'
 import type { ChangeAction, ChangeDialog } from './changeLists'
 import { useWorkingTree } from './useWorkingTree'
 import { projectAncestors, updateProjectPaths, type ProjectEdit } from './projectEntries'
 import type { TerminalState } from './terminalCommands'
+import type { TrayCommit } from './trayMenu'
+import { revealWindow } from './platform'
 import { missingProfile } from './aiSettings'
 import { useGeneration, type GenerationRequest } from './useGeneration'
 import { useAppearance } from './useAppearance'
@@ -16,6 +21,7 @@ import {
   conflictFiles,
   type DiffEdit,
   type IntegrationDialog,
+  type MergeApproval,
   type MergeRequest,
   type Resolution,
 } from './integration'
@@ -36,7 +42,7 @@ import {
   mergeObservation,
   repositoryGroups,
   sessionRepository,
-  signedMessage,
+  signPreparation,
   validDraftEdit,
   WorkspaceSaver,
   type Approval,
@@ -57,6 +63,7 @@ import {
 
 type ModalState =
   | IntegrationDialog
+  | RevisionDialog
   | { kind: 'search' }
   | ProjectEdit
   | ChangeDialog
@@ -71,7 +78,7 @@ type ModalState =
   | { kind: 'locate'; workspace: Workspace }
   | { kind: 'relocate'; location: Relocation }
   | { kind: 'branch'; name?: string; preset?: string; remote?: string; oid?: string }
-  | { kind: 'review'; approval: Approval; afterPush: boolean }
+  | { kind: 'review'; approval: Approval }
   | { kind: 'input' | 'changes' }
   | { kind: 'storage'; drafts: [string, Preparation][]; exiting: boolean }
 
@@ -101,12 +108,28 @@ export function useDesktop() {
     [project, session?.snapshot, session?.saved.view.changeLists, session?.pending],
   )
   const [projectRevision, setProjectRevision] = useState(0)
+  const [trayJob, setTrayJob] = useState<{ workspace: Workspace; request: TrayCommit }>()
   const [notifications, setNotifications] = useState<
-    { id: string; time: number; repo: string; message: [string, string] | string }[]
+    {
+      id: string
+      time: number
+      repo: string
+      tray?: string
+      proposal?: Grouping
+      message: [string, string] | string
+    }[]
   >([])
-  function note(message: [string, string] | string) {
-    const repo = active.current ? filename(active.current.workspace.root) : 'RustGit'
-    const event = { id: crypto.randomUUID(), time: Date.now(), repo, message }
+  function note(message: [string, string] | string, background?: Workspace, proposal?: Grouping) {
+    const workspace = background ?? active.current?.workspace
+    const repo = workspace ? filename(workspace.root) : 'RustGit'
+    const event = {
+      id: crypto.randomUUID(),
+      time: Date.now(),
+      repo,
+      message,
+      tray: background?.id,
+      proposal,
+    }
     setNotifications((list) => [event, ...list].slice(0, 8))
   }
   // Give each notification its own lifetime. Reusing an ID also reuses
@@ -140,8 +163,6 @@ export function useDesktop() {
   const saver = useRef<WorkspaceSaver | null>(null)
   const running = useRef(native)
   const initial = useRef(false)
-  const temporary = useRef(false)
-  temporary.current = !!boot.storageError
   const settings = boot.catalog.settings
   const [previewTheme, setPreviewTheme] = useState<Theme>()
   const [terminals, setTerminals] = useState<Record<string, TerminalState>>({})
@@ -328,7 +349,7 @@ export function useDesktop() {
     if (change.commit && !validDraftEdit(change.commit)) {
       toast.error(
         t(
-          '每条提交说明最多 64 KiB，且不能包含空字符。已保留原草稿。',
+          '每条提交消息最多 64 KiB，且不能包含空字符。已保留原草稿。',
           'Each message must be within 64 KiB and contain no NUL characters. Your draft is unchanged.',
         ),
         { id: 'draft-limit' },
@@ -358,7 +379,7 @@ export function useDesktop() {
   const commit = (part: Partial<Preparation>, hunk?: { path: string; stats: [number, number] }) =>
     edit({ commit: part, hunk })
 
-  async function task<T>(action: () => Promise<T>, form = false) {
+  async function task<T>(action: () => Promise<T>, form = false, background?: Workspace) {
     if (running.current || !native) return
     running.current = true
     setBusy(true)
@@ -366,7 +387,8 @@ export function useDesktop() {
     try {
       return await action()
     } catch (error) {
-      note(String(error))
+      note(String(error), background)
+      if (background) return
       if (form) setFormError(String(error))
       else if (String(error).startsWith('agent_')) {
         dismissAgentError()
@@ -444,30 +466,11 @@ export function useDesktop() {
     window.addEventListener('resize', saveGeometry)
     const unsubscribe = win.onCloseRequested(async (e) => {
       e.preventDefault()
-      if (running.current) {
-        toast(explain(lang.current, 'state_busy'))
-        return
-      }
-      running.current = true
-      setBusy(true)
-      try {
-        clearTimeout(pending)
-        await flush()
-        if (temporary.current) {
-          const drafts = await api.temporaryDrafts()
-          if (drafts.length) {
-            show({ kind: 'storage', drafts, exiting: true })
-            return
-          }
-        }
-        await api.saveWindow()
-        await win.destroy()
-      } catch {
-        show({ kind: 'exit' })
-      } finally {
-        running.current = false
-        setBusy(false)
-      }
+      clearTimeout(pending)
+      await win.hide()
+      // A hidden window keeps the same webview, including any in-flight task.
+      if (!running.current) void flush().catch((error) => note(String(error)))
+      void api.saveWindow().catch(() => {})
     })
     return () => {
       clearTimeout(pending)
@@ -487,6 +490,35 @@ export function useDesktop() {
       (settings.terminalSize || settings.fontSize) + 'px',
     )
   }, [settings])
+
+  async function quit() {
+    if (!native) return
+    if (running.current) {
+      toast(explain(t, 'state_busy'))
+      return
+    }
+    running.current = true
+    setBusy(true)
+    try {
+      await flush()
+      if (boot.storageError) {
+        const drafts = await api.temporaryDrafts()
+        if (drafts.length) {
+          show({ kind: 'storage', drafts, exiting: true })
+          await revealWindow()
+          return
+        }
+      }
+      await api.saveWindow()
+      await getCurrentWindow().destroy()
+    } catch {
+      show({ kind: 'exit' })
+      await revealWindow()
+    } finally {
+      running.current = false
+      setBusy(false)
+    }
+  }
 
   function select(id: string, onOpened?: () => void) {
     const workspace = boot.catalog.workspaces.find((w) => w.id === id)
@@ -702,6 +734,57 @@ export function useDesktop() {
     if (!prep.plan) commit({ plan: manualPlan(prep) })
     show({ kind: 'batches' })
   }
+  function trayCommit(workspace: Workspace, request: TrayCommit) {
+    if (running.current || modal) return
+    const { id } = workspace
+    setTrayJob({ workspace, request })
+    void task(
+      async () => {
+        const revision = await flush()
+        const current = active.current
+        const foreground = current?.workspace.id === id
+        const s = foreground
+          ? { ...current, saved: { ...current.saved, revision } }
+          : await api.session(id, undefined, false)
+        const savedControls = controls.current.get(id)
+        const options = foreground
+          ? { amend, signoff }
+          : savedControls?.branch === s.snapshot.base.branch && savedControls.oid === s.snapshot.base.oid
+            ? savedControls
+            : undefined
+        if (request.mode !== 'push' && options?.amend) throw 'tray_amend'
+        if (request.mode !== 'push' && missingProfile(settings, id)) throw 'agent_missing'
+        const { runTrayCommit } = await import('./trayCommit')
+        try {
+          const proposal = await runTrayCommit(
+            api,
+            runGeneration,
+            s,
+            request,
+            t.locale === 'en',
+            !!options?.signoff,
+            (message) => note(message, workspace),
+          )
+          if (proposal) note(['已生成提交计划', 'Commit plan ready'], workspace, proposal)
+        } finally {
+          // Reload even on partial batch or network failure. Never replay a completed commit.
+          const next = await api.session(id, undefined, false)
+          if (foreground) {
+            install(next, false)
+            if (next.snapshot.base.oid !== s.snapshot.base.oid) {
+              setAmend(false)
+              setSignoff(false)
+            }
+          } else {
+            setBoot((previous) => ({ ...previous, catalog: next.catalog }))
+            if (project?.others.some((group) => group.root === workspace.root)) setRescan((v) => v + 1)
+          }
+        }
+      },
+      false,
+      workspace,
+    ).finally(() => setTrayJob(undefined))
+  }
   function generate(request: GenerationRequest = {}) {
     const s = active.current
     if (!s) return
@@ -723,7 +806,9 @@ export function useDesktop() {
         if (!edit({ commit: { plan: result.grouping } }, true)) return
         show({ kind: 'batches', proposal: result })
         note(['已生成提交计划', 'Commit plan ready'])
-      } else if ('plan' in result) {
+        return
+      }
+      if ('plan' in result) {
         if (result.partialError) {
           note(result.partialError)
           show({
@@ -731,7 +816,9 @@ export function useDesktop() {
             proposal: modal?.kind === 'batches' ? modal.proposal : undefined,
             partialError: result.partialError,
           })
-        } else note(['已逐批生成提交说明', 'Batch messages ready'])
+          return
+        }
+        note(['已逐批生成提交消息', 'Batch messages ready'])
       } else {
         const plan = s.saved.commit.plan
         if (request.batchId && plan) {
@@ -743,11 +830,15 @@ export function useDesktop() {
           if (!edit({ commit: amend ? { amendDraft: result.draft } : { draft: result.draft } }, true))
             return
         }
-        note(['已生成提交说明草稿', 'Commit draft ready'])
+        note(['已生成提交消息草稿', 'Commit draft ready'])
       }
     })
   }
-  function review(kind: Approval['kind'], afterPush = false, rollbackSelection?: Selected[]) {
+  function review(
+    kind: Approval['kind'],
+    afterPush = false,
+    options?: { rollbackSelection?: Selected[]; through?: string },
+  ) {
     const s = active.current
     if (!s) return
     if (afterPush && !s.snapshot.remotes.length) {
@@ -764,53 +855,46 @@ export function useDesktop() {
       prep.lastMode !== 'batch' &&
       !(amend ? prep.amendDraft : prep.draft)?.split('\n')[0].trim()
     ) {
-      toast(t('请输入提交说明。', 'Enter a commit message.'))
+      toast(t('请输入提交消息。', 'Enter a commit message.'))
       document.getElementById('commit-message')?.focus()
       return
     }
     void task(async () => {
-      if (kind === 'commit' && signoff) {
-        const trailer = await api.metadata(s.workspace.id, s.snapshot.base, 'signoff')
-        const c = s.saved.commit
-        const part =
-          c.lastMode === 'batch' && c.plan
-            ? {
-                plan: {
-                  ...c.plan,
-                  batches: c.plan.batches.map((b) =>
-                    b.enabled ? { ...b, message: signedMessage(b.message, trailer) } : b,
-                  ),
-                },
-              }
-            : amend
-              ? { amendDraft: signedMessage(c.amendDraft ?? '', trailer) }
-              : { draft: signedMessage(c.draft, trailer) }
-        if (JSON.stringify({ ...c, ...part }) !== JSON.stringify(c)) {
-          if (!edit({ commit: part }, true)) return
-          setSignoff(false)
-          toast(t('已添加签署行，请复核后再次提交。', 'Sign-off added. Review it and submit again.'))
-          return
-        }
-        setSignoff(false)
-      }
-      const revision = await flush()
-      const approval = await api.review(
-        s.workspace.id,
-        revision,
-        kind === 'commit'
-          ? afterPush
-            ? amend
-              ? 'amend_push'
-              : 'commit_push'
-            : amend
-              ? 'amend'
-              : 'commit'
-          : kind,
-        { english: t.locale === 'en', rollbackSelection },
-      )
-      show({ kind: 'review', approval, afterPush })
+      if (kind === 'commit') return prepareCommit(afterPush)
+      const approval = await api.review(s.workspace.id, await flush(), kind, {
+        english: t.locale === 'en',
+        ...options,
+      })
+      show({ kind: 'review', approval })
     })
   }
+  async function prepareCommit(afterPush: boolean) {
+    const s = active.current!
+    if (signoff) {
+      const trailer = await api.metadata(s.workspace.id, s.snapshot.base, 'signoff')
+      const c = s.saved.commit
+      const part = signPreparation(c, trailer, amend)
+      if (!edit({ commit: part }, true)) return
+      setSignoff(false)
+    }
+    const kind = afterPush ? (amend ? 'amend_push' : 'commit_push') : amend ? 'amend' : 'commit'
+    const approval = await api.review(s.workspace.id, await flush(), kind)
+    if (!afterPush) return execute(approval)
+    show({ kind: 'review', approval })
+  }
+  function revisionAction(oid: string, action: RevisionAction, message: [string, string]) {
+    const s = active.current
+    if (!s || modal?.kind !== 'revision') return
+    void task(async () => {
+      const { id } = s.workspace
+      await api.revisionAction(id, await flush(), s.snapshot.base, oid, action)
+      show(null)
+      note(message)
+      toast.success(liveText(...message), { className: 'revision-success' })
+      install(await api.session(id, undefined, false), action.kind !== 'tag')
+    }, true)
+  }
+
   function changeAction(action: ChangeAction, selection: Selected[]) {
     const s = active.current
     if (!s) return
@@ -832,12 +916,20 @@ export function useDesktop() {
     }, modal?.kind === 'changeConfirm')
   }
 
-  function changePatch(selection: Selected[], target: 'preview' | 'clipboard' | 'file', path = '') {
+  function changePatch(
+    selection: Selected[] | string,
+    target: 'preview' | 'clipboard' | 'file',
+    path = '',
+  ) {
     const s = active.current
     if (!s) return
     const { id } = s.workspace
     void task(async () => {
-      const patch = await api.changePatch(id, s.snapshot.base, selection, target)
+      const source =
+        typeof selection === 'string'
+          ? { kind: 'revision' as const, oid: selection }
+          : { kind: 'selection' as const, base: s.snapshot.base, selection }
+      const patch = await api.changePatch(id, source, target)
       if (patch === null) return
       if (target === 'preview') {
         localHistory.current.unshift({ id, path, time: Date.now(), patch })
@@ -847,7 +939,8 @@ export function useDesktop() {
         toast.success(
           target === 'clipboard' ? t('已复制补丁', 'Patch copied') : t('已保存补丁', 'Patch saved'),
         )
-    })
+      if (source.kind === 'revision') show(null)
+    }, modal?.kind === 'revision')
   }
 
   function editProjectEntry(action: ProjectEdit, name: string) {
@@ -926,103 +1019,118 @@ export function useDesktop() {
       }
     }, true)
   }
+  const editCommittedMessage = useEventCallback((id: string, oid: string, title: string) => {
+    if (modal || running.current) return
+    const current = active.current
+    if (current?.workspace.id !== id || current.snapshot.base.oid !== oid) {
+      toast.error(explain(t, 'selection_changed'))
+      return
+    }
+    show({ kind: 'revision', action: 'reword', oid, title })
+  })
   function submit() {
     if ((modal?.kind !== 'review' && modal?.kind !== 'mergeReview') || modal.approval.kind === 'agent')
       return
     const { approval } = modal
-    const afterPush = modal.kind === 'review' && modal.afterPush
+    void task(() => execute(approval))
+  }
+  async function execute(approval: Approval | MergeApproval) {
     const { id, token, kind } = approval
-    void task(async () => {
-      let error: unknown
-      try {
-        await api.confirm(id, token)
-      } catch (e) {
-        error = e
-      }
-      show(null)
-      // Even after an error, reload the durable state. Earlier batches may
-      // have succeeded or a remote outcome may need explicit reconciliation.
-      const next = await api.session(id, undefined, false)
-      install(next, kind === 'commit' || kind === 'pull' || kind === 'merge')
-      if (kind === 'merge' && (next.snapshot.merge || conflictFiles(next.snapshot).length)) {
-        if (next.snapshot.merge && approval.data.request.kind === 'start')
-          mergeSource.current = approval.data.request.source
-        const origin =
-          next.snapshot.merge || error
-            ? undefined
-            : approval.data.autostash
-              ? 'autostash'
-              : approval.data.effect === 'squash'
-                ? 'squash'
-                : undefined
-        show({ kind: 'conflicts', origin })
-        if (error) setFormError(String(error))
-        return
-      }
-      if (error) {
-        if (kind === 'pull' && error === 'pull_diverged')
-          show({ kind: 'compare', left: 'HEAD', right: approval.data.tracking })
-        throw error
-      }
-      if (kind === 'merge') {
-        const message: [string, string] =
-          approval.data.effect === 'abort'
-            ? ['已中止合并', 'Merge aborted']
+    let error: unknown
+    let committed: string | null = null
+    try {
+      committed = await api.confirm(id, token)
+    } catch (e) {
+      error = e
+    }
+    show(null)
+    // Even after an error, reload the durable state. Earlier batches may
+    // have succeeded or a remote outcome may need explicit reconciliation.
+    const next = await api.session(id, undefined, false)
+    install(next, kind === 'commit' || kind === 'pull' || kind === 'merge')
+    if (kind === 'merge' && (next.snapshot.merge || conflictFiles(next.snapshot).length)) {
+      if (next.snapshot.merge && approval.data.request.kind === 'start')
+        mergeSource.current = approval.data.request.source
+      const origin =
+        next.snapshot.merge || error
+          ? undefined
+          : approval.data.autostash
+            ? 'autostash'
             : approval.data.effect === 'squash'
-              ? [
-                  '压缩合并完成，请核对暂存内容后提交。',
-                  'Squash staged. Review the changes before committing.',
-                ]
-              : approval.data.effect === 'fastForward'
-                ? ['已快进到目标提交', 'Fast-forwarded to the selected commit']
-                : ['合并完成', 'Merge complete']
-        note(message)
-        toast.success(liveText(...message))
-        return
+              ? 'squash'
+              : undefined
+      show({ kind: 'conflicts', origin })
+      if (error) setFormError(String(error))
+      return
+    }
+    if (error) {
+      if (kind === 'pull' && error === 'pull_diverged')
+        show({ kind: 'compare', left: 'HEAD', right: approval.data.tracking })
+      throw error
+    }
+    if (kind === 'merge') {
+      const message: [string, string] =
+        approval.data.effect === 'abort'
+          ? ['已中止合并', 'Merge aborted']
+          : approval.data.effect === 'squash'
+            ? [
+                '压缩合并完成，请核对暂存内容后提交。',
+                'Squash staged. Review the changes before committing.',
+              ]
+            : approval.data.effect === 'fastForward'
+              ? ['已快进到目标提交', 'Fast-forwarded to the selected commit']
+              : ['合并完成', 'Merge complete']
+      note(message)
+      toast.success(liveText(...message))
+      return
+    }
+    if (kind === 'rollback') {
+      note(['已回滚所选变更', 'Rolled back selected changes'])
+      setTarget(null)
+      const expire = () => void api.forgetUndo(token)
+      const count = approval.data.files.length
+      toast.success(
+        liveText(`已回滚 ${count} 个路径`, `Restored ${count} ${count === 1 ? 'path' : 'paths'}`),
+        {
+          duration: 15000,
+          action: { label: liveText('撤销', 'Undo'), onClick: () => undo(id, token) },
+          onAutoClose: expire,
+          onDismiss: expire,
+        },
+      )
+    } else if (kind === 'commit') {
+      const { batches, amend } = approval.data
+      const count = batches.reduce((sum, batch) => sum + batch.files.length, 0)
+      const title = batches.at(-1)!.message.split('\n', 1)[0]
+      const heading: [string, string] =
+        amend && !count
+          ? ['已修改提交消息', 'Commit message updated']
+          : batches.length > 1
+            ? [
+                `${count} 个文件已分 ${batches.length} 批提交`,
+                `${count} files in ${batches.length} commits`,
+              ]
+            : [`${count} 个文件已提交`, `${count} ${count === 1 ? 'file' : 'files'} committed`]
+      note([`${heading[0]} · ${title}`, `${heading[1]} · ${title}`])
+      showCommitNotice(heading, title, () => editCommittedMessage(id, committed!, title))
+      if (approval.destination) {
+        const push = await api.review(id, next.saved.revision, 'push')
+        show({ kind: 'review', approval: push })
       }
-      if (kind === 'rollback') {
-        note(['已回滚所选变更', 'Rolled back selected changes'])
-        setTarget(null)
-        const expire = () => void api.forgetUndo(token)
-        const count = approval.data.files.length
-        toast.success(
-          liveText(`已回滚 ${count} 个路径`, `Restored ${count} ${count === 1 ? 'path' : 'paths'}`),
-          {
-            duration: 15000,
-            action: { label: liveText('撤销', 'Undo'), onClick: () => undo(id, token) },
-            onAutoClose: expire,
-            onDismiss: expire,
-          },
-        )
-      } else if (kind === 'commit') {
-        note(
-          approval.data.amend
-            ? ['已修订最近一次提交', 'Amended the last commit']
-            : [
-                '已创建 ' + approval.data.batches.length + ' 条本地提交',
-                'Local commits created · ' + approval.data.batches.length,
-              ],
-        )
-        toast.success(liveText('已在本地提交', 'Committed locally'))
-        if (afterPush) {
-          const push = await api.review(id, next.saved.revision, 'push')
-          show({ kind: 'review', approval: push, afterPush: false })
-        }
-      } else if (kind === 'fetch') {
-        note(['已抓取上游分支', 'Fetched the upstream branch'])
-        toast.success(liveText('已抓取上游分支', 'Fetched the upstream branch'))
-      } else if (kind === 'pull') {
-        note(['已拉取上游分支', 'Pulled the upstream branch'])
-        toast.success(
-          next.snapshot.base.oid === approval.data.base.oid
-            ? liveText('已包含全部上游提交', 'Already up to date')
-            : liveText('已快进到上游最新提交', 'Fast-forwarded to the upstream tip'),
-        )
-      } else {
-        note(['推送成功', 'Pushed successfully'])
-        toast.success(liveText('推送成功', 'Pushed successfully'))
-      }
-    })
+    } else if (kind === 'fetch') {
+      note(['已抓取上游分支', 'Fetched the upstream branch'])
+      toast.success(liveText('已抓取上游分支', 'Fetched the upstream branch'))
+    } else if (kind === 'pull') {
+      note(['已拉取上游分支', 'Pulled the upstream branch'])
+      toast.success(
+        next.snapshot.base.oid === approval.data.base.oid
+          ? liveText('已包含全部上游提交', 'Already up to date')
+          : liveText('已快进到上游最新提交', 'Fast-forwarded to the upstream tip'),
+      )
+    } else {
+      note(['推送成功', 'Pushed successfully'])
+      toast.success(liveText('推送成功', 'Pushed successfully'))
+    }
   }
   function reconcile(decision?: Decision) {
     const s = active.current
@@ -1044,6 +1152,43 @@ export function useDesktop() {
       toast(t(...message))
       show(null)
     }, true)
+  }
+  const result = notifications.find((event) => event.tray)
+  const trayPlan =
+    !trayJob &&
+    result?.proposal &&
+    result.tray &&
+    boot.catalog.recency.includes(result.tray) &&
+    (result.tray !== session?.workspace.id || session?.saved.commit.plan)
+      ? result
+      : undefined
+  let trayStatus = ''
+  const job = trayJob?.request
+  const autoCommit =
+    trayJob?.workspace.id === session?.workspace.id &&
+    job &&
+    job.mode !== 'push' &&
+    !(job.mode === 'batch' && job.planOnly)
+      ? job
+      : undefined
+  if (trayJob) {
+    const { request, workspace } = trayJob
+    let progress: string
+    if (request.mode === 'push') progress = t('正在推送…', 'Pushing…')
+    else if (request.mode === 'batch')
+      progress = request.planOnly
+        ? t('正在生成提交计划…', 'Planning batches…')
+        : t('正在分批提交…', 'Committing batches…')
+    else
+      progress = request.push
+        ? t('正在提交并推送…', 'Committing and pushing…')
+        : t('正在提交…', 'Committing…')
+    trayStatus = filename(workspace.root) + ' · ' + progress
+  } else if (result) {
+    trayStatus =
+      result.repo +
+      ' · ' +
+      (typeof result.message === 'string' ? explain(t, result.message) : t(...result.message))
   }
   return {
     setPreviewTheme,
@@ -1096,14 +1241,21 @@ export function useDesktop() {
     editProjectEntry,
     changeAction,
     changePatch,
+    revisionAction,
     localHistory,
     conflictDrafts,
     mergeSource: mergeSource.current,
     resolveConflict,
     batches,
+    quit,
+    trayCommit,
+    trayStatus,
+    trayPlan,
+    canCancelTray: !!trayJob && !!generation && !generation.cancelling,
+    autoCommit,
     review,
     generate,
-    generation,
+    generation: trayJob && !autoCommit ? undefined : generation,
     filled,
     cancelGeneration,
     submit,

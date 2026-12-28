@@ -58,7 +58,7 @@ export async function verify({ page, repo, git, save, button, menuItem, waitIdle
   await dialog.getByRole('button', { name: /仅右侧提交/ }).click()
   await dialog.locator('.range-list').getByText('调整税率和审核文案').waitFor()
   await action('合并到当前分支…').click()
-  await dialog.getByRole('textbox', { name: /合并提交说明/ }).fill('合并计费调整')
+  await dialog.getByRole('textbox', { name: /合并提交消息/ }).fill('合并计费调整')
   await snap('merge-options')
   await action('预览合并').click()
   await dialog.getByText(/预计有 1 个文件冲突/).waitFor()

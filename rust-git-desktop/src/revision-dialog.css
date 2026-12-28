@@ -1,0 +1,37 @@
+.revision-browser input.modal-input {
+  width: auto;
+}
+.revision-browser .review-list {
+  border: 0;
+  padding: 0 6px 6px;
+}
+.revision-browser .syntax {
+  font: var(--code-size) / 1.6 var(--font-mono);
+  color: var(--syntax-code);
+  tab-size: 4;
+}
+.revision-dialog textarea.modal-input {
+  height: auto;
+  min-height: 84px;
+  padding: 9px 11px;
+  user-select: text;
+}
+.rebase-list {
+  max-height: 45vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.rebase-list > li {
+  display: grid;
+  padding: 6px 10px;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.rebase-list > li:last-child {
+  border-bottom: 0;
+}
+.rebase-list :is(select, .select-control) {
+  width: 102px;
+  flex: none;
+}

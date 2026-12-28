@@ -31,7 +31,9 @@ export function PanelSplitter({ side, size, limit, resize }: SplitterProps) {
             ? t('调整分支与项目侧栏宽度', 'Resize branches and project sidebar')
             : side === 'repository'
               ? t('调整仓库信息面板宽度', 'Resize repository info panel')
-              : t('调整提交面板宽度', 'Resize commit panel')
+              : side === 'notifications'
+                ? t('调整通知面板宽度', 'Resize notifications panel')
+                : t('调整提交面板宽度', 'Resize commit panel')
       }
       aria-orientation={horizontal ? 'horizontal' : 'vertical'}
       aria-valuemin={min}

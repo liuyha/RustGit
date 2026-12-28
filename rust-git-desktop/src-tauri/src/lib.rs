@@ -101,6 +101,16 @@ async fn open_workspace(
 }
 
 #[tauri::command]
+async fn tray_push_preview(app: App<'_>, id: String) -> GitResult<git::PushReview> {
+    // Reading the local outgoing range must not replace a pending approval.
+    blocking(&app, move |d| {
+        d.require_review_target(&id, true)?;
+        d.repository(&id)?.preview_push(true, false)
+    })
+    .await
+}
+
+#[tauri::command]
 fn copy_repository_path(app: App<'_>, id: String) -> GitResult<()> {
     // Native menu actions have no browser clipboard gesture, especially while hidden.
     let path = app.store()?.root(&id)?;
@@ -348,6 +358,74 @@ async fn detail(app: App<'_>, id: String, oid: String) -> GitResult<Detail> {
     blocking(&app, move |d| d.repository(&id)?.detail(&oid)).await
 }
 
+#[tauri::command]
+async fn revision_context(
+    app: App<'_>,
+    id: String,
+    oid: String,
+) -> GitResult<git::RevisionContext> {
+    blocking(&app, move |d| d.repository(&id)?.revision_context(&oid)).await
+}
+
+#[tauri::command]
+async fn revision_files(app: App<'_>, id: String, oid: String) -> GitResult<Vec<String>> {
+    blocking(&app, move |d| d.repository(&id)?.revision_files(&oid)).await
+}
+
+#[tauri::command]
+async fn revision_source(app: App<'_>, id: String, oid: String, path: String) -> GitResult<String> {
+    blocking(&app, move |d| {
+        d.repository(&id)?.revision_source(&oid, &path)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn revision_range(
+    app: App<'_>,
+    id: String,
+    base: Base,
+    oid: String,
+) -> GitResult<Vec<git::Revision>> {
+    blocking(&app, move |d| {
+        d.repository(&id)?.revision_range(&base, &oid)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn revision_action(
+    app: App<'_>,
+    id: String,
+    revision: u64,
+    base: Base,
+    oid: String,
+    action: git::RevisionAction,
+) -> GitResult<()> {
+    blocking(&app, move |d| {
+        d.serial(&id, |repo| {
+            let mut saved = d.require_current(&id, revision)?;
+            let prep = &mut saved.commit;
+            if matches!(action, git::RevisionAction::Undo) && prep.draft.is_empty() {
+                let message = repo.head_message(&base)?;
+                if workspace::valid_message(&message) {
+                    prep.draft = message;
+                }
+            }
+            repo.revision_action(&base, &oid, action)?;
+            let next = repo.head()?;
+            // An intentional history change should retain unaffected selections.
+            // Opening the refreshed session still checks every file fingerprint.
+            if next != base && prep.base.as_ref() == Some(&base) {
+                prep.base = Some(next);
+                d.store()?.save(&id, &saved)?;
+            }
+            Ok(())
+        })
+    })
+    .await
+}
+
 #[derive(serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum ChangeAction {
@@ -393,18 +471,38 @@ enum PatchTarget {
     Preview,
 }
 
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum PatchSource {
+    Selection {
+        base: Base,
+        selection: Vec<Selected>,
+    },
+    Revision {
+        oid: String,
+    },
+}
+
 #[tauri::command]
 async fn change_patch(
     app: App<'_>,
     window: tauri::WebviewWindow,
     id: String,
-    base: Base,
-    selection: Vec<Selected>,
+    source: PatchSource,
     target: PatchTarget,
 ) -> GitResult<Option<String>> {
     use tauri_plugin_dialog::DialogExt;
     blocking(&app, move |d| {
-        let patch = d.repository(&id)?.change_patch(&base, &selection)?;
+        let repo = d.repository(&id)?;
+        let (patch, filename) = match source {
+            PatchSource::Selection { base, selection } => (
+                repo.change_patch(&base, &selection)?,
+                "changes.patch".into(),
+            ),
+            PatchSource::Revision { oid } => {
+                (repo.revision_patch(&oid)?, format!("{}.patch", &oid[..8]))
+            }
+        };
         match target {
             PatchTarget::Preview => return Ok(Some(patch)),
             PatchTarget::Clipboard => {
@@ -417,7 +515,7 @@ async fn change_patch(
                     .dialog()
                     .file()
                     .set_parent(&window)
-                    .set_file_name("changes.patch")
+                    .set_file_name(filename)
                     .add_filter("Git patch", &["patch", "diff"])
                     .blocking_save_file()
                 else {
@@ -627,7 +725,7 @@ async fn discard_review(app: App<'_>, token: String) -> GitResult<()> {
 }
 
 #[tauri::command]
-async fn confirm(app: App<'_>, id: String, token: String) -> GitResult<()> {
+async fn confirm(app: App<'_>, id: String, token: String) -> GitResult<Option<String>> {
     blocking(&app, move |d| d.execute(&id, &token)).await
 }
 
@@ -760,6 +858,7 @@ pub fn run() {
             watch_workspace,
             repository_groups,
             open_workspace,
+            tray_push_preview,
             copy_repository_path,
             open_repository_location,
             create_workspace,
@@ -783,6 +882,11 @@ pub fn run() {
             resolve_conflict,
             review_merge,
             detail,
+            revision_context,
+            revision_files,
+            revision_source,
+            revision_range,
+            revision_action,
             change_action,
             change_patch,
             path_history,
@@ -812,6 +916,20 @@ pub fn run() {
             generate,
             cancel_generation
         ])
-        .run(context)
-        .expect("Failed to run RustGit")
+        .build(context)
+        .expect("Failed to build RustGit")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } = _event
+            {
+                if let Some(window) = _app.get_webview_window("main") {
+                    let _ = window.unminimize();
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            }
+        })
 }

@@ -7,6 +7,7 @@ import { useText } from './localeContext'
 import { listRowHeight } from './platform'
 import { FileTabs } from './FileTabs'
 import { DiffView } from './DiffView'
+import type { LogActions } from './revisions'
 import { LogView } from './LogView'
 import { Terminal, type SaveTerminal } from './Terminal'
 import type { TerminalState } from './terminalCommands'
@@ -26,6 +27,7 @@ import {
 const FileViewer = lazy(() => import('./FileViewer').then(({ FileViewer }) => ({ default: FileViewer })))
 
 type Props = {
+  logActions: LogActions
   inert: boolean
   jump?: SearchJump
   onJumped: () => void
@@ -223,6 +225,7 @@ export function Editor(p: Props) {
       }
     >
       <LogView
+        actions={p.logActions}
         jump={p.jump?.kind === 'source' ? undefined : p.jump}
         onJumped={p.onJumped}
         rowHeight={rowHeight}

@@ -37,7 +37,7 @@
   <img src="images/workbench-en.png" alt="RustGit 작업 화면. 왼쪽에는 search 브랜치가 선택되어 있고 가운데에는 커밋 그래프와 파일 변경 내역이 보입니다. 오른쪽에는 파일 7개 중 5개가 선택되어 있습니다.">
 </picture>
 
-- **저장소 관리**　저장소를 만들거나 복제하고 기존 저장소를 열 수 있습니다. macOS 메뉴 막대나 Windows 시스템 트레이에서 최근 프로젝트로 바로 전환하세요.
+- **저장소 관리**　저장소를 만들거나 복제하고 기존 저장소를 열 수 있습니다. macOS 메뉴 막대나 Windows 시스템 트레이에서 최근 프로젝트로 바로 전환하세요. 창을 닫아도 RustGit은 백그라운드에서 계속 실행됩니다. 앱을 종료하려면 **Quit RustGit**을 선택하세요.
 - **프로젝트 파일 읽기**　코드에 IntelliJ IDEA 스타일의 구문 강조가 적용됩니다. Markdown 파일은 기본적으로 미리 보기로 열리며 왼쪽 목차를 접을 수 있습니다. **Source + Preview**를 선택하면 원문과 미리 보기를 함께 볼 수 있습니다.
 - **코드 변경 추적**　작성자, 날짜, 경로로 커밋을 필터링하세요. 특정 줄을 마지막으로 수정한 사람을 확인하고 두 버전을 나란히 비교할 수 있습니다.
 - **브랜치 관리**　이전 커밋에서 브랜치를 만들고 두 브랜치의 차이와 병합 결과를 미리 확인하세요. 충돌은 세 개의 창으로 나뉜 편집기에서 해결할 수 있습니다.
@@ -46,7 +46,11 @@
 
 ## AI 커밋 도우미
 
-[Codex CLI, Claude Code, Ollama 등의 클라이언트](#ai와-개인정보-보호)를 연결하면 AI가 선택한 변경 사항을 바탕으로 커밋 메시지를 작성하거나 먼저 변경 목적에 따라 파일을 묶어 줍니다. 묶음과 메시지는 모두 수정할 수 있습니다. **RustGit은 사용자가 확인한 뒤에만 커밋하거나 푸시합니다.**
+[Codex CLI, Claude Code, Ollama 등의 클라이언트](#ai와-개인정보-보호)를 연결하면 AI가 선택한 변경 사항을 바탕으로 커밋 메시지를 작성하거나 먼저 변경 목적에 따라 파일을 묶어 줍니다. 묶음과 메시지는 모두 수정할 수 있습니다. 기본 창에서 **Commit**을 누르면 즉시 로컬 커밋이 생성됩니다. 푸시하기 전에 대상과 보낼 커밋을 확인합니다.
+
+시스템 트레이 메뉴에서 **Commit** 또는 **Commit and Push**를 선택하면 일반 모드와 통합 모드 모두 체크한 변경 사항을 바탕으로 메시지를 새로 생성하고 자동으로 로컬에 커밋합니다. **One-Click Batch Commit**은 묶음별로 메시지를 생성하고 로컬에만 커밋합니다. 세 작업 모두 기본 창을 열지 않고 백그라운드에서 실행됩니다.
+
+메뉴에서 원격 저장소, 대상 브랜치, 아직 푸시하지 않은 커밋 목록을 확인하세요. **Commit and Push**를 선택하면 새 커밋과 목록에 있는 모든 커밋의 푸시를 승인하게 됩니다. RustGit은 추가 확인 없이 푸시합니다.
 
 검색 결과를 방향키로 탐색할 수 있게 만들면서 버전 번호와 릴리스 노트도 업데이트했습니다. 변경한 **파일 7개**를 어떻게 커밋하시겠어요?
 
@@ -58,7 +62,7 @@
 
 ### 일반 모드
 
-**Normal** 모드에서 키보드 탐색 관련 파일 5개만 선택하고 **Generate message** 버튼을 누릅니다. 기본 **Conventional commits** 템플릿은 한 줄짜리 제목을 생성합니다. 필요에 따라 제목을 수정한 다음 **Commit…** 버튼을 눌러 파일과 변경 내용을 확인하세요.
+**Normal** 모드에서 키보드 탐색 관련 파일 5개만 선택하고 **Generate message** 버튼을 누릅니다. 기본 **Conventional commits** 템플릿은 한 줄짜리 제목을 생성합니다. 파일과 변경 사항을 확인하고 필요하면 제목을 수정한 다음 **Commit**을 누르세요.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/commit-normal-en-dark.png">
@@ -67,7 +71,7 @@
 
 ### 통합 모드
 
-파일 7개를 모두 선택하고 **Aggregate** 모드로 전환한 다음 **Generate message** 버튼을 누릅니다. AI가 전체 변경 사항을 제목 한 줄로 요약하고 본문에 키보드 탐색과 1.4.0 릴리스 준비를 따로 설명합니다. 확인하면 Git 이력에 커밋 하나가 추가됩니다.
+파일 7개를 모두 선택하고 **Aggregate** 모드로 전환한 다음 **Generate message** 버튼을 누릅니다. AI가 전체 변경 사항을 제목 한 줄로 요약하고 본문에 키보드 탐색과 1.4.0 릴리스 준비를 따로 설명합니다. **Commit**을 누르면 Git 이력에 커밋 하나가 추가됩니다.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/commit-aggregate-en-dark.png">
@@ -98,8 +102,8 @@
   <img src="images/commit-messages-en.png" alt="RustGit 전체 창에서 커밋 계획 오른쪽에 생성된 두 메시지가 강조되어 있습니다. 첫 번째는 ‘💥 feat(search): navigate results with arrow keys’, 두 번째는 ‘🏰 chore(release): bump to 1.4.0 and add notes’입니다.">
 </picture>
 
-- **두 묶음 모두 커밋하기**　**Commit 2 groups…** 버튼을 누르고 내용을 검토한 뒤 확인하면 Git 이력에 커밋 두 개가 순서대로 추가됩니다.
-- **오늘은 기능만 커밋하고 금요일에 릴리스하기**　두 번째 묶음의 선택을 해제하고 첫 번째 묶음만 확인해 커밋하세요. `package.json` 및 `CHANGELOG.md` 파일의 변경 사항은 작업 트리에 남습니다.
+- **두 묶음 모두 커밋하기**　내용을 검토한 뒤 **Commit 2 groups**를 누르면 Git 이력에 커밋 두 개가 순서대로 추가됩니다.
+- **오늘은 기능만 커밋하고 금요일에 릴리스하기**　두 번째 묶음의 선택을 해제하고 **Commit 1 group**을 누르세요. `package.json` 및 `CHANGELOG.md` 파일의 변경 사항은 작업 트리에 남습니다.
 
 ## 빠른 시작
 
@@ -128,7 +132,7 @@ npm run desktop:dev
 
 `Shift`를 두 번 연속 누르면 **Search Everywhere**가 열립니다. 파일, 심볼, 텍스트, Git 기록, 작업을 검색할 수 있습니다. `Tab`으로 범주를 전환하고 `Enter`로 선택한 결과를 열거나 작업을 실행하세요.
 
-설정 톱니바퀴 옆의 언어 메뉴에서 영어, 중국어 간체 또는 시스템 언어를 선택하세요. AI 출력 언어는 따로 지정할 수 있습니다.
+**Settings → Appearance & Behavior → Appearance & Layout → Interface language**에서 영어, 중국어 간체 또는 시스템 언어를 선택하세요. AI 출력 언어는 따로 지정할 수 있습니다.
 
 작업 트리가 깨끗하고 fast-forward 병합이 가능할 때만 원격 변경 사항을 가져와 병합할 수 있습니다. RustGit은 강제 푸시를 하지 않습니다. [Git 작업과 보호 기능 알아보기](../../rust-git-desktop/README.md#git-操作与保护)
 

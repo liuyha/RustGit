@@ -29,7 +29,7 @@ export function useGeneration() {
     id: string,
     flush: () => Promise<number>,
     english: boolean,
-    { batchId, plan }: GenerationRequest,
+    { batchId, plan, tray }: GenerationRequest & { tray?: boolean },
     updatePlan: (next: Plan) => void,
   ) {
     const ids = plan ? pendingMessages(plan).map((b) => b.id) : batchId ? [batchId] : []
@@ -40,7 +40,12 @@ export function useGeneration() {
     try {
       const revision = await flush()
       if (job.cancelled) throw 'agent_cancelled'
-      const { token } = await api.review(id, revision, 'agent', { batchId, english, grouping: plan })
+      const { token } = await api.review(id, revision, 'agent', {
+        batchId,
+        english,
+        grouping: plan,
+        tray,
+      })
       if (job.cancelled) {
         await api.discard(token)
         throw 'agent_cancelled'
@@ -51,18 +56,18 @@ export function useGeneration() {
         if (!plan || active.current !== job || job.cancelled || batch.id !== ids[received]) return
         plan = { ...plan, batches: plan.batches.map((b) => (b.id === batch.id ? batch : b)) }
         updatePlan(plan)
-        setFilled((prev) => [...prev, batch.id])
+        if (!tray) setFilled((prev) => [...prev, batch.id])
         const index = ++received
         if (index < ids.length) setGeneration((state) => state && { ...state, index })
       })
       if (job.cancelled) throw 'agent_cancelled'
-      if ('draft' in result) setFilled([batchId ?? 'single'])
+      if (!tray && 'draft' in result) setFilled([batchId ?? 'single'])
       if ('plan' in result) {
         // The command can resolve before the last channel message is delivered.
         const completed = ids.length - pendingMessages(result.plan).length
         if (received < completed) {
           updatePlan(result.plan)
-          setFilled((prev) => [...prev, ...ids.slice(received, completed)])
+          if (!tray) setFilled((prev) => [...prev, ...ids.slice(received, completed)])
         }
       }
       return result

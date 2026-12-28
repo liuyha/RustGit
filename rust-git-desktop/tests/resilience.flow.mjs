@@ -68,7 +68,7 @@ export async function verify(app) {
   await app.language('zh')
   await app.open(repo)
   await button('重试存储…').waitFor()
-  assert.ok(await button('提交…').isDisabled())
+  assert.ok(await button('提交').isDisabled())
   assert.equal(await draft().inputValue(), '')
   await draft().fill('临时草稿不应覆盖原记录')
   await button('重试存储…').click()
@@ -96,16 +96,15 @@ export async function verify(app) {
     await menuItem('拆成新批次').click()
   }
   const notes = ['首批只提交一次', '保留这条批注', '暂缓配置文件']
-  for (let i = 0; i < notes.length; i++) await app.page.getByLabel('批次说明 ' + (i + 1)).fill(notes[i])
+  for (let i = 0; i < notes.length; i++) await app.page.getByLabel('批次消息 ' + (i + 1)).fill(notes[i])
   await query('.batch-card header [role=checkbox]').last().click()
-  await button('提交 2 批…').click()
-  await button('确认提交').waitFor()
+  await button('提交 2 批').waitFor()
   // Delay only the outcome write in the isolated test DB. Git writes the first tree
   // normally, but SQLite cannot acknowledge it before the process is interrupted.
   exec(
     "CREATE TRIGGER interrupt_result BEFORE UPDATE OF outcome ON operation_log WHEN OLD.kind='batch' BEGIN SELECT RAISE(ABORT,'simulated write failure'); END",
   )
-  await button('确认提交').click()
+  await button('提交 2 批').click()
   await done()
   const first = head()
   assert.notEqual(first, initial)
@@ -125,16 +124,15 @@ export async function verify(app) {
   )
   await button('查看计划').click()
   assert.equal(await query('.batch-card').count(), 2)
-  assert.equal(await app.page.getByLabel('批次说明 1').inputValue(), notes[1])
-  assert.equal(await app.page.getByLabel('批次说明 2').inputValue(), notes[2])
+  assert.equal(await app.page.getByLabel('批次消息 1').inputValue(), notes[1])
+  assert.equal(await app.page.getByLabel('批次消息 2').inputValue(), notes[2])
   assert.equal(
     await query('.batch-card header [role=checkbox]').last().getAttribute('aria-checked'),
     'false',
   )
   assert.match(await query('.batch-card').last().innerText(), /config\.json/)
   await snap('resume-batch')
-  await button('提交 1 批…').click()
-  await button('确认提交').click()
+  await button('提交 1 批').click()
   await done()
   const second = head()
   assert.notEqual(second, first)

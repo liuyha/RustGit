@@ -1,6 +1,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  Bell,
   BookMarked,
   BookOpen,
   CloudDownload,
@@ -55,6 +56,7 @@ export function searchActions(a: ToolbarProps, t: Text, native: boolean) {
       ['刷新仓库', 'Refresh repository', RefreshCw, a.refresh, 'F5'],
       ['分支与项目侧栏', 'Branches and project sidebar', PanelLeft, () => a.toggle('left')],
       ['仓库信息', 'Repository info', BookMarked, () => a.toggle('repository')],
+      ['通知', 'Notifications', Bell, () => a.toggle('notifications')],
       ['终端', 'Terminal', SquareTerminal, () => a.toggle('terminal'), mac ? '⌥F12' : 'Alt+F12'],
       ['提交详情', 'Commit details', PanelBottom, a.details],
       ['新建分支', 'New branch', GitBranchPlus, () => a.branch()],

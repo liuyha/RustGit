@@ -1,3 +1,4 @@
+import type { Revision, RevisionAction, RevisionContext } from './revisions'
 import type { ChangeAction } from './changeLists'
 import type { GitQuery } from './terminalCommands'
 import type { ProjectEntry } from './projectEntries'
@@ -30,6 +31,7 @@ import type {
   Observation,
   PanelEdits,
   Plan,
+  PushReview,
   Grouping,
   Suggestion,
   Relocation,
@@ -58,10 +60,17 @@ export const api = {
     invoke<void>('change_action', { id, revision, base, selection, action }),
   changePatch: (
     id: string,
-    base: Base,
-    selection: Selected[],
+    source: { kind: 'selection'; base: Base; selection: Selected[] } | { kind: 'revision'; oid: string },
     target: 'preview' | 'clipboard' | 'file',
-  ) => invoke<string | null>('change_patch', { id, base, selection, target }),
+  ) => invoke<string | null>('change_patch', { id, source, target }),
+  revisionContext: (id: string, oid: string) => invoke<RevisionContext>('revision_context', { id, oid }),
+  revisionFiles: (id: string, oid: string) => invoke<string[]>('revision_files', { id, oid }),
+  revisionSource: (id: string, oid: string, path: string) =>
+    invoke<string>('revision_source', { id, oid, path }),
+  revisionRange: (id: string, base: Base, oid: string) =>
+    invoke<Revision[]>('revision_range', { id, base, oid }),
+  revisionAction: (id: string, revision: number, base: Base, oid: string, action: RevisionAction) =>
+    invoke<void>('revision_action', { id, revision, base, oid, action }),
   pathHistory: (id: string, path: string) => invoke<Commit[]>('path_history', { id, path }),
   projectEntries: (id: string, expanded: string[] | null, compact: boolean) =>
     invoke<ProjectEntry[]>('project_entries', { id, expanded, compact }),
@@ -94,6 +103,7 @@ export const api = {
     invoke<RepositoryGroup[]>('repository_groups', { id, active, paths }),
   session: (id?: string, path?: string, activate = true) =>
     invoke<Session>('open_workspace', { id, path, activate }),
+  trayPushPreview: (id: string) => invoke<PushReview>('tray_push_preview', { id }),
   copyRepositoryPath: (id: string) => invoke<void>('copy_repository_path', { id }),
   openLocation: (id: string, remote: string | null, url: string) =>
     invoke<void>('open_repository_location', { id, remote, url }),
@@ -154,14 +164,16 @@ export const api = {
     revision: number,
     kind: Approval['kind'] | 'amend' | 'amend_push' | 'commit_push',
     options: {
+      tray?: boolean
       batchId?: string
       english?: boolean
       grouping?: Plan
       rollbackSelection?: Selected[]
+      through?: string
     } = {},
   ) => invoke<Approval>('review', { id, revision, kind, options }),
   discard: (token: string) => invoke<void>('discard_review', { token }),
-  confirm: (id: string, token: string) => invoke<void>('confirm', { id, token }),
+  confirm: (id: string, token: string) => invoke<string | null>('confirm', { id, token }),
   metadata: (id: string, base: Base, kind: 'amend' | 'signoff') =>
     invoke<string>('commit_metadata', { id, base, kind }),
   undo: (id: string, token: string) => invoke<void>('undo_rollback', { id, token }),

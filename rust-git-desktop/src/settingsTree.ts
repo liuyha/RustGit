@@ -102,7 +102,7 @@ function makeSettingsTree(locale: Locale): SettingsNode[] {
           id: 'assistant',
           label: t('提交助手', 'Commit Assistant'),
           keywords:
-            'global default mode repository output language preview input normal aggregate smart batches planning prompt message remember link tests documentation dependencies review AI 提交说明 提交信息 全局默认 当前仓库 单独设置 输出语言 输入预览 默认提交模式 记住上次提交模式 普通模式 聚合模式 智能分批模式 分批规划提示词 分批提交消息提示词 关联测试与文档 检查依赖关系 文件级',
+            'global default mode repository output language preview input normal aggregate smart batches planning prompt message remember link tests documentation dependencies review AI 提交消息 提交信息 全局默认 当前仓库 单独设置 输出语言 输入预览 默认提交模式 记住上次提交模式 普通模式 聚合模式 智能分批模式 分批规划提示词 分批提交消息提示词 关联测试与文档 检查依赖关系 文件级',
         },
         {
           id: 'clients',
@@ -150,7 +150,7 @@ function makeSettingsTree(locale: Locale): SettingsNode[] {
           id: 'commit',
           label: t('提交', 'Commit'),
           keywords:
-            'panel message subject length limit characters Git 提交面板 提交说明首行长度 标题长度 首行字数提醒 commit',
+            'panel message subject length limit characters Git 提交面板 提交消息首行长度 标题长度 首行字数提醒 commit',
         },
         {
           id: 'log',

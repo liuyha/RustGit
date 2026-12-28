@@ -17,6 +17,8 @@ pub struct Remote {
 #[serde(rename_all = "camelCase")]
 pub struct PushReview {
     pub base: Base,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub through: Option<String>,
     pub remote: String,
     pub target: String,
     pub endpoint: String,
@@ -29,7 +31,11 @@ pub struct PushReview {
 impl PushReview {
     pub fn basis(&self) -> Basis {
         Basis::Push {
-            base: self.base.clone(),
+            // Reconciliation checks the selected tip, not the later local HEAD.
+            base: Base {
+                branch: self.base.branch.clone(),
+                oid: self.through.clone().or_else(|| self.base.oid.clone()),
+            },
             remote: self.remote.clone(),
             target: self.target.clone(),
             previous: self.previous.clone(),
@@ -308,6 +314,14 @@ impl Repository {
         self.preview_push(false, false)
     }
     pub fn preview_push(&self, planning: bool, amend: bool) -> GitResult<PushReview> {
+        self.push_range(planning, amend, None)
+    }
+    pub fn push_range(
+        &self,
+        planning: bool,
+        amend: bool,
+        through: Option<&str>,
+    ) -> GitResult<PushReview> {
         let Remote {
             base,
             remote,
@@ -319,7 +333,11 @@ impl Repository {
         } = self.upstream(true)?;
         let previous = previous.unwrap_or_default();
         let mut commits = vec![];
-        if let Some(oid) = base.oid.as_deref() {
+        if let Some(tip) = base.oid.as_deref() {
+            let oid = through.unwrap_or(tip);
+            if oid != tip && !self.includes(tip, oid) {
+                return Err("not_on_branch".into());
+            }
             if !previous.is_empty() {
                 if amend && previous == oid {
                     return Err("amend_published".into());
@@ -339,6 +357,7 @@ impl Repository {
         }
         Ok(PushReview {
             base,
+            through: through.map(str::to_owned),
             remote,
             target,
             previous,
@@ -391,9 +410,10 @@ impl Repository {
     }
 
     pub fn verify_push(&self, review: &PushReview) -> GitResult<()> {
-        if &self.review_push()? != review
+        let current = || self.push_range(false, false, review.through.as_deref());
+        if &current()? != review
             || self.remote_oid(&review.basis())? != review.previous
-            || &self.review_push()? != review
+            || &current()? != review
         {
             return Err("remote_changed".into());
         }
@@ -401,7 +421,11 @@ impl Repository {
     }
 
     pub fn push(&self, review: &PushReview) -> GitResult<()> {
-        let oid = review.base.oid.as_ref().ok_or("no_commits")?;
+        let oid = review
+            .through
+            .as_ref()
+            .or(review.base.oid.as_ref())
+            .ok_or("no_commits")?;
         let refspec = format!("{oid}:{}", review.target);
         network(
             &self.proxy,
@@ -439,7 +463,7 @@ impl Repository {
             || current.target != review.target
             || current.endpoint != review.endpoint
             || current.tracking != review.tracking
-            || current.previous != review.base.oid
+            || current.previous.as_ref() != review.through.as_ref().or(review.base.oid.as_ref())
         {
             return Err("upstream_not_set".into());
         }

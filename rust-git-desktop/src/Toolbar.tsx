@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { show as showApp } from '@tauri-apps/api/app'
 import { Menu as NativeMenu, Submenu } from '@tauri-apps/api/menu'
 import { TrayIcon } from '@tauri-apps/api/tray'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -30,6 +29,7 @@ import {
   LogOut,
   Keyboard,
   BookOpen,
+  Bell,
   BookMarked,
   PanelBottom,
   Rows3,
@@ -41,16 +41,21 @@ import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { toast } from 'sonner'
 import { api, native } from './api'
 import { explain } from './errors'
-import { macMenu } from './macMenu'
-import { trayMenu, type TrayAction, type TrayPage } from './trayMenu'
-import { mac, macHost, modifier } from './platform'
+import { trayMenu, type TrayAction, type TrayCommit, type TrayTarget } from './trayMenu'
+import { mac, macHost, modifier, revealWindow } from './platform'
 import { useEventCallback } from './useEventCallback'
 import { Menu, Option, RepoIcon, Tool, copy } from './ui'
 import { RepositoryList, type RepositoryListProps } from './RepositoryList'
-import { LanguageMenu } from './LanguageMenu'
-import type { LanguagePreference } from './locale'
 import { useText } from './localeContext'
-import { filename, sessionRepository, syncBlock, type RepositoryGroup, type View } from './workspace'
+import {
+  filename,
+  sessionRepository,
+  syncBlock,
+  type PushReview,
+  type RepositoryGroup,
+  type View,
+  type Workspace,
+} from './workspace'
 import { BranchPicker } from './BranchList'
 import { conflictFiles, mergeSources, type IntegrationDialog } from './integration'
 
@@ -143,7 +148,6 @@ export type ToolbarProps = RepositoryListProps & {
   push: () => void
   sync: (kind: 'fetch' | 'pull') => void
   settings: () => void
-  changeLanguage: (language: LanguagePreference) => void
   help: (page: 'guide' | 'keys' | 'about') => void
   goLog: () => void
   focusCommit: () => void
@@ -151,7 +155,13 @@ export type ToolbarProps = RepositoryListProps & {
   compact: () => void
   searchEverywhere: () => void
   focusLog: () => void
-  openTrayPage: (id: string, page: TrayPage) => void
+  openTrayTarget: (id: string, target: TrayTarget) => void
+  trayCommit: (workspace: Workspace, request: TrayCommit) => void
+  trayStatus: string
+  trayPlanId?: string
+  canCancelTray: boolean
+  cancelGeneration: () => void
+  quit: () => void
   toggle: (which: 'left' | View['rightPanel'] | 'terminal') => void
   resetLayout: () => void
 }
@@ -170,7 +180,6 @@ export function Toolbar(props: ToolbarProps) {
     push,
     sync,
     settings,
-    changeLanguage,
     help,
     goLog,
     focusCommit,
@@ -221,20 +230,19 @@ export function Toolbar(props: ToolbarProps) {
   const copyBranch = () => {
     if (current) void copy(current, t('分支名', 'Branch'), t)
   }
-  const quit = () => void win?.close()
+  const quit = useEventCallback(props.quit)
   const runNative = useEventCallback((command: (toolbar: ToolbarProps) => void) => {
     if (!busy && !props.dialogOpen) command(props)
   })
   const runTray = useEventCallback(async (action: TrayAction) => {
-    const reveal = async () => {
-      if (!win) return
-      if (macHost) await showApp()
-      if (await win.isMinimized()) await win.unminimize()
-      await win.show()
-      await win.setFocus()
-    }
     const workspace = 'id' in action && workspaces.find((w) => w.id === action.id)
     const { kind } = action
+    if (kind === 'quit') return quit()
+    if (kind === 'cancel') return props.cancelGeneration()
+    if (kind === 'commit') {
+      if (workspace) runNative((toolbar) => toolbar.trayCommit(workspace, action.request))
+      return
+    }
     if (kind === 'copy' || kind === 'folder') {
       if (!workspace) return
       try {
@@ -244,13 +252,13 @@ export function Toolbar(props: ToolbarProps) {
           if (document.hasFocus()) toast.success(t('已复制仓库路径', 'Repository path copied'))
         }
       } catch (error) {
-        await reveal()
+        await revealWindow()
         toast.error(explain(t, error))
       }
       return
     }
-    await reveal()
-    if (kind === 'quit') return quit()
+    await revealWindow()
+    if (kind === 'show') return
     if (kind === 'settings') return runNative((toolbar) => toolbar.settings())
     if (!workspace) return
     runNative((toolbar) => {
@@ -258,18 +266,49 @@ export function Toolbar(props: ToolbarProps) {
       else if (kind === 'open') {
         if (workspace.id !== toolbar.s?.workspace.id || toolbar.unavailable.includes(workspace.id))
           toolbar.select(workspace.id)
-      } else toolbar.openTrayPage(workspace.id, kind)
+      } else toolbar.openTrayTarget(workspace.id, kind)
     })
   })
   const ready = !busy && !props.dialogOpen
+  const [previews, setPreviews] = useState<Record<string, PushReview>>({})
+  const trayMenus = useRef<NativeMenu[]>([])
+  useEffect(() => {
+    const menus = trayMenus.current
+    return () => {
+      for (const menu of menus) void menu.close()
+    }
+  }, [])
   useEffect(() => {
     if (!win) return
     let active = true
-    let installed: NativeMenu | undefined
+    const available = recent.slice(0, 5).filter(({ id }) => !props.unavailable.includes(id))
+    void Promise.all(
+      available.map(async ({ id }) => {
+        const preview = await api.trayPushPreview(id).catch(() => null)
+        return preview ? [[id, preview] as const] : []
+      }),
+    ).then((entries) => {
+      if (active) setPreviews(Object.fromEntries(entries.flat()))
+    })
+    return () => {
+      active = false
+    }
+  }, [
+    catalog.recency,
+    props.unavailable,
+    current,
+    snapshot?.base.oid,
+    snapshot?.upstream,
+    snapshot?.ahead,
+    JSON.stringify(snapshot?.remotes),
+  ])
+  useEffect(() => {
+    if (!win) return
+    let active = true
     async function install() {
       const tray = await TrayIcon.getById('rustgit')
       if (!tray || !active) return
-      const menu = trayMenu(t, recent, props, macHost, runTray)
+      const menu = trayMenu(t, recent, props, macHost, runTray, previews)
       // Tauri treats inline items with icons as leaf commands. Build the submenus explicitly.
       const items = await Promise.all(
         menu.items.map((item) => ('items' in item ? Submenu.new(item) : item)),
@@ -277,30 +316,45 @@ export function Toolbar(props: ToolbarProps) {
       const next = await NativeMenu.new({ items })
       for (const item of items) if (item instanceof Submenu) void item.close()
       if (!active) return next.close()
-      installed = next
       await tray.setMenu(next)
+      // AppKit can deliver a click from the open menu after a push preview replaces it.
+      // Closing that menu immediately unregisters its Tauri action handlers.
+      trayMenus.current.push(next)
+      if (trayMenus.current.length > 2) void trayMenus.current.shift()?.close()
     }
     void install().catch((error) => console.error('RustGit tray menu', error))
     return () => {
       active = false
-      void installed?.close()
     }
   }, [
     t,
     catalog.recency,
     catalog.unbound,
+    catalog.pendingOperations,
     workspaces,
     props.unavailable,
+    props.storageError,
+    props.trayStatus,
+    props.trayPlanId,
+    props.canCancelTray,
+    previews,
+    busy,
     ready,
     s?.workspace.id,
+    !!s?.pending,
+    s?.saved.commit.hunks,
     current,
     snapshot?.changes.length,
+    snapshot?.blocked,
+    snapshot?.remotes.length,
     runTray,
   ])
   useEffect(() => {
     if (!win || !macHost || !mac) return
     let active = true
     async function install() {
+      const { macMenu } = await import('./macMenu')
+      if (!active) return
       const next = await NativeMenu.new(macMenu(t, props, recent, runNative, copyBranch, quit))
       try {
         if (!active) return
@@ -339,6 +393,11 @@ export function Toolbar(props: ToolbarProps) {
   ])
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
+      if (!macHost && e.ctrlKey && e.key.toLowerCase() === 'q') {
+        e.preventDefault()
+        quit()
+        return
+      }
       if (mac || document.querySelector('[role=dialog]')) return
       if (e.key === 'F10') {
         e.preventDefault()
@@ -413,7 +472,7 @@ export function Toolbar(props: ToolbarProps) {
         {t('设置…', 'Settings…')} <kbd>Ctrl+,</kbd>
       </Option>
       <Option icon={LogOut} onClick={run(quit)}>
-        {t('退出', 'Exit')}
+        {t('退出', 'Exit')} <kbd>Ctrl+Q</kbd>
       </Option>
     </>
   )
@@ -558,6 +617,14 @@ export function Toolbar(props: ToolbarProps) {
               onClick={run(() => toggle('repository'))}
             >
               {t('仓库信息', 'Repository info')}
+            </Option>
+            <Option
+              icon={Bell}
+              chosen={view?.showRight && view.rightPanel === 'notifications'}
+              disabled={!s}
+              onClick={run(() => toggle('notifications'))}
+            >
+              {t('通知', 'Notifications')}
             </Option>
             <Option
               icon={SquareTerminal}
@@ -773,7 +840,6 @@ export function Toolbar(props: ToolbarProps) {
                 />
               </>
             )}
-            <LanguageMenu value={catalog.settings.uiLanguage} onChange={changeLanguage} disabled={busy} />
             <Tool
               icon={Settings}
               label={t('设置', 'Settings') + ' (' + modifier + ',)'}

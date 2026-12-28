@@ -53,7 +53,7 @@ export function PromptEditor({ prompt, prompts, repo, language, onSave, onClose 
         </DialogTitle>
         <DialogDescription className="text-[13px]">
           {t(
-            '为分批规划或生成提交说明编写指令。预览只替换变量，不会调用模型。',
+            '为分批规划或生成提交消息编写指令。预览只替换变量，不会调用模型。',
             'Write instructions for planning batches or generating commit messages. Preview replaces variables without calling a model.',
           )}
         </DialogDescription>
@@ -99,7 +99,7 @@ export function PromptEditor({ prompt, prompts, repo, language, onSave, onClose 
               spellCheck={false}
               aria-label={t('提示词内容', 'Prompt')}
               placeholder={t(
-                '描述提交说明的语言、格式和重点，可在下方插入变量。',
+                '描述提交消息的语言、格式和重点，可在下方插入变量。',
                 'Describe the language, format and focus of the commit message. Insert variables below.',
               )}
               value={draft.body}

@@ -75,7 +75,7 @@ export async function verify(app) {
     await done()
     assert.equal(requests.length, 0)
     assert.equal(await draft.inputValue(), '不会发送我的私人说明')
-    await button('生成提交说明').click()
+    await button('生成提交消息').click()
     await waitIdle()
     assert.equal(await modal().count(), 0)
     assert.equal(requests.length, 1)
@@ -88,7 +88,7 @@ export async function verify(app) {
     for (const mode of ['auth', 'redirect', 'tooLarge']) {
       responseMode = mode
       const n = requests.length
-      await button('生成提交说明').click()
+      await button('生成提交消息').click()
       await waitIdle()
       assert.equal(await modal().count(), 0)
       if (mode === 'tooLarge')
@@ -98,7 +98,7 @@ export async function verify(app) {
           .waitFor()
       assert.equal(requests.length, n + 1)
       assert.equal(await draft.inputValue(), '保留本次手动改写')
-      assert.ok(await button('提交…').isEnabled())
+      assert.ok(await button('提交').isEnabled())
       assert.doesNotMatch(
         await page.locator('body').innerText(),
         /rustgit-test-only-placeholder|do not log/,

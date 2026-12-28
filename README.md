@@ -37,17 +37,24 @@ Manage multiple repositories in one window. Pick a branch on the left, inspect t
   <img src="docs/readme/images/workbench-en.png" alt="RustGit with the search branch selected on the left, the commit graph and file changes in the center, and 5 of 7 files checked on the right.">
 </picture>
 
-- **Switch repositories.** Create, clone, or open a repository. Jump back to recent projects from the macOS menu bar or the Windows system tray.
+- **Work in the background.** Closing the window keeps RustGit running. From the macOS menu bar or Windows system tray, choose **Show Main Window** to return or **Quit RustGit** to exit.
+- **Switch repositories.** Create, clone, or open a repository. The tray menu lists your five most recent repositories.
 - **Work with nested repositories.** Expand a repository in the title bar’s branch menu to see its local and remote branches. The Commit panel groups changes by repository. Select one repository at a time to generate a message, commit, or push. Each keeps its own draft and file selection.
 - **Read project files.** Browse code with IntelliJ IDEA–style highlighting. Markdown opens in preview with a collapsible table of contents on the left. Choose **Source + Preview** to see both panes together.
-- **Trace a change.** Filter commits by author, date, or path. See who last edited a line and compare two revisions side by side.
-- **Manage branches.** Create a branch from an earlier commit, compare branches, preview a merge, and resolve conflicts in a three-pane editor.
+- **Trace a change.** Filter commits by author, date, or path. Right-click a log entry to copy its ID, export a patch, browse the repository at that revision, compare it with local files, or move to a parent or child.
+- **Manage branches.** Create a branch or tag from an earlier commit, cherry-pick or revert it, or start an interactive rebase. Compare branches, preview a merge, and resolve conflicts in a three-pane editor.
 - **Choose what to commit.** Checking a file leaves the Git index untouched. For files marked **Index only**, RustGit commits the staged version and leaves later edits in your working tree.
-- **Review a push.** Expand the outgoing commits and check the remote and target branch. If the push fails, your local commits stay intact. You can retry just the push.
+- **Commit locally.** Check the selection and message, then click **Commit** or press `⌘Enter` / `Ctrl+Enter`. The commit runs immediately. The notification shows the file count and subject. Choose **Edit commit message…** there or select a commit in the log and press `F2`. Editing a message rewrites the affected history.
+- **Open Notifications.** The bell opens a resizable panel in the same space as Repository info. In narrow windows it sits below the log.
+- **Review a push.** Expand the outgoing commits and check the remote and target branch. If the push fails, your local commits stay intact. You can retry just the push. To leave newer commits local, right-click a commit in the log and choose **Push up to here…**.
 
 ## AI-assisted commits
 
-Connect [Codex CLI, Claude Code, Ollama, or another client](#ai-and-privacy) to draft a commit message from the selected changes or group files by purpose first. You can edit both the groups and the messages. **RustGit asks for confirmation before committing or pushing.**
+Connect [Codex CLI, Claude Code, Ollama, or another client](#ai-and-privacy) to draft a commit message from the selected changes or group files by purpose first. In the Commit panel, you can edit the groups and messages before committing.
+
+In the tray menu, **Commit** and **Commit and Push** generate a fresh message from the selected repository’s checked changes, even if a draft exists. Choose **Other Modes → Aggregate** for a summary and a bulleted list in one commit. These actions run in the background without opening the window or switching your active repository. Open the tray menu to check progress, stop generation, or see the result.
+
+Check the remote, target branch, and outgoing commits in the tray menu. **Commit and Push** confirms the new commit and all listed commits in one click. **Push Existing Commits Only** sends the listed commits without creating another one. The main window still asks you to review each push.
 
 You added keyboard navigation to search results, bumped the version, and updated the release notes. How would you commit those **7 files**?
 
@@ -59,7 +66,7 @@ You added keyboard navigation to search results, bumped the version, and updated
 
 ### Normal
 
-In **Normal**, select just the 5 files for keyboard navigation and click **Generate message**. The default **Conventional commits** template produces a one-line subject. Edit it if needed, then click **Commit…** to review the files and diffs.
+In **Normal**, select just the 5 files for keyboard navigation and click **Generate message**. The default **Conventional commits** template produces a one-line subject. Review the diffs, edit the message if needed, then click **Commit**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/images/commit-normal-en-dark.png">
@@ -68,7 +75,7 @@ In **Normal**, select just the 5 files for keyboard navigation and click **Gener
 
 ### Aggregate
 
-Select all 7 files, switch to **Aggregate**, and click **Generate message**. AI writes one subject for the entire change and separate bullets for keyboard navigation and the 1.4.0 release. Once you confirm, Git records a single commit.
+Select all 7 files, switch to **Aggregate**, and click **Generate message**. AI writes one subject for the entire change and separate bullets for keyboard navigation and the 1.4.0 release. Click **Commit** to record a single commit.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/images/commit-aggregate-en-dark.png">
@@ -78,6 +85,8 @@ Select all 7 files, switch to **Aggregate**, and click **Generate message**. AI 
 > Normal and Aggregate also let you commit individual hunks. If a text file has several separate unstaged changes, select just the ones you want in the diff view.
 
 ### Smart batches
+
+From a repository’s tray menu, choose **Other Modes → Smart batches → Generate Commit Plan** to save a plan in the background. Open **View Commit Plan…** when you’re ready to review it. **One-Click Batch Commit** generates a new plan and all messages from the checked files, then commits locally in order without opening the window. It never pushes.
 
 #### Step 1. Generate a commit plan
 
@@ -99,8 +108,8 @@ Click **Generate all messages**. RustGit works through the checked groups that s
   <img src="docs/readme/images/commit-messages-en.png" alt="Full RustGit window with both generated messages highlighted on the right of the plan. Group 1 reads “💥 feat(search): navigate results with arrow keys” and group 2 reads “🏰 chore(release): bump to 1.4.0 and add notes”.">
 </picture>
 
-- **Commit both groups now.** Click **Commit 2 groups…**, review the changes, and confirm. Git records two commits in the order shown.
-- **Commit the feature today and release on Friday.** Uncheck the second group and confirm the commit for the first. Changes to `package.json` and `CHANGELOG.md` stay in your working tree.
+- **Commit both groups now.** Review the changes, then click **Commit 2 groups**. Git records two commits in the order shown.
+- **Commit the feature today and release on Friday.** Uncheck the second group and click **Commit 1 group**. Changes to `package.json` and `CHANGELOG.md` stay in your working tree.
 
 ## Quick start
 
@@ -129,7 +138,7 @@ The desktop app runs real Git commands. Try it with a test repository first. Pre
 
 Press `Shift` twice to open **Search Everywhere**. Find files, symbols, text, and actions, or search Git history. Use `Tab` to switch categories and `Enter` to open the selected result or run an action.
 
-Use the language menu next to the settings gear to choose English, Simplified Chinese, or **Follow system**. You can set the AI output language separately.
+Go to **Settings → Appearance & Behavior → Appearance & Layout → Interface language** to choose English, Simplified Chinese, or **Follow system**. You can set the AI output language separately.
 
 RustGit only allows fast-forward pulls on a clean worktree and never force-pushes. [Read about Git operations and safeguards](rust-git-desktop/README.md#git-操作与保护).
 

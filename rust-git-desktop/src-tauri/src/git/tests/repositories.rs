@@ -2,6 +2,100 @@ use super::*;
 use crate::desktop::{Action, Desktop};
 
 #[test]
+fn tray_commits_and_pushes_a_recent_repository_without_switching_or_resetting_views() {
+    let (temp, repo) = fixture();
+    let (_other, foreground) = fixture();
+    let bare = temp.path().join("origin.git");
+    git(temp.path(), &["init", "--bare", "-b", "main", "origin.git"]);
+    git(
+        &repo.root,
+        &["remote", "add", "origin", bare.to_str().unwrap()],
+    );
+    git(&repo.root, &["push", "-u", "origin", "main"]);
+    fs::write(repo.root.join("a.txt"), "tray selection\n").unwrap();
+    fs::write(foreground.root.join("a.txt"), "foreground only\n").unwrap();
+
+    let desktop = Desktop::new(&temp.path().join("state.db")).unwrap();
+    let mut settings = crate::workspace::Settings::default();
+    settings.ai_profiles.global.client_id = "ollama".into();
+    desktop.store().unwrap().apply(&settings).unwrap();
+    let target = desktop.open(Some(&repo.root), None, true).unwrap();
+    let id = target.workspace.id;
+    let mut saved = target.saved;
+    saved.view.tabs = vec!["a.txt".into()];
+    saved.view.active_file = Some("a.txt".into());
+    saved.view.terminal = "docked".into();
+    saved.view.details = false;
+    saved.revision = desktop.store().unwrap().save(&id, &saved).unwrap();
+    let current = desktop.open(Some(&foreground.root), None, true).unwrap();
+    let tray = |revision, kind| {
+        let options = serde_json::from_str(r#"{"tray":true}"#).unwrap();
+        desktop.review_input(id.clone(), revision, kind, options)
+    };
+    assert!(
+        matches!(desktop.review(id.clone(), saved.revision, "commit"), Err(e) if e == "expired")
+    );
+    for kind in ["amend", "amend_push", "rollback", "pull", "fetch"] {
+        assert!(matches!(tray(saved.revision, kind), Err(e) if e == "invalid_action"));
+    }
+    let agent = tray(saved.revision, "agent").unwrap();
+    let input = desktop.agent_input(&id, &agent.token).unwrap();
+    assert!(input.text.contains("+tray selection"));
+    assert!(!input.text.contains("foreground only"));
+    saved.commit.draft = "background commit".into();
+    let revision = desktop.store().unwrap().save(&id, &saved).unwrap();
+    let commit = tray(revision, "commit_push").unwrap();
+    desktop.execute(&id, &commit.token).unwrap();
+    let next = desktop.open(None, Some(&id), false).unwrap();
+    assert!(next.saved.commit.draft.is_empty());
+    assert_eq!(
+        serde_json::to_value(next.saved.view).unwrap(),
+        serde_json::to_value(saved.view).unwrap()
+    );
+    let push = tray(next.saved.revision, "push").unwrap();
+    desktop.execute(&id, &push.token).unwrap();
+    assert_eq!(
+        git(&bare, &["log", "-1", "--format=%s"]),
+        "background commit"
+    );
+    assert_eq!(foreground.head().unwrap(), current.snapshot.base);
+    let store = desktop.store().unwrap();
+    let catalog = store.catalog().unwrap();
+    assert_eq!(catalog.active_id, current.catalog.active_id);
+    assert_eq!(catalog.recency, current.catalog.recency);
+    assert_eq!(
+        store.load(&current.workspace.id).unwrap().revision,
+        current.saved.revision
+    );
+}
+
+#[test]
+fn tray_review_and_execution_are_limited_to_the_five_most_recent_repositories() {
+    let (temp, repo) = fixture();
+    fs::write(repo.root.join("a.txt"), "tray selection\n").unwrap();
+    let desktop = Desktop::new(&temp.path().join("state.db")).unwrap();
+    let target = desktop.open(Some(&repo.root), None, true).unwrap();
+    let id = target.workspace.id;
+    let mut saved = target.saved;
+    saved.commit.draft = "stale tray menu".into();
+    let revision = desktop.store().unwrap().save(&id, &saved).unwrap();
+    let tray = || {
+        let options = serde_json::from_str(r#"{"tray":true}"#).unwrap();
+        desktop.review_input(id.clone(), revision, "commit", options)
+    };
+    // Simulate another instance changing the recent list while a menu is open.
+    let mut other = Store::open(&temp.path().join("state.db")).unwrap();
+    for name in ["one", "two", "three", "four"] {
+        other.bind(&temp.path().join(name), None).unwrap();
+    }
+    let commit = tray().unwrap();
+    other.bind(&temp.path().join("five"), None).unwrap();
+    assert_eq!(desktop.execute(&id, &commit.token).unwrap_err(), "expired");
+    assert!(matches!(tray(), Err(e) if e == "expired"));
+    assert_eq!(repo.head().unwrap(), target.snapshot.base);
+}
+
+#[test]
 fn grouped_worktrees_include_gitfiles_ignored_and_untracked_roots_without_registering_them() {
     let (temp, parent) = fixture();
     let desktop = Desktop::new(&temp.path().join("state.db")).unwrap();

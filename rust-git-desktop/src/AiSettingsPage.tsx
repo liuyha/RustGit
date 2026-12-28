@@ -253,7 +253,7 @@ export function AiSettingsPage({
           )}
           <p>
             {t(
-              '先按整文件规划批次和顺序，再为已启用且缺少标题的批次一键生成说明。',
+              '先按整文件规划批次和顺序，再为已启用且缺少标题的批次一键生成提交消息。',
               'Plan and order whole files first, then generate messages for enabled groups with missing subjects.',
             )}
           </p>

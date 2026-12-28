@@ -92,10 +92,12 @@ pub enum Action {
 #[derive(Default, serde::Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct ReviewOptions {
+    tray: bool,
     batch_id: Option<String>,
     english: bool,
     grouping: Option<crate::workspace::Plan>,
     rollback_selection: Option<Vec<Selected>>,
+    through: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -103,6 +105,8 @@ pub struct Approval {
     pub token: String,
     pub id: String,
     pub revision: u64,
+    #[serde(skip)]
+    tray: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub destination: Option<PushReview>,
     #[serde(flatten)]
@@ -419,6 +423,7 @@ impl Desktop {
                 token: Uuid::new_v4().to_string(),
                 id: id.to_owned(),
                 revision,
+                tray: false,
                 destination: None,
                 action: Action::Merge(Box::new(repo.review_merge(request)?)),
             };
@@ -427,18 +432,32 @@ impl Desktop {
         })
     }
 
-    pub fn require_current(&self, id: &str, revision: u64) -> GitResult<()> {
+    pub fn require_current(&self, id: &str, revision: u64) -> GitResult<Saved> {
         self.idle(id)?;
-        self.store()?.require_active(id)?;
-        if self.store()?.load(id)?.revision != revision {
+        let store = self.store()?;
+        store.require_active(id)?;
+        let saved = store.load(id)?;
+        if saved.revision != revision {
             return Err("revision_conflict".into());
         }
-        Ok(())
+        Ok(saved)
     }
 
     pub fn idle(&self, id: &str) -> GitResult<()> {
         if self.store()?.pending(id)?.is_some() {
             return Err("operation_pending".into());
+        }
+        Ok(())
+    }
+
+    pub fn require_review_target(&self, id: &str, tray: bool) -> GitResult<()> {
+        self.idle(id)?;
+        let store = self.store()?;
+        if !tray {
+            return store.require_active(id);
+        }
+        if !store.catalog()?.recency.iter().take(5).any(|w| w == id) {
+            return Err("expired".into());
         }
         Ok(())
     }
@@ -454,8 +473,10 @@ impl Desktop {
         kind: &str,
         options: ReviewOptions,
     ) -> GitResult<Approval> {
-        self.idle(&id)?;
-        self.store()?.require_active(&id)?;
+        if options.tray && !matches!(kind, "agent" | "commit" | "commit_push" | "push") {
+            return Err("invalid_action".into());
+        }
+        self.require_review_target(&id, options.tray)?;
         let repo = self.repository(&id)?;
         let saved = self.store()?.load(&id)?;
         if saved.revision != revision {
@@ -484,7 +505,10 @@ impl Desktop {
                 }
                 Action::Rollback(repo.review_rollback(&prep)?)
             }
-            "push" => Action::Push(repo.review_push()?),
+            "push" => Action::Push(match options.through {
+                Some(oid) => repo.push_range(false, false, Some(&oid))?,
+                None => repo.review_push()?,
+            }),
             "fetch" => Action::Fetch(repo.review_sync(false)?),
             "pull" => Action::Pull(repo.review_sync(true)?),
             "agent" => {
@@ -505,6 +529,7 @@ impl Desktop {
             token: Uuid::new_v4().to_string(),
             id,
             revision,
+            tray: options.tray,
             destination,
             action,
         };
@@ -559,8 +584,7 @@ impl Desktop {
         if a.id != id || a.token != token || self.store()?.load(id)?.revision != a.revision {
             return Err("expired".into());
         }
-        self.store()?.require_active(id)?;
-        self.idle(id)?;
+        self.require_review_target(id, a.tray)?;
         Ok(a)
     }
 
@@ -612,7 +636,8 @@ impl Desktop {
             Ok(())
         })
     }
-    pub fn execute(&self, id: &str, token: &str) -> GitResult<()> {
+    pub fn execute(&self, id: &str, token: &str) -> GitResult<Option<String>> {
+        let mut committed = None;
         self.serial(id, |repo| {
             let approval = self.take(id, token)?;
             match approval.action {
@@ -643,7 +668,11 @@ impl Desktop {
                         if revision != saved.revision {
                             return Err("revision_conflict".into());
                         }
-                        let prepared = repo.prepare(&saved.commit, batch)?;
+                        let mut prepared = repo.prepare(&saved.commit, batch)?;
+                        if let Basis::Commit { tray, expected, .. } = &mut prepared.basis {
+                            committed = Some(expected.clone());
+                            *tray = approval.tray;
+                        }
                         let op = self.store()?.begin(id, revision, prepared.basis.clone())?;
                         if let Err(e) = repo.publish(prepared, &saved.commit) {
                             if repo.head().ok().as_ref() == saved.commit.base.as_ref() {
@@ -682,7 +711,8 @@ impl Desktop {
                 }),
                 Action::Agent(_) => Err("invalid_action".into()),
             }
-        })
+        })?;
+        Ok(committed)
     }
 
     #[cfg(test)]

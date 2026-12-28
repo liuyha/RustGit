@@ -12,13 +12,14 @@ import { InputPreview } from './InputPreview'
 import { languageName, previewInput } from './aiSettings'
 import { previewRepo } from './preview'
 import { ChangeListDialog, ChangeConfirm, PathHistory } from './ChangeDialogs'
-import { ReviewDialog } from './ReviewDialog'
 import { RecoveryDialogs } from './RecoveryDialogs'
 import { BatchDialog } from './BatchDialog'
 import { Confirm, Modal } from './Modal'
 import type { Workbench } from './useDesktop'
 import './integration.css'
 
+const ReviewDialog = lazy(() => import('./ReviewDialog').then((m) => ({ default: m.ReviewDialog })))
+const RevisionDialog = lazy(() => import('./RevisionDialog').then((m) => ({ default: m.RevisionDialog })))
 const CompareDialog = lazy(() => import('./CompareDialog').then((m) => ({ default: m.CompareDialog })))
 const FileCompareDialog = lazy(() =>
   import('./FileCompareDialog').then((m) => ({ default: m.FileCompareDialog })),
@@ -48,6 +49,14 @@ export function AppDialogs({
   if (!m) return null
   const error = a.formError ? explain(t, a.formError) : ''
   switch (m.kind) {
+    case 'revision':
+      return (
+        s && (
+          <Suspense>
+            <RevisionDialog app={a} s={s} dialog={m} />
+          </Suspense>
+        )
+      )
     case 'changeList':
       return <ChangeListDialog app={a} dialog={m} />
     case 'changeConfirm':
@@ -308,14 +317,9 @@ export function AppDialogs({
     case 'review':
       return (
         s && (
-          <ReviewDialog
-            approval={m.approval}
-            afterPush={m.afterPush}
-            s={s}
-            close={close}
-            running={busy}
-            submit={a.submit}
-          />
+          <Suspense>
+            <ReviewDialog approval={m.approval} s={s} close={close} running={busy} submit={a.submit} />
+          </Suspense>
         )
       )
     case 'batches':
@@ -564,17 +568,17 @@ export function AppDialogs({
                   ),
                 ],
                 [
-                  t('准备说明', 'Prepare the message'),
+                  t('准备提交消息', 'Prepare the message'),
                   t(
-                    '手写说明，或点击生成，直接将勾选的差异交给智能体。智能分批先生成计划，再一键生成各批说明。',
+                    '手写提交消息，或点击生成，直接将勾选的差异交给智能体。智能分批先生成计划，再一键生成各批提交消息。',
                     'Write a message or generate it from the selected changes. In Smart Batches, create the plan first, then generate the group messages together.',
                   ),
                 ],
                 [
-                  t('分开确认提交与推送', 'Confirm commit and push separately'),
+                  t('本地提交与推送', 'Commit and push'),
                   t(
-                    `按 ${modifier}Enter 核对本地提交。推送前检查远端、目标分支和全部待推记录。`,
-                    `Press ${modifier}Enter to review the local commit. Before pushing, check the remote, target branch and every outgoing commit.`,
+                    `按 ${modifier}Enter 直接提交勾选的内容。推送前检查远端、目标分支和全部待推记录。`,
+                    `Press ${modifier}Enter to commit the selection locally. Before pushing, check the remote, target branch and every outgoing commit.`,
                   ),
                 ],
               ].map(([title, detail], i) => (
@@ -609,12 +613,21 @@ export function AppDialogs({
               [modifier + 'K', t('聚焦提交面板', 'Focus commit panel')],
               [
                 modifier + 'Enter',
-                t('核对提交，或在合并编辑器中应用更改', 'Review commit or apply merge edits'),
+                t(
+                  '提交所选更改，或在合并编辑器中应用更改',
+                  'Commit selected changes or apply merge edits',
+                ),
               ],
               [mac ? '⇧⌘Enter' : 'Ctrl+Shift+Enter', t('预览提交并推送', 'Review commit and push')],
               [mac ? '⌥F12' : 'Alt+F12 / Ctrl+`', t('开关终端', 'Toggle terminal')],
               ['↑ ↓ / Enter', t('移动选中项或展开详情', 'Select or show details')],
-              [modifier + 'C', t('在日志复制提交号', 'Copy selected commit hash')],
+              [modifier + 'C', t('在日志复制修订号', 'Copy revision number in the log')],
+              ['F2', t('编辑选中记录的提交消息', 'Edit the selected commit message')],
+              ['← / →', t('转到子提交或父提交', 'Go to child or parent commit')],
+              [
+                mac ? '⌥⌘N' : 'Ctrl+Alt+N',
+                t('从选中的提交新建分支', 'New branch from the selected commit'),
+              ],
               ['Enter / Shift+Enter', t('查找下一个或上一个', 'Next or previous search match')],
               ['Tab / Ctrl+L', t('终端补全或清屏', 'Complete or clear terminal')],
             ].map(([key, text]) => (

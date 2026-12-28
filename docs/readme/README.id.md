@@ -37,7 +37,7 @@ Kelola beberapa repositori dalam satu jendela. Pilih cabang di sebelah kiri, per
   <img src="images/workbench-en.png" alt="Jendela RustGit dengan cabang search terpilih di kiri, grafik commit dan perubahan berkas di tengah, serta 5 dari 7 berkas tercentang di kanan.">
 </picture>
 
-- **Kelola repositori.** Buat, klon, atau buka repositori. Kembali ke proyek terbaru lewat bar menu macOS atau baki sistem Windows.
+- **Kelola repositori.** Buat, klon, atau buka repositori. Kembali ke proyek terbaru lewat bar menu macOS atau baki sistem Windows. RustGit tetap berjalan di latar belakang saat Anda menutup jendela. Untuk keluar dari aplikasi, pilih **Quit RustGit**.
 - **Baca berkas proyek.** Kode ditampilkan dengan penyorotan sintaks ala IntelliJ IDEA. Berkas Markdown terbuka dalam mode pratinjau dengan daftar isi yang bisa dilipat di sebelah kiri. Pilih **Source + Preview** untuk melihat teks sumber dan pratinjau sekaligus.
 - **Telusuri perubahan kode.** Filter commit berdasarkan penulis, tanggal, atau jalur berkas. Lihat siapa yang terakhir mengubah suatu baris dan bandingkan dua versi secara berdampingan.
 - **Kelola cabang.** Buat cabang dari commit terdahulu, bandingkan dua cabang, lihat pratinjau hasil penggabungan, dan selesaikan konflik di editor tiga panel.
@@ -46,7 +46,11 @@ Kelola beberapa repositori dalam satu jendela. Pilih cabang di sebelah kiri, per
 
 ## Commit dengan bantuan AI
 
-Hubungkan [Codex CLI, Claude Code, Ollama, atau klien lain](#ai-dan-privasi) agar AI menyusun pesan commit dari perubahan yang dipilih atau mengelompokkan berkas berdasarkan tujuan perubahan terlebih dahulu. Anda bisa menyunting kelompok dan pesannya. **RustGit hanya menjalankan commit atau push setelah Anda mengonfirmasi.**
+Hubungkan [Codex CLI, Claude Code, Ollama, atau klien lain](#ai-dan-privasi) agar AI menyusun pesan commit dari perubahan yang dipilih atau mengelompokkan berkas berdasarkan tujuan perubahan terlebih dahulu. Anda bisa menyunting kelompok dan pesannya. Di jendela utama, **Commit** langsung membuat commit lokal. Sebelum push, periksa tujuan dan daftar commit yang akan dikirim.
+
+Di menu baki sistem, **Commit** dan **Commit and Push** membuat pesan baru dari perubahan yang dicentang dan otomatis membuat commit lokal dalam mode **Normal** maupun **Aggregate**. **One-Click Batch Commit** membuat pesan dan commit lokal untuk setiap kelompok tanpa melakukan push. Ketiga tindakan ini berjalan di latar belakang tanpa membuka jendela utama.
+
+Periksa remote, cabang tujuan, dan daftar commit yang belum dikirim di menu tersebut. Dengan memilih **Commit and Push**, Anda menyetujui pengiriman commit baru beserta semua commit dalam daftar. RustGit langsung mengirimkannya tanpa meminta konfirmasi lagi.
 
 Anda menambahkan navigasi keyboard ke hasil pencarian sekaligus memperbarui nomor versi dan catatan rilis. Bagaimana Anda akan membagi perubahan pada **7 berkas** ini ke dalam commit?
 
@@ -58,7 +62,7 @@ Anda menambahkan navigasi keyboard ke hasil pencarian sekaligus memperbarui nomo
 
 ### Mode normal
 
-Dalam mode **Normal**, centang 5 berkas yang berkaitan dengan navigasi keyboard saja, lalu klik **Generate message**. Templat bawaan **Conventional commits** menghasilkan judul satu baris. Anda bisa menyuntingnya sebelum mengeklik **Commit…** untuk memeriksa berkas dan perubahannya.
+Dalam mode **Normal**, centang 5 berkas yang berkaitan dengan navigasi keyboard saja, lalu klik **Generate message**. Templat bawaan **Conventional commits** menghasilkan judul satu baris. Periksa berkas dan perubahannya, sesuaikan judul jika perlu, lalu klik **Commit**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/commit-normal-en-dark.png">
@@ -67,7 +71,7 @@ Dalam mode **Normal**, centang 5 berkas yang berkaitan dengan navigasi keyboard 
 
 ### Mode gabungan
 
-Centang semua 7 berkas, pilih **Aggregate**, lalu klik **Generate message**. AI merangkum perubahan dalam satu judul dan menjelaskan navigasi keyboard serta persiapan rilis 1.4.0 dalam dua butir terpisah. Setelah Anda mengonfirmasi, riwayat Git bertambah satu commit.
+Centang semua 7 berkas, pilih **Aggregate**, lalu klik **Generate message**. AI merangkum perubahan dalam satu judul dan menjelaskan navigasi keyboard serta persiapan rilis 1.4.0 dalam dua butir terpisah. Klik **Commit** untuk menambahkan satu commit ke riwayat Git.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/commit-aggregate-en-dark.png">
@@ -98,8 +102,8 @@ Klik **Generate all messages**. RustGit memproses kelompok tercentang yang belum
   <img src="images/commit-messages-en.png" alt="Jendela lengkap RustGit dengan dua pesan disorot di kanan rencana commit. Pesan pertama adalah “💥 feat(search): navigate results with arrow keys” dan pesan kedua adalah “🏰 chore(release): bump to 1.4.0 and add notes”.">
 </picture>
 
-- **Buat kedua commit sekarang.** Klik **Commit 2 groups…**, periksa perubahan, lalu konfirmasi. Dua commit baru muncul di riwayat Git sesuai urutan yang ditampilkan.
-- **Commit fitur hari ini, rilis hari Jumat.** Hapus centang pada kelompok kedua dan konfirmasikan commit untuk kelompok pertama saja. Perubahan pada `package.json` dan `CHANGELOG.md` tetap ada di direktori kerja.
+- **Buat kedua commit sekarang.** Periksa perubahan, lalu klik **Commit 2 groups**. Dua commit baru muncul di riwayat Git sesuai urutan yang ditampilkan.
+- **Commit fitur hari ini, rilis hari Jumat.** Hapus centang pada kelompok kedua, lalu klik **Commit 1 group**. Perubahan pada `package.json` dan `CHANGELOG.md` tetap ada di direktori kerja.
 
 ## Mulai cepat
 
@@ -128,7 +132,7 @@ Aplikasi desktop menjalankan perintah Git sungguhan. Untuk percobaan pertama, bu
 
 Tekan `Shift` dua kali untuk membuka **Search Everywhere**. Anda bisa mencari berkas, simbol, teks, riwayat Git, dan tindakan. Tekan `Tab` untuk berpindah kategori dan `Enter` untuk membuka hasil yang dipilih atau menjalankan tindakan.
 
-Gunakan menu bahasa di samping ikon roda gigi untuk memilih bahasa Inggris, bahasa Mandarin dengan aksara sederhana, atau bahasa sistem. Anda bisa mengatur bahasa keluaran AI secara terpisah.
+Di **Settings → Appearance & Behavior → Appearance & Layout → Interface language**, pilih bahasa Inggris, bahasa Mandarin dengan aksara sederhana, atau bahasa sistem. Anda bisa mengatur bahasa keluaran AI secara terpisah.
 
 Pull memerlukan worktree yang bersih dan hanya mendukung penggabungan fast-forward. RustGit tidak pernah melakukan force push. [Pelajari operasi dan perlindungan Git](../../rust-git-desktop/README.md#git-操作与保护).
 

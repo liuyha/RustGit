@@ -21,6 +21,7 @@
         "decorations": false,
         "center": true,
         "visible": false,
+        "backgroundThrottling": "disabled",
         "backgroundColor": "#f7f8fa"
       }
     ],

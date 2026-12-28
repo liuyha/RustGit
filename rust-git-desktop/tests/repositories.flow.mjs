@@ -55,7 +55,7 @@ export async function verify(app) {
   await waitIdle()
   assert.equal(await checked(0), 0)
   assert.equal(await checked(1), 1)
-  await button('生成提交说明').click()
+  await button('生成提交消息').click()
   await waitIdle()
   assert.match(await draft.inputValue(), /过滤空值/)
   await button('提交并推送…').click()

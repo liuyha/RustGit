@@ -8,6 +8,7 @@ mod change_patch;
 mod integration;
 mod repositories;
 mod review;
+mod revisions;
 mod search;
 
 fn git(path: &Path, args: &[&str]) -> String {
@@ -1726,6 +1727,7 @@ fn ambiguous_recovery_accepts_only_the_exact_user_reviewed_observation() {
                 expected: "f".repeat(40),
                 batch: None,
                 amend: false,
+                tray: false,
             },
         )
         .unwrap();

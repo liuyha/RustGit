@@ -23,7 +23,7 @@ export function OutgoingCommits({ commits, rowHeight }: { commits: Commit[]; row
     <div className="outgoing">
       <div className="outgoing-row outgoing-heading" aria-hidden>
         <span>{t('提交号', 'Hash')}</span>
-        <span>{t('提交说明', 'Commit message')}</span>
+        <span>{t('提交消息', 'Commit message')}</span>
         <span>{t('用户', 'User')}</span>
         <span>{t('日期时间', 'Date and time')}</span>
       </div>

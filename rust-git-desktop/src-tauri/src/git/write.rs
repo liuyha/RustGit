@@ -103,7 +103,7 @@ impl Repository {
     }
 
     // Read the actual commit object. In a shallow clone rev-list can hide parents.
-    fn amend_parent(&self, cmd: &mut Command, oid: &str) -> GitResult<()> {
+    fn copy_author(&self, cmd: &mut Command, oid: &str, copy_parents: bool) -> GitResult<()> {
         let object = self.run(&["cat-file", "commit", oid])?;
         let (headers, _) = object.split_once("\n\n").ok_or("invalid_amend")?;
         let mut found = false;
@@ -112,7 +112,9 @@ impl Repository {
                 if !valid_oid(parent) {
                     return Err("invalid_amend".into());
                 }
-                cmd.args(["-p", parent]);
+                if copy_parents {
+                    cmd.args(["-p", parent]);
+                }
             } else if let Some(ident) = line.strip_prefix("author ") {
                 let (person, date) = ident.rsplit_once("> ").ok_or("invalid_amend")?;
                 let (name, email) = person.rsplit_once(" <").ok_or("invalid_amend")?;
@@ -463,34 +465,52 @@ impl Repository {
         }
         verify_writable(&self.snapshot()?, prep, batch.amend)?;
 
-        // No message interpolation in a command line or shell. The commit is
-        // still unreachable until the expected parent is checked by update-ref.
-        let mut message = tempfile::tempfile_in(temp.path()).map_err(|_| FAILED)?;
-        writeln!(message, "{}", batch.message.trim_end()).map_err(|_| FAILED)?;
-        message.rewind().map_err(|_| FAILED)?;
-        let mut make = self.git();
-        make.arg("commit-tree")
-            .arg(tree)
-            .stdin(Stdio::from(message));
-        if batch.amend {
-            self.amend_parent(
-                &mut make,
-                snapshot.base.oid.as_deref().ok_or("invalid_amend")?,
-            )?;
-        } else if let Some(oid) = &snapshot.base.oid {
-            make.args(["-p", oid]);
-        }
-        let expected = read(&mut make)?.trim().to_string();
-        if !valid_oid(&expected) {
-            return Err(FAILED.into());
-        }
+        let head = snapshot.base.oid.as_deref();
+        let expected = if batch.amend {
+            self.write_commit(&tree, &batch.message, head, None)?
+        } else {
+            self.write_commit(
+                &tree,
+                &batch.message,
+                None,
+                Some(snapshot.base.oid.as_slice()),
+            )?
+        };
         let basis = Basis::Commit {
             base: snapshot.base,
             expected,
             batch: batch.id.clone(),
             amend: batch.amend,
+            tray: false,
         };
         Ok(Prepared { basis, lock, temp })
+    }
+
+    // Only amend copies the original parent headers, even across a shallow boundary.
+    // During a replay we keep the original author but supply the new parents.
+    pub(super) fn write_commit(
+        &self,
+        tree: &str,
+        text: &str,
+        author: Option<&str>,
+        parents: Option<&[String]>,
+    ) -> GitResult<String> {
+        let mut input = tempfile::tempfile_in(&self.git_dir).map_err(|_| FAILED)?;
+        writeln!(input, "{}", text.trim_end()).map_err(|_| FAILED)?;
+        input.rewind().map_err(|_| FAILED)?;
+        let mut cmd = self.git();
+        cmd.args(["commit-tree", tree]).stdin(Stdio::from(input));
+        if let Some(oid) = author {
+            self.copy_author(&mut cmd, oid, parents.is_none())?;
+        }
+        for parent in parents.into_iter().flatten() {
+            cmd.args(["-p", parent]);
+        }
+        let oid = read(&mut cmd)?.trim().to_owned();
+        if !valid_oid(&oid) {
+            return Err(FAILED.into());
+        }
+        Ok(oid)
     }
 
     pub fn original_branch_tip(&self, base: &Base) -> GitResult<Option<String>> {

@@ -156,6 +156,7 @@ fn pending_blocks_writes_and_removal_until_reconciled() {
         expected: "2".repeat(40),
         batch: None,
         amend: false,
+        tray: false,
     };
     let pending = store.begin(&id, saved.revision, basis).unwrap();
     drop(store);
@@ -456,6 +457,7 @@ fn lost_workspace_removal_matches_the_pending_operation_in_one_transaction() {
                 expected: "a".repeat(40),
                 batch: None,
                 amend: false,
+                tray: false,
             },
         )
         .unwrap();
@@ -664,6 +666,10 @@ fn apply_panel_edits_is_atomic_and_separates_stacked_from_wide() {
     assert_eq!(updated.view.right_panel, "repository");
     assert!(updated.view.compact_folders);
     assert_eq!(updated.commit.draft, "保留草稿");
+    let mut notifications = updated;
+    notifications.view.right_panel = "notifications".into();
+    store.save(&id, &notifications).unwrap();
+    assert_eq!(store.load(&id).unwrap().view.right_panel, "notifications");
     store.apply_layout(&settings, true, None).unwrap();
     let reset = store.load(&id).unwrap().view;
     assert!(!reset.stacked_details);

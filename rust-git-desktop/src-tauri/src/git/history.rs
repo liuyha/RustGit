@@ -209,7 +209,7 @@ impl Repository {
         parse_log(&read(self.log().args([&format!("{from}..{to}"), "--"]))?)
     }
 
-    fn tree_diff(&self, oid: &str, mode: &[&str]) -> GitResult<Command> {
+    pub(super) fn tree_diff(&self, oid: &str, mode: &[&str]) -> GitResult<Command> {
         if !valid_oid(oid) {
             return Err("invalid_ref".into());
         }

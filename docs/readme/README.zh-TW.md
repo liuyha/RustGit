@@ -37,7 +37,7 @@
   <img src="images/workbench-en.png" alt="RustGit 工作區。左側選取了 search 分支，中間顯示提交圖與檔案變更，右側勾選了 7 個檔案中的 5 個。">
 </picture>
 
-- **管理儲存庫**　建立、複製或開啟儲存庫，從 macOS 選單列或 Windows 系統匣切換到最近使用的專案。
+- **管理儲存庫**　建立、複製或開啟儲存庫，從 macOS 選單列或 Windows 系統匣切換到最近使用的專案。關閉視窗後，RustGit 會繼續在背景執行。選擇 **Quit RustGit** 即可結束應用程式。
 - **閱讀檔案**　程式碼採用 IntelliJ IDEA 風格的語法醒目提示。Markdown 預設顯示預覽，左側目錄可收合。選擇 **Source + Preview** 即可對照原始碼和預覽。
 - **追溯程式碼**　依作者、日期或路徑篩選提交，查看某一行最後是誰修改的，再並排比較兩個版本。
 - **管理分支**　從過去的提交建立分支，比較兩個分支的差異，預覽合併結果，並在三欄式編輯器中解決衝突。
@@ -46,7 +46,11 @@
 
 ## AI 輔助提交
 
-連接 [Codex CLI、Claude Code 或 Ollama 等用戶端](#ai-與隱私)，讓 AI 根據勾選的差異產生提交訊息，或先依變更目的規劃分批提交。你可以編輯分組和訊息。**只有在你確認後，RustGit 才會提交或推送。**
+連接 [Codex CLI、Claude Code 或 Ollama 等用戶端](#ai-與隱私)，讓 AI 根據勾選的差異產生提交訊息，或先依變更目的規劃分批提交。你可以編輯分組和訊息。在主視窗中按一下 **Commit** 即可直接在本機提交。推送前仍可核對目的地與待推送的提交。
+
+從系統狀態列選擇 **Commit** 或 **Commit and Push** 時，普通模式和聚合模式都會依勾選的變更重新產生訊息並自動在本機提交。**One-Click Batch Commit** 會逐批產生訊息並依序在本機提交，不會推送。這三項操作都會在背景執行，不會開啟主視窗。
+
+請先在選單中核對遠端儲存庫、目標分支和待推送的提交清單。選擇 **Commit and Push** 即表示同意將新提交連同清單中的所有提交一起推送，RustGit 不會再顯示確認視窗。
 
 你在搜尋結果中加入了鍵盤導覽功能，順手更新了版本號碼和版本說明。工作樹中的 **7 個檔案** 該怎麼提交？
 
@@ -58,7 +62,7 @@
 
 ### 一般模式
 
-在 **Normal** 模式下，只勾選與鍵盤導覽相關的 5 個檔案，按一下 **Generate message**。預設的 **Conventional commits** 範本會產生一行標題。你可以先編輯標題，再按一下 **Commit…** 核對檔案與差異。
+在 **Normal** 模式下，只勾選與鍵盤導覽相關的 5 個檔案，按一下 **Generate message**。預設的 **Conventional commits** 範本會產生一行標題。請先核對檔案與差異，視需要編輯標題，再按一下 **Commit**。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/commit-normal-en-dark.png">
@@ -67,7 +71,7 @@
 
 ### 彙整模式
 
-勾選全部 7 個檔案，切換到 **Aggregate**，再按一下 **Generate message**。AI 會用一個標題概括所有變更，並在內文中分別說明鍵盤導覽和 1.4.0 版的發行準備。確認後，Git 紀錄只會新增一筆提交。
+勾選全部 7 個檔案，切換到 **Aggregate**，再按一下 **Generate message**。AI 會用一個標題概括所有變更，並在內文中分別說明鍵盤導覽和 1.4.0 版的發行準備。按一下 **Commit** 後，Git 紀錄只會新增一筆提交。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/commit-aggregate-en-dark.png">
@@ -98,8 +102,8 @@
   <img src="images/commit-messages-en.png" alt="RustGit 完整視窗，提交計畫右側以藍框標出兩則產生的訊息。第 1 批是「💥 feat(search): navigate results with arrow keys」，第 2 批是「🏰 chore(release): bump to 1.4.0 and add notes」。">
 </picture>
 
-- **兩批一起提交**　按一下 **Commit 2 groups…**，核對並確認後，Git 紀錄會依序新增兩筆提交。
-- **今天提交功能，週五再發行新版**　取消勾選第 2 批，只確認提交第 1 批。`package.json` 和 `CHANGELOG.md` 的變更會留在工作樹中。
+- **兩批一起提交**　核對內容後按一下 **Commit 2 groups**，Git 紀錄會依序新增兩筆提交。
+- **今天提交功能，週五再發行新版**　取消勾選第 2 批，再按一下 **Commit 1 group**。`package.json` 和 `CHANGELOG.md` 的變更會留在工作樹中。
 
 ## 快速上手
 
@@ -128,7 +132,7 @@ npm run desktop:dev
 
 連按兩次 `Shift` 開啟 **Search Everywhere**，即可搜尋檔案、符號、文字、Git 歷程記錄和操作。按 `Tab` 切換類別，按 `Enter` 開啟選取的結果或執行操作。
 
-在設定齒輪旁的語言選單中，可以選擇簡體中文、英文或跟隨系統設定。AI 的輸出語言可以另外設定。
+在 **Settings → Appearance & Behavior → Appearance & Layout → Interface language** 中，可以選擇簡體中文、英文或跟隨系統設定。AI 的輸出語言可以另外設定。
 
 拉取前必須確保工作樹乾淨，且只支援快轉合併。RustGit 不會強制推送。[查看 Git 操作與保護機制](../../rust-git-desktop/README.md#git-操作与保护)
 

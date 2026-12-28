@@ -37,7 +37,7 @@ Gérez plusieurs dépôts dans la même fenêtre. Choisissez une branche à gauc
   <img src="images/workbench-en.png" alt="Fenêtre de RustGit avec la branche search sélectionnée à gauche, le graphe des commits et les modifications au centre, et 5 fichiers cochés sur 7 à droite.">
 </picture>
 
-- **Gérez vos dépôts.** Créez, clonez ou ouvrez un dépôt. Retrouvez vos projets récents dans la barre des menus de macOS ou la zone de notification de Windows.
+- **Gérez vos dépôts.** Créez, clonez ou ouvrez un dépôt. Retrouvez vos projets récents dans la barre des menus de macOS ou la zone de notification de Windows. RustGit continue de fonctionner en arrière-plan quand vous fermez la fenêtre. Pour quitter l’application, choisissez **Quit RustGit**.
 - **Consultez les fichiers du projet.** Le code reprend la coloration syntaxique d’IntelliJ IDEA. Les fichiers Markdown s’ouvrent en mode aperçu avec un sommaire repliable à gauche. Sélectionnez **Source + Preview** pour afficher aussi le texte source.
 - **Retracez une modification.** Filtrez les commits par auteur, date ou chemin. Identifiez la dernière personne à avoir modifié une ligne et comparez deux versions côte à côte.
 - **Gérez les branches.** Créez une branche à partir d’un ancien commit, comparez deux branches, prévisualisez le résultat d’une fusion et résolvez les conflits dans un éditeur à trois volets.
@@ -46,7 +46,11 @@ Gérez plusieurs dépôts dans la même fenêtre. Choisissez une branche à gauc
 
 ## Commits assistés par IA
 
-Connectez [Codex CLI, Claude Code, Ollama ou un autre client](#ia-et-confidentialité) pour que l’IA rédige un message à partir des différences sélectionnées ou regroupe d’abord les fichiers par objectif. Vous pouvez modifier les groupes et les messages. **RustGit attend votre confirmation avant tout commit ou push.**
+Connectez [Codex CLI, Claude Code, Ollama ou un autre client](#ia-et-confidentialité) pour que l’IA rédige un message à partir des différences sélectionnées ou regroupe d’abord les fichiers par objectif. Vous pouvez modifier les groupes et les messages. Dans la fenêtre principale, **Commit** crée immédiatement le commit local. Avant le push, vérifiez la destination et les commits à envoyer.
+
+Dans le menu de la zone de notification, **Commit** et **Commit and Push** génèrent un nouveau message à partir des modifications cochées et créent automatiquement un commit local en mode **Normal** ou **Aggregate**. **One-Click Batch Commit** génère un message et crée un commit local par groupe sans effectuer de push. Ces trois actions s’exécutent en arrière-plan sans ouvrir la fenêtre principale.
+
+Vérifiez dans le menu le dépôt distant, la branche cible et les commits en attente d’envoi. En choisissant **Commit and Push**, vous confirmez l’envoi du nouveau commit et de tous ceux de la liste. RustGit les envoie sans autre demande de confirmation.
 
 Vous avez ajouté la navigation au clavier aux résultats de recherche et, au passage, mis à jour le numéro de version et les notes de publication. Comment répartir ces **7 fichiers** entre les commits ?
 
@@ -58,7 +62,7 @@ Vous avez ajouté la navigation au clavier aux résultats de recherche et, au pa
 
 ### Mode normal
 
-En mode **Normal**, cochez uniquement les 5 fichiers liés à la navigation au clavier et cliquez sur **Generate message**. Le modèle par défaut **Conventional commits** génère un titre sur une ligne. Modifiez-le si nécessaire, puis cliquez sur **Commit…** pour vérifier les fichiers et les différences.
+En mode **Normal**, cochez uniquement les 5 fichiers liés à la navigation au clavier et cliquez sur **Generate message**. Le modèle par défaut **Conventional commits** génère un titre sur une ligne. Vérifiez les fichiers et les différences, modifiez le titre si nécessaire, puis cliquez sur **Commit**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/commit-normal-en-dark.png">
@@ -67,7 +71,7 @@ En mode **Normal**, cochez uniquement les 5 fichiers liés à la navigation au c
 
 ### Mode agrégé
 
-Cochez les 7 fichiers, passez en mode **Aggregate** et cliquez sur **Generate message**. L’IA résume les modifications dans un titre, puis détaille en deux points la navigation au clavier et la préparation de la version 1.4.0. Après confirmation, un seul commit s’ajoute à l’historique.
+Cochez les 7 fichiers, passez en mode **Aggregate** et cliquez sur **Generate message**. L’IA résume les modifications dans un titre, puis détaille en deux points la navigation au clavier et la préparation de la version 1.4.0. Un clic sur **Commit** ajoute un seul commit à l’historique.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/commit-aggregate-en-dark.png">
@@ -98,8 +102,8 @@ Cliquez sur **Generate all messages**. RustGit traite dans l’ordre les groupes
   <img src="images/commit-messages-en.png" alt="Fenêtre complète de RustGit avec les deux messages en surbrillance à droite du plan. Le premier groupe affiche « 💥 feat(search): navigate results with arrow keys » et le second « 🏰 chore(release): bump to 1.4.0 and add notes ».">
 </picture>
 
-- **Créer les deux commits maintenant.** Cliquez sur **Commit 2 groups…**, vérifiez les changements et confirmez. Les deux commits s’ajoutent à l’historique Git dans l’ordre indiqué.
-- **Enregistrer la fonctionnalité aujourd’hui et publier vendredi.** Décochez le deuxième groupe et confirmez uniquement le commit du premier. Les modifications de `package.json` et de `CHANGELOG.md` restent dans l’arbre de travail.
+- **Créer les deux commits maintenant.** Vérifiez les changements, puis cliquez sur **Commit 2 groups**. Les deux commits s’ajoutent à l’historique Git dans l’ordre indiqué.
+- **Enregistrer la fonctionnalité aujourd’hui et publier vendredi.** Décochez le deuxième groupe et cliquez sur **Commit 1 group**. Les modifications de `package.json` et de `CHANGELOG.md` restent dans l’arbre de travail.
 
 ## Démarrage rapide
 
@@ -128,7 +132,7 @@ L’application de bureau exécute de vraies commandes Git. Pour commencer, ouvr
 
 Appuyez deux fois sur `Shift` pour ouvrir **Search Everywhere**. Vous pouvez y rechercher des fichiers, des symboles, du texte et des actions, ou effectuer une recherche dans l’historique Git. Appuyez sur `Tab` pour changer de catégorie et sur `Enter` pour ouvrir le résultat sélectionné ou exécuter l’action.
 
-Le menu des langues, à côté de la roue dentée des réglages, permet de choisir l’anglais, le chinois simplifié ou la langue du système. La langue de sortie de l’IA se règle séparément.
+Dans **Settings → Appearance & Behavior → Appearance & Layout → Interface language**, choisissez l’anglais, le chinois simplifié ou la langue du système. La langue de sortie de l’IA se règle séparément.
 
 Un pull exige un arbre de travail propre et une fusion en avance rapide (fast-forward). RustGit ne force jamais un push. [Consulter les opérations Git et les protections](../../rust-git-desktop/README.md#git-操作与保护).
 

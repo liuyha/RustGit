@@ -1,6 +1,5 @@
 import { Select } from './ui'
 import { useText } from './localeContext'
-import { LanguageSelect } from './LanguageMenu'
 import { localizedPrompt } from './aiPrompts'
 import { native } from './api'
 import { useLayoutEffect, useState, type ReactNode } from 'react'
@@ -349,7 +348,19 @@ export function SettingsDialog({
             'Your choice is remembered. Only Follow system switches languages automatically.',
           )}
         >
-          <LanguageSelect value={draft.uiLanguage} onChange={(uiLanguage) => edit({ uiLanguage })} />
+          <Select
+            aria-label={t('界面语言', 'Interface language')}
+            value={draft.uiLanguage}
+            onChange={(event) => edit({ uiLanguage: event.target.value as SettingsValue['uiLanguage'] })}
+          >
+            <option value="system">{t('跟随系统', 'Follow system')}</option>
+            <option value="zh" lang="zh-CN">
+              简体中文
+            </option>
+            <option value="en" lang="en">
+              English
+            </option>
+          </Select>
         </Row>
         <Row label={t('主题', 'Theme')}>
           <div className="settings-choice theme-choice" role="group" aria-label={t('主题', 'Theme')}>
@@ -389,7 +400,7 @@ export function SettingsDialog({
         {toggle(
           'right',
           t('右侧面板', 'Right panel'),
-          t('显示提交或仓库信息面板。', 'Show the Commit or Repository info panel.'),
+          t('显示提交、仓库信息或通知面板。', 'Show the Commit, Repository info or Notifications panel.'),
         )}
         {toggle(
           'details',
@@ -536,7 +547,7 @@ export function SettingsDialog({
       <>
         {numberChoice(
           'subjectLimit',
-          t('提交说明首行长度', 'Commit subject length'),
+          t('提交消息首行长度', 'Commit subject length'),
           t('超过时用颜色提醒，仍可提交。', 'Highlight longer subjects without blocking commits.'),
         )}
         <SettingsPreview page="commit" draft={draft} />

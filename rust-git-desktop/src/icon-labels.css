@@ -255,9 +255,6 @@
       min-width: 15px;
       font-size: 10px;
     }
-    .language-switch svg:last-child {
-      display: none;
-    }
   }
   @media (max-width: 739px) {
     .topbar :is(.git-actions, .after-branch) {

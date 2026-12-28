@@ -14,6 +14,8 @@ pub enum Basis {
         batch: Option<String>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         amend: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        tray: bool,
     },
     Push {
         base: Base,
@@ -105,6 +107,7 @@ impl Store {
                 expected,
                 batch,
                 amend,
+                tray,
             } = &pending.basis
             {
                 result = Some(expected);
@@ -145,9 +148,11 @@ impl Store {
                 if prep.plan.is_none() && !profile.remember_mode {
                     prep.last_mode = profile.default_mode.clone();
                 }
-                saved.view.active_file = None;
-                saved.view.details = true;
-                saved.view.terminal = "hidden".into();
+                if !tray {
+                    saved.view.active_file = None;
+                    saved.view.details = true;
+                    saved.view.terminal = "hidden".into();
+                }
                 save_row(&tx, id, &saved)?;
             }
         }

@@ -139,7 +139,7 @@ export async function verify(app) {
   )
   await mode('智能分批模式')
   await button('手动分组').click()
-  await app.page.getByLabel('批次说明 1').fill('保留这条分批说明')
+  await app.page.getByLabel('批次消息 1').fill('保留这条分批说明')
   await app.page.keyboard.press('Escape')
   await done()
   await restart('review-web', () => {
@@ -159,7 +159,7 @@ export async function verify(app) {
   await done()
   await app.page.getByText(/内容已变化，请重新核对旧计划/).waitFor()
   await button('查看计划').click()
-  assert.equal(await app.page.getByLabel('批次说明 1').inputValue(), '保留这条分批说明')
+  assert.equal(await app.page.getByLabel('批次消息 1').inputValue(), '保留这条分批说明')
   await snap('stale')
   await app.page.keyboard.press('Escape')
   await done()

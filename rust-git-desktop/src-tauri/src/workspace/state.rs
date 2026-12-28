@@ -90,7 +90,10 @@ impl View {
         let mut names = HashSet::new();
         let mut assigned = HashSet::new();
         matches!(self.sidebar.as_str(), "branches" | "project")
-            && matches!(self.right_panel.as_str(), "commit" | "repository")
+            && matches!(
+                self.right_panel.as_str(),
+                "commit" | "repository" | "notifications"
+            )
             && self.change_lists.len() <= 100
             && self.change_lists.iter().enumerate().all(|(i, list)| {
                 // Unassigned paths belong to the default list implicitly.
@@ -167,7 +170,7 @@ fn valid_selection(items: &[Selected]) -> bool {
         })
 }
 
-fn valid_message(message: &str) -> bool {
+pub(crate) fn valid_message(message: &str) -> bool {
     message.len() <= 65536 && !message.contains('\0')
 }
 

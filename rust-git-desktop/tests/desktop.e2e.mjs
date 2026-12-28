@@ -183,7 +183,7 @@ async function start() {
 }
 async function stop() {
   const exit = once(child, 'exit')
-  await page.locator('.window-close').click()
+  await page.keyboard.press('Control+q')
   await Promise.race([
     exit,
     delay(8000, undefined, { ref: false }).then(() => {
@@ -350,7 +350,7 @@ async function verifyAgent() {
   await snap('agent-input')
   await page.keyboard.press('Escape')
   await modal().waitFor({ state: 'hidden' })
-  const generate = button('生成提交说明')
+  const generate = button('生成提交消息')
   const iconMotion = () =>
     generate.locator('.lucide-sparkles').evaluate((icon) => getComputedStyle(icon).animationName)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -412,13 +412,12 @@ async function verifyBatchesAndSync() {
   await button('手动分组').click()
   await button('移动文件 README.md').click()
   await menuItem('拆成新批次').click()
-  await page.getByLabel('批次说明 1').fill('调整本地配置')
-  await page.getByLabel('批次说明 2').fill('补充开发文档')
+  await page.getByLabel('批次消息 1').fill('调整本地配置')
+  await page.getByLabel('批次消息 2').fill('补充开发文档')
   await snap('batch')
   await page.keyboard.press('Escape')
   await button('查看计划').click()
-  await button('提交 2 批…').click()
-  await button('确认提交').click()
+  await button('提交 2 批').click()
   await modal().waitFor({ state: 'hidden' })
   await waitIdle()
   assert.equal(git('log', '-2', '--format=%s'), '补充开发文档\n调整本地配置')
@@ -532,6 +531,17 @@ async function exercise() {
   await start()
   await language('zh')
   await snap('welcome')
+  await page.locator('.window-close').click()
+  await page.waitForFunction(
+    async () => !(await window.__TAURI_INTERNALS__.invoke('plugin:window|is_visible', { label: 'main' })),
+    null,
+    { polling: 100 },
+  )
+  assert.equal(child.exitCode, null)
+  await page.evaluate(async () => {
+    await window.__TAURI_INTERNALS__.invoke('plugin:window|show', { label: 'main' })
+    await window.__TAURI_INTERNALS__.invoke('plugin:window|set_focus', { label: 'main' })
+  })
   await open(join(repo, 'src'))
   await page.locator('.changed-file').first().waitFor()
   await snap('workbench')
@@ -625,7 +635,7 @@ async function exercise() {
   await modal().locator('.theme-choice button').first().click()
   await button('OK').click()
   await modal().waitFor({ state: 'hidden' })
-  await button('提交…').click()
+  await button('提交并推送…').click()
   await modal().locator('.review-list').waitFor()
   await snap('commit-review')
   await button('取消').click()

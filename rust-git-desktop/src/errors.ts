@@ -119,6 +119,29 @@ const reasons: Record<string, [string, string]> = {
   ],
   invalid_regex: ['正则表达式无效', 'Invalid regular expression'],
   unknown_revision: ['版本不存在或缩写不唯一。', 'Unknown or ambiguous revision.'],
+  invalid_tag: ['标记名无效或已存在，请换一个名称。', 'The tag name is invalid or already in use.'],
+  not_on_branch: ['所选提交不在当前分支上。', 'The selected commit is not on the current branch.'],
+  nonlinear_history: [
+    '只能改写当前分支上连续的提交。请选择合并点之后的记录，或先切换到对应分支。',
+    'Select a linear range on the current branch after the last merge, or switch to the corresponding branch.',
+  ],
+  invalid_rebase: [
+    '变基计划无效。请检查提交顺序和要合并的记录。',
+    'Invalid rebase plan. Check the order and the commits to combine.',
+  ],
+  replay_conflict: [
+    '应用提交时发生冲突。分支、暂存区和工作区均未改变。',
+    'The patch conflicts with the target. The branch, index and working tree are unchanged.',
+  ],
+  empty_revision: ['应用后没有变化，未创建提交。', 'No changes to apply. No commit was created.'],
+  staged_revision: [
+    '暂存区有其他更改，请先提交或取消暂存。',
+    'Commit or unstage existing staged changes first.',
+  ],
+  revision_obstructed: [
+    '本地文件会被覆盖或无法更新，请先检查工作区。',
+    'Local files would be overwritten or could not be updated. Check the working tree first.',
+  ],
   invalid_ref: [
     '分支名无效、已被占用或引用已失效。',
     'Invalid or duplicate branch name, or the reference no longer exists.',
@@ -219,8 +242,8 @@ const reasons: Record<string, [string, string]> = {
     'This repository uses signed pushes. Use your existing Git signing workflow.',
   ],
   signing: [
-    '仓库要求提交签名，请使用原有签名流程。',
-    'This repository requires signed commits. Use your signing workflow.',
+    '此操作涉及签名，请使用原有 Git 签名流程。',
+    'This operation involves signatures. Use your Git signing workflow.',
   ],
   hooks: [
     '仓库配置了钩子或自定义命令，请使用原有 Git 流程。',
@@ -238,12 +261,16 @@ const reasons: Record<string, [string, string]> = {
     '分支已更新，索引写回失败。新索引保留在 index.lock，请先核对暂存区。',
     'Branch updated. The prepared index is in index.lock. Inspect the index before proceeding.',
   ],
-  invalid_message: ['请填写所有启用批次的标题。', 'Enter a title for each enabled commit.'],
+  invalid_message: [
+    '请填写提交消息首行。每条消息最多 64 KiB，不能包含空字符。',
+    'Each commit message needs a title on the first line, at most 64 KiB and no NUL characters.',
+  ],
   identity_missing: [
     '未配置提交身份，请先在 Git 中设置用户名和邮箱。',
     'Set your Git author name and email before committing.',
   ],
   no_selection: ['请选择至少一个文件。', 'Select at least one file.'],
+  tray_amend: ['请先在提交面板取消修订。', 'Turn off Amend in the Commit panel first.'],
   amend_published: [
     '原提交已推送。修订会改写历史，请先单独核对本地修订。',
     'HEAD is already published. Review the local amendment separately before rewriting history.',

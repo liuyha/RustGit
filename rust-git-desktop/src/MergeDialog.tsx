@@ -170,7 +170,7 @@ export function MergeDialog({
             </label>
             <label className="field">
               <span>
-                {t('合并提交说明', 'Merge commit message')}
+                {t('合并提交消息', 'Merge commit message')}
                 {mode === 'auto' && !pause && (
                   <small> · {t('快进时不创建提交', 'Unused for fast-forward')}</small>
                 )}

@@ -198,7 +198,7 @@ export function BatchDialog({
               {generation.cancelling
                 ? t('正在取消…', 'Stopping…')
                 : generation.ids.length
-                  ? t('正在生成提交说明', 'Generating messages') +
+                  ? t('正在生成提交消息', 'Generating messages') +
                     ' ' +
                     (generation.index + 1) +
                     '/' +
@@ -227,19 +227,22 @@ export function BatchDialog({
                   {t('提交并推送…', 'Commit & push…')}
                 </Button>
                 <Button disabled={!ok} onClick={() => submit(false)}>
-                  {t('提交 ' + enabled.length + ' 批…', 'Commit ' + enabled.length + ' groups…')}
+                  {t(
+                    '提交 ' + enabled.length + ' 批',
+                    enabled.length === 1 ? 'Commit 1 group' : 'Commit ' + enabled.length + ' groups',
+                  )}
                 </Button>
               </>
             ) : (
               <Button
                 className="generate-action"
                 data-generating="false"
-                title={t('一键生成提交说明', 'Generate all messages') + ' · ' + hint}
+                title={t('一键生成提交消息', 'Generate all messages') + ' · ' + hint}
                 disabled={!ok}
                 onClick={() => generate({ plan })}
               >
                 <Sparkles />
-                <span className="icon-label">{t('一键生成提交说明', 'Generate all messages')}</span>
+                <span className="icon-label">{t('一键生成提交消息', 'Generate all messages')}</span>
               </Button>
             )}
           </>
@@ -342,7 +345,7 @@ export function BatchDialog({
                 ? t('部分批次生成失败。', 'Some messages could not be generated.')
                 : explain(t, partialError)}{' '}
               {t(
-                '已保留生成的说明，可一键重试剩余批次。',
+                '已保留生成的提交消息，可一键重试剩余批次。',
                 'Completed messages were kept. Generate again to retry the remaining groups.',
               )}
             </p>
@@ -353,7 +356,7 @@ export function BatchDialog({
         <div className="notice warn mb-3">
           <span className="flex-1">
             {replacing
-              ? t('旧分组及批次说明将被替换。', 'This will replace the old plan and messages.')
+              ? t('旧分组及批次消息将被替换。', 'This will replace the old plan and messages.')
               : t(
                   '勾选、内容或分支已变化。原计划仅供参考。',
                   'Selection, content or branch changed. This plan is read-only.',
@@ -429,7 +432,7 @@ export function BatchDialog({
               <div className="ml-auto flex">
                 <Tool
                   icon={Sparkles}
-                  label={t('重新生成说明…', 'Regenerate message…')}
+                  label={t('重新生成消息…', 'Regenerate message…')}
                   caption={t('重新生成', 'Redo')}
                   disabled={stale || !canCommit}
                   onClick={() => generate({ batchId: batch.id })}
@@ -577,10 +580,10 @@ export function BatchDialog({
                 onChange={(e) => change(i, { message: e.target.value, automatic: false })}
                 placeholder={
                   batch.id === generatingId
-                    ? t('正在生成提交说明…', 'Generating message…')
-                    : t('填写此批次的提交说明', 'Write a message for this group')
+                    ? t('正在生成提交消息…', 'Generating message…')
+                    : t('填写此批次的提交消息', 'Write a message for this group')
                 }
-                aria-label={t('批次说明 ', 'Group message ') + (i + 1)}
+                aria-label={t('批次消息 ', 'Group message ') + (i + 1)}
               />
             </div>
           </section>

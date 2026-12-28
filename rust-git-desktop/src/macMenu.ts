@@ -56,7 +56,6 @@ export function macMenu(
           { item: 'HideOthers', text: t('隐藏其他', 'Hide Others') },
           { item: 'ShowAll', text: t('全部显示', 'Show All') },
           separator,
-          // Route Quit through the same draft-saving close request as the red button.
           { text: t('退出 RustGit', 'Quit RustGit'), accelerator: 'Cmd+Q', action: quit },
         ],
       },
@@ -121,6 +120,10 @@ export function macMenu(
           command(t('仓库信息', 'Repository Info'), (a) => a.toggle('repository'), {
             enabled: repo,
             checked: !!view?.showRight && view.rightPanel === 'repository',
+          }),
+          command(t('通知', 'Notifications'), (a) => a.toggle('notifications'), {
+            enabled: repo,
+            checked: !!view?.showRight && view.rightPanel === 'notifications',
           }),
           command(t('终端', 'Terminal'), (a) => a.toggle('terminal'), {
             enabled: repo,

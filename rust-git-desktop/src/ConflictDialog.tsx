@@ -625,7 +625,7 @@ export function ConflictDialog({ app: a, s, dialog }: ListProps) {
         )}
         {merge && !conflicts.length && (
           <label className="field">
-            {t('合并提交说明', 'Merge commit message')}
+            {t('合并提交消息', 'Merge commit message')}
             <textarea
               rows={4}
               className="modal-input"

@@ -126,8 +126,9 @@ export function CommitPanel({
   const batch = lastMode === 'batch'
   const generateLabel = batch
     ? t('生成提交计划', 'Suggest batches')
-    : t('生成提交说明', 'Generate message')
+    : t('生成提交消息', 'Generate message')
   const generating = a.generation && !a.modal ? a.generation : undefined
+  const autoPlanning = a.autoCommit?.mode === 'batch' && generating
   const hint = generationHint(resolveProfile(a.settings, s.workspace.id).client, t.locale)
   const disabled = locked || !!blocked || readOnly || (!chosen.size && !a.amend)
   const totals = useMemo(
@@ -381,7 +382,7 @@ export function CommitPanel({
                           root +
                           '\n' +
                           t(
-                            '一次只对一个仓库生成说明、提交和推送',
+                            '一次只对一个仓库生成提交消息、提交和推送',
                             'Generate, commit and push for one repository at a time',
                           )
                         }
@@ -537,7 +538,10 @@ export function CommitPanel({
           {!batch && (
             <label
               className="inline-flex cursor-pointer items-center gap-1 text-xs"
-              title={t('修改上次提交', 'Amend last commit')}
+              title={t(
+                '修订会改写上次提交并生成新的提交号。',
+                'Amending replaces the last commit and changes its ID.',
+              )}
             >
               <Checkbox
                 aria-label={t('修改上次提交', 'Amend last commit')}
@@ -559,20 +563,27 @@ export function CommitPanel({
               <ListChecks size={23} />
               <div>
                 <strong>
-                  {plan
-                    ? t(
-                        '保留了 ' + plan.batches.length + ' 个批次',
-                        plan.batches.length + ' batches saved',
-                      )
-                    : t('按改动目的分组', 'Group related changes')}
+                  {autoPlanning
+                    ? t('一键分批提交', 'One-Click Batch Commit')
+                    : plan
+                      ? t(
+                          '保留了 ' + plan.batches.length + ' 个批次',
+                          plan.batches.length + ' batches saved',
+                        )
+                      : t('按改动目的分组', 'Group related changes')}
                 </strong>
                 <p>
-                  {plan && !planMatches(prep)
-                    ? t('内容已变化，请重新核对旧计划。', 'Files changed. Review the old plan.')
-                    : t(
-                        '调整分组和顺序后，可一键生成各批提交说明。',
-                        'Arrange the groups, then generate their messages together.',
-                      )}
+                  {autoPlanning
+                    ? t(
+                        '正在生成提交计划。全部提交消息生成后将自动提交到本地。',
+                        'Planning batches. RustGit will commit locally once all messages are ready.',
+                      )
+                    : plan && !planMatches(prep)
+                      ? t('内容已变化，请重新核对旧计划。', 'Files changed. Review the old plan.')
+                      : t(
+                          '调整分组和顺序后，可一键生成各批提交消息。',
+                          'Arrange the groups, then generate their messages together.',
+                        )}
                 </p>
               </div>
             </div>
@@ -583,8 +594,8 @@ export function CommitPanel({
               value={draft}
               disabled={locked}
               spellCheck={false}
-              aria-label={t('提交说明', 'Commit message')}
-              placeholder={t('填写提交说明…', 'Write a commit message…')}
+              aria-label={t('提交消息', 'Commit message')}
+              placeholder={t('填写提交消息…', 'Write a commit message…')}
               onChange={(e) =>
                 update(a.amend ? { amendDraft: e.target.value } : { draft: e.target.value })
               }
@@ -601,7 +612,11 @@ export function CommitPanel({
               <>
                 <span role="status" className="generate generate-action" data-generating="true">
                   <Sparkles size={15} />
-                  {generating.cancelling ? t('正在取消…', 'Stopping…') : t('正在生成…', 'Generating…')}
+                  {generating.cancelling
+                    ? t('正在取消…', 'Stopping…')
+                    : a.autoCommit
+                      ? t('生成消息后自动提交', 'Preparing auto-commit…')
+                      : t('正在生成…', 'Generating…')}
                 </span>
                 <button
                   className="generate cancel-generation"
@@ -611,6 +626,13 @@ export function CommitPanel({
                   {t('取消生成', 'Stop generation')}
                 </button>
               </>
+            ) : a.autoCommit ? (
+              <span role="status" className="generate gap-2">
+                <RefreshCw className="animate-spin" size={15} />
+                {a.autoCommit.mode !== 'batch' && a.autoCommit.push
+                  ? t('正在提交并推送…', 'Committing and pushing…')
+                  : t('正在提交到本地…', 'Committing locally…')}
+              </span>
             ) : (
               <>
                 <button
@@ -649,7 +671,7 @@ export function CommitPanel({
               </>
             )}
             <span className="ml-auto" />
-            {!batch && !generating && (
+            {!batch && !generating && !a.autoCommit && (
               <span className={titleLength > s.catalog.settings.subjectLimit ? 'text-amber-700' : ''}>
                 {titleLength}/{s.catalog.settings.subjectLimit}
               </span>
@@ -673,7 +695,7 @@ export function CommitPanel({
           ) : (
             <>
               <Button disabled={disabled} onClick={() => review('commit')}>
-                {a.amend ? t('修订…', 'Amend…') : t('提交…', 'Commit…')}
+                {a.amend ? t('修订', 'Amend') : t('提交', 'Commit')}
               </Button>
               <Button
                 variant="outline"
