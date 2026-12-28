@@ -42,7 +42,7 @@ fn settings_and_independent_drafts_survive_reopen() {
     for i in 0..11 {
         let root = temp.path().join(i.to_string());
         fs::create_dir_all(root.join(".git")).unwrap();
-        let space = store.activate(&root, &root.join(".git")).unwrap();
+        let space = store.bind(&root, None).unwrap();
         let mut saved = store.load(&space.id).unwrap();
         saved.commit.draft = format!("draft {i}");
         saved.commit.selection = Some(vec![]);
@@ -61,6 +61,14 @@ fn settings_and_independent_drafts_survive_reopen() {
             ..Default::default()
         })
         .unwrap();
+    // Simulate a previous release on a different mount.
+    store
+        .db
+        .execute(
+            r#"UPDATE workspace SET identity_json='{"root":"1:2","git_dir":"1:3"}' WHERE id=?1"#,
+            [&ids[0]],
+        )
+        .unwrap();
     drop(store);
     let mut store = Store::open(&db).unwrap();
     let catalog = store.catalog().unwrap();
@@ -70,13 +78,8 @@ fn settings_and_independent_drafts_survive_reopen() {
     assert_eq!(catalog.active_id, Some(ids[10].clone()));
     assert_eq!(catalog.workspaces[0].id, ids[10]);
     let first = temp.path().join("0");
-    assert_eq!(
-        store
-            .activate(&first.join("."), &first.join(".git"))
-            .unwrap()
-            .id,
-        ids[0]
-    );
+    store.verify(&ids[0], &first).unwrap();
+    assert_eq!(store.bind(&first, None).unwrap().id, ids[0]);
     let catalog = store.catalog().unwrap();
     assert_eq!(catalog.recency[0], ids[0]);
     assert_eq!(catalog.workspaces[0].id, ids[10]);
@@ -86,57 +89,29 @@ fn settings_and_independent_drafts_survive_reopen() {
     assert!(saved.commit.selection.unwrap().is_empty());
     assert_eq!(saved.view.tabs, ["folder/file.ts"]);
     assert_eq!(store.load(&ids[10]).unwrap().commit.draft, "draft 10");
-    fs::rename(first.join(".git"), first.join("old")).unwrap();
-    fs::create_dir(first.join(".git")).unwrap();
-    assert_eq!(
-        store
-            .verify(&ids[0], &first, &first.join(".git"))
-            .unwrap_err(),
-        CHANGED
-    );
-    assert_eq!(
-        store.activate(&first, &first.join(".git")).unwrap_err(),
-        CHANGED
-    );
-    assert_eq!(store.load(&ids[0]).unwrap().commit.draft, "draft 0");
 }
 
 #[test]
-fn relocation_checks_both_directories_and_never_overwrites_existing_drafts() {
+fn relocation_rechecks_paths_and_never_overwrites_existing_drafts() {
     let temp = tempdir().unwrap();
     let mut db = Store::temporary().unwrap();
     let old = temp.path().join("original");
     let new = temp.path().join("moved");
     let other = temp.path().join("other");
-    fs::create_dir_all(old.join(".git")).unwrap();
-    fs::create_dir_all(other.join(".git")).unwrap();
-    let id = db.activate(&old, &old.join(".git")).unwrap().id;
+    let id = db.bind(&old, None).unwrap().id;
     let mut s = db.load(&id).unwrap();
     s.commit.draft = "未提交的说明".into();
     db.save(&id, &s).unwrap();
-    fs::rename(&old, &new).unwrap();
-    assert_eq!(
-        db.locate(&id, &other, &other.join(".git")).unwrap_err(),
-        "location_mismatch"
-    );
-    let preview = db.locate(&id, &new, &new.join(".git")).unwrap();
+    let preview = db.locate(&id, &new).unwrap();
     assert_eq!(db.root(&id).unwrap(), preview.old_root);
-    fs::rename(new.join(".git"), new.join("held")).unwrap();
-    fs::create_dir(new.join(".git")).unwrap();
-    assert_eq!(
-        db.relocate(&preview, &new, &new.join(".git")).unwrap_err(),
-        "location_mismatch"
-    );
-    fs::rename(new.join(".git"), new.join("unused")).unwrap();
-    fs::rename(new.join("held"), new.join(".git")).unwrap();
-    assert_eq!(db.relocate(&preview, &new, &new.join(".git")).unwrap(), id);
+    assert_eq!(db.relocate(&preview, &other).unwrap_err(), CHANGED);
+    assert_eq!(db.relocate(&preview, &new).unwrap(), id);
     assert_eq!(db.root(&id).unwrap(), preview.new_root);
-    let another = db.activate(&other, &other.join(".git")).unwrap();
-    let existing = db.locate(&id, &other, &other.join(".git")).unwrap();
-    assert_eq!(
-        db.relocate(&existing, &other, &other.join(".git")).unwrap(),
-        another.id
-    );
+    let stale = db.locate(&id, &other).unwrap();
+    let another = db.bind(&other, None).unwrap();
+    assert_eq!(db.relocate(&stale, &other).unwrap_err(), CHANGED);
+    let existing = db.locate(&id, &other).unwrap();
+    assert_eq!(db.relocate(&existing, &other).unwrap(), another.id);
     assert!(db.load(&another.id).unwrap().commit.draft.is_empty());
     assert_eq!(db.load(&id).unwrap().commit.draft, "未提交的说明");
     assert_eq!(db.root(&id).unwrap(), preview.new_root);
@@ -171,7 +146,7 @@ fn pending_blocks_writes_and_removal_until_reconciled() {
     let temp = tempdir().unwrap();
     let path = temp.path().join("db.sqlite3");
     let mut store = Store::open(&path).unwrap();
-    let id = store.activate(temp.path(), temp.path()).unwrap().id;
+    let id = store.bind(temp.path(), None).unwrap().id;
     let mut saved = store.load(&id).unwrap();
     saved.commit.reconcile(&snapshot());
     saved.commit.draft = "message".into();
@@ -214,7 +189,7 @@ fn incompatible_database_is_never_reinitialized() {
 fn malformed_settings_tabs_and_batches_are_rejected() {
     let temp = tempdir().unwrap();
     let mut store = Store::temporary().unwrap();
-    let id = store.activate(temp.path(), temp.path()).unwrap().id;
+    let id = store.bind(temp.path(), None).unwrap().id;
     let mut saved = store.load(&id).unwrap();
     saved.view.tabs.push("../.git/config".into());
     assert!(store.save(&id, &saved).is_err());
@@ -266,7 +241,7 @@ fn ui_language_survives_restart_without_rewriting_unrelated_preferences_or_draft
     let dir = tempdir().unwrap();
     let db = dir.path().join("state.db");
     let mut store = Store::open(&db).unwrap();
-    let id = store.activate(dir.path(), dir.path()).unwrap().id;
+    let id = store.bind(dir.path(), None).unwrap().id;
     let mut state = store.load(&id).unwrap();
     state.commit.draft = "保留草稿".into();
     let revision = store.save(&id, &state).unwrap();
@@ -304,8 +279,8 @@ fn typed_profiles_inherit_and_defaults_apply_atomically_across_restarts() {
     fs::create_dir(&a).unwrap();
     fs::create_dir(&b).unwrap();
     let mut store = Store::open(&db).unwrap();
-    let id = store.activate(&a, &a).unwrap().id;
-    let other = store.activate(&b, &b).unwrap().id;
+    let id = store.bind(&a, None).unwrap().id;
+    let other = store.bind(&b, None).unwrap().id;
     let mut prefs = store.settings().unwrap();
     assert!(prefs.show_icon_labels);
     prefs.show_icon_labels = false;
@@ -430,26 +405,23 @@ fn upgrades_legacy_preferences_without_destroying_workspace_data() {
 }
 
 #[test]
-fn replaced_worktree_requires_a_fresh_confirmation_and_retains_old_drafts() {
+fn legacy_unbound_workspaces_keep_their_drafts_until_relocated() {
     let temp = tempdir().unwrap();
     let mut store = Store::temporary().unwrap();
     let root = temp.path().join("repo");
     let moved = temp.path().join("moved");
-    let dot = root.join(".git");
-    fs::create_dir_all(&dot).unwrap();
-    let original = store.activate(&root, &dot).unwrap();
+    let original = store.bind(&root, None).unwrap();
     let mut state = store.load(&original.id).unwrap();
     state.commit.draft = "original draft".into();
     store.save(&original.id, &state).unwrap();
-    fs::rename(&root, &moved).unwrap();
-    fs::create_dir_all(&dot).unwrap();
-    let stale = store.replacement(&root, &dot).unwrap();
-    fs::rename(&dot, root.join("other")).unwrap();
-    fs::create_dir(&dot).unwrap();
-    assert_eq!(store.bind(&root, &dot, Some(&stale)).unwrap_err(), CHANGED);
-    assert!(store.catalog().unwrap().unbound.is_empty());
-    let current = store.replacement(&root, &dot).unwrap();
-    let other = store.bind(&root, &dot, Some(&current)).unwrap();
+    store
+        .db
+        .execute(
+            "UPDATE workspace SET root_key=NULL WHERE id=?1",
+            [&original.id],
+        )
+        .unwrap();
+    let other = store.bind(&root, None).unwrap();
     assert_ne!(other.id, original.id);
     assert!(store.load(&other.id).unwrap().commit.draft.is_empty());
     assert_eq!(
@@ -457,10 +429,10 @@ fn replaced_worktree_requires_a_fresh_confirmation_and_retains_old_drafts() {
         std::slice::from_ref(&original.id)
     );
     assert_eq!(store.root(&original.id).unwrap_err(), UNAVAILABLE);
-    let place = store
-        .locate(&original.id, &moved, &moved.join(".git"))
-        .unwrap();
-    let id = store.relocate(&place, &moved, &moved.join(".git")).unwrap();
+    let place = store.locate(&original.id, &moved).unwrap();
+    let id = store.relocate(&place, &moved).unwrap();
+    assert_eq!(id, original.id);
+    store.verify(&other.id, &root).unwrap();
     assert_eq!(store.load(&id).unwrap().commit.draft, "original draft");
     assert!(store.catalog().unwrap().unbound.is_empty());
 }
@@ -472,7 +444,7 @@ fn lost_workspace_removal_matches_the_pending_operation_in_one_transaction() {
     let dot = root.join(".git");
     fs::create_dir_all(&dot).unwrap();
     let d = crate::desktop::Desktop::new(&temp.path().join("prefs.db")).unwrap();
-    let space = d.store().unwrap().activate(&root, &dot).unwrap();
+    let space = d.store().unwrap().bind(&root, None).unwrap();
     let op = d
         .store()
         .unwrap()
@@ -503,18 +475,15 @@ fn quarantine_damaged_records_without_changing_the_active_workspace_or_original_
     let bad = tempdir().unwrap();
     let good = tempdir().unwrap();
     let mut db = Store::temporary().unwrap();
-    let id = db.activate(bad.path(), bad.path()).unwrap().id;
-    let active = db.activate(good.path(), good.path()).unwrap().id;
+    let id = db.bind(bad.path(), None).unwrap().id;
+    let active = db.bind(good.path(), None).unwrap().id;
     db.db
         .execute(
             "UPDATE workspace_state SET view_json=?1 WHERE workspace_id=?2",
             params![r#"{"tabs":["../outside"]}"#, id],
         )
         .unwrap();
-    assert_eq!(
-        db.activate(bad.path(), bad.path()).unwrap_err(),
-        "invalid_state"
-    );
+    assert_eq!(db.bind(bad.path(), None).unwrap_err(), "invalid_state");
     assert_eq!(db.catalog().unwrap().active_id, Some(active.clone()));
     db.apply_layout(&Settings::default(), true, None).unwrap();
     let raw: String = db
@@ -539,17 +508,14 @@ fn quarantine_damaged_records_without_changing_the_active_workspace_or_original_
             params![r#"{"aiProfile":"invalid"}"#, id],
         )
         .unwrap();
-    assert_eq!(
-        db.activate(bad.path(), bad.path()).unwrap_err(),
-        "invalid_state"
-    );
+    assert_eq!(db.bind(bad.path(), None).unwrap_err(), "invalid_state");
     assert_eq!(db.catalog().unwrap().active_id, Some(active));
 }
 #[test]
 fn empty_ai_libraries_require_explicit_rebinding_and_never_replace_drafts() {
     let temp = tempdir().unwrap();
     let mut db = Store::temporary().unwrap();
-    let id = db.activate(temp.path(), temp.path()).unwrap().id;
+    let id = db.bind(temp.path(), None).unwrap().id;
     let mut draft = db.load(&id).unwrap();
     draft.commit.draft = "Keep this".into();
     db.save(&id, &draft).unwrap();
@@ -573,7 +539,7 @@ fn empty_ai_libraries_require_explicit_rebinding_and_never_replace_drafts() {
 fn change_lists_persist_separately_from_layout_and_keep_empty_groups() {
     let dir = tempdir().unwrap();
     let mut store = Store::temporary().unwrap();
-    let id = store.activate(dir.path(), dir.path()).unwrap().id;
+    let id = store.bind(dir.path(), None).unwrap().id;
     let mut saved = store.load(&id).unwrap();
     assert!(saved.view.change_lists.is_empty());
     saved.view.change_lists = vec![
@@ -621,7 +587,7 @@ fn change_lists_persist_separately_from_layout_and_keep_empty_groups() {
 fn change_lists_require_unique_names_and_exclusive_valid_paths() {
     let dir = tempdir().unwrap();
     let mut store = Store::temporary().unwrap();
-    let id = store.activate(dir.path(), dir.path()).unwrap().id;
+    let id = store.bind(dir.path(), None).unwrap().id;
     let mut saved = store.load(&id).unwrap();
     let list = |name: &str, paths: &[&str]| ChangeList {
         name: name.into(),
@@ -647,7 +613,7 @@ fn change_lists_require_unique_names_and_exclusive_valid_paths() {
 fn apply_panel_edits_is_atomic_and_separates_stacked_from_wide() {
     let dir = tempdir().unwrap();
     let mut store = Store::temporary().unwrap();
-    let id = store.activate(dir.path(), dir.path()).unwrap().id;
+    let id = store.bind(dir.path(), None).unwrap().id;
     let mut saved = store.load(&id).unwrap();
     assert_eq!(saved.view.right_panel, "commit");
     assert!(!saved.view.compact_folders);
@@ -724,7 +690,7 @@ fn migration_copies_committed_wal_and_preserves_drafts_and_revision() {
         db,
         degraded_reason: None,
     };
-    let id = old.activate(&root, &root.join(".git")).unwrap().id;
+    let id = old.bind(&root, None).unwrap().id;
     let mut saved = old.load(&id).unwrap();
     saved.commit.draft = "升级前保留的草稿".into();
     saved.revision = old.save(&id, &saved).unwrap();

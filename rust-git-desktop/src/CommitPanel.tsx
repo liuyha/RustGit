@@ -13,6 +13,10 @@ import {
   PenLine,
   Settings2,
   ChevronDown,
+  ChevronRight,
+  Circle,
+  CircleCheck,
+  GitBranch,
   GitCommitHorizontal,
   Layers3,
   ListChecks,
@@ -25,10 +29,18 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Menu, Option, SearchField, Tool } from './ui'
+import { Menu, Option, RepoIcon, SearchField, Tool } from './ui'
 import { useText } from './localeContext'
 import { explain } from './errors'
-import { indexOnly, planMatches, togglePaths, type Session, type Preparation } from './workspace'
+import {
+  filename,
+  indexOnly,
+  planMatches,
+  togglePaths,
+  type Session,
+  type Preparation,
+  type RepositoryGroup,
+} from './workspace'
 import type { Workbench } from './useDesktop'
 import type { Text } from './locale'
 
@@ -69,21 +81,38 @@ export function CommitPanel({
   const needsRepair = missingProfile(a.settings, s.workspace.id)
   const prep = s.saved.commit
   const { selection, lastMode, plan } = prep
+  const multiple = a.groups.length > 1
+  const [collapsed, setCollapsed] = useState<string[]>([])
   const [allFolded, foldAll] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   const searchButton = useRef<HTMLButtonElement>(null)
   const [search, setSearch] = useState(false)
   const [query, setQuery] = useState('')
   const term = query.trim().toLowerCase()
-  const visible = useMemo(
+  const sections = useMemo(
     () =>
-      term
-        ? changes.filter(
-            (f) => f.path.toLowerCase().includes(term) || f.original?.toLowerCase().includes(term),
-          )
-        : changes,
-    [changes, term],
+      a.groups.map((repository) => {
+        const name = repository.path || filename(repository.root)
+        const items =
+          term && !(multiple && name.toLowerCase().includes(term))
+            ? repository.snapshot.changes.filter(
+                (f) => f.path.toLowerCase().includes(term) || f.original?.toLowerCase().includes(term),
+              )
+            : repository.snapshot.changes
+        return { repository, name, items, active: repository.root === s.workspace.root }
+      }),
+    [a.groups, multiple, s.workspace.root, term],
   )
+  const current = sections.find((section) => section.active)!
+  const visible = current.items
+  const matches = sections.reduce((n, section) => n + section.items.length, 0)
+  function activate(repository: RepositoryGroup, after?: (next: Session) => void) {
+    a.selectGroup(repository, (next) => {
+      if (!next.saved.view.showRight || next.saved.view.rightPanel !== 'commit')
+        a.view({ showRight: true, rightPanel: 'commit' })
+      after?.(next)
+    })
+  }
   const draft = a.amend ? (prep.amendDraft ?? '') : prep.draft
   const partial = Object.keys(prep.hunks).length > 0
   const chosen = useMemo(() => new Set(selection.map((f) => f.path)), [selection])
@@ -147,8 +176,15 @@ export function CommitPanel({
     !chosen.size ||
     partial ||
     selected.some(indexOnly)
-  const foldLabel = allFolded ? t('全部展开', 'Expand all') : t('全部折叠', 'Collapse all')
-  const foldIcon = allFolded ? ChevronsUpDown : ChevronsDownUp
+  const folded = multiple
+    ? sections.every(({ repository }) => collapsed.includes(repository.root))
+    : allFolded
+  const foldLabel = folded ? t('全部展开', 'Expand all') : t('全部折叠', 'Collapse all')
+  const foldIcon = folded ? ChevronsUpDown : ChevronsDownUp
+  const toggleFold = () => {
+    if (multiple) setCollapsed(folded ? [] : a.groups.map((repo) => repo.root))
+    else foldAll(!allFolded)
+  }
   const toggleSearch = () => {
     setQuery('')
     setSearch(!search)
@@ -156,7 +192,10 @@ export function CommitPanel({
   }
   const filterChanges = (text: string) => {
     setQuery(text)
-    if (text.trim()) foldAll(false)
+    if (text.trim()) {
+      foldAll(false)
+      setCollapsed([])
+    }
     list.current?.scrollTo(0, 0)
   }
   return (
@@ -205,10 +244,10 @@ export function CommitPanel({
           <Tool
             className="extra-action"
             icon={foldIcon}
-            disabled={!changes.length}
+            disabled={!multiple && !changes.length}
             label={foldLabel}
-            caption={allFolded ? t('展开', 'Expand') : t('折叠', 'Fold')}
-            onClick={() => foldAll(!allFolded)}
+            caption={folded ? t('展开', 'Expand') : t('折叠', 'Fold')}
+            onClick={toggleFold}
           />
           <Tool
             className="extra-action"
@@ -239,7 +278,7 @@ export function CommitPanel({
           <Option icon={Square} disabled={!selectedVisible} onClick={clearSelection}>
             {clearLabel}
           </Option>
-          <Option icon={foldIcon} disabled={!changes.length} onClick={() => foldAll(!allFolded)}>
+          <Option icon={foldIcon} disabled={!multiple && !changes.length} onClick={toggleFold}>
             {foldLabel}
           </Option>
           <Option icon={Undo2} disabled={rollbackDisabled} onClick={() => review('rollback')}>
@@ -289,7 +328,7 @@ export function CommitPanel({
         )}
         {term && (
           <p className="change-results" role="status" title={rollbackHint}>
-            {t('匹配 ' + visible.length + ' 项', visible.length + ' matches')}
+            {t('匹配 ' + matches + ' 项', matches + ' matches')}
             {hiddenSelection > 0 &&
               t(
                 ' · 另有 ' + hiddenSelection + ' 项已选',
@@ -298,42 +337,151 @@ export function CommitPanel({
           </p>
         )}
         <div data-row-viewport className="commit-changes min-h-0 flex-1 overflow-auto px-2.5" ref={list}>
-          {term && !visible.length ? (
+          {term && !matches ? (
             <div className="empty">{t('未找到匹配的变更', 'No matching changes')}</div>
-          ) : !changes.length ? (
+          ) : !multiple && !changes.length ? (
             <div className="empty mt-4 flex flex-col items-center gap-3">
               <CheckCheck size={26} className="text-green-600" />
               {t('没有本地变更', 'No local changes')}
             </div>
           ) : (
-            <>
-              <ChangeTree
-                key={String(allFolded) + !!term}
-                app={a}
-                s={s}
-                items={visible}
-                allFolded={allFolded}
-                chosen={chosen}
-                toggle={toggle}
-                open={open}
-                source={source}
-                locked={locked}
-                readOnly={readOnly}
-                filtered={!!term}
-              />
-              {visible.some((f) => f.reason && f.reason !== 'conflict') && (
-                <p className="mx-2 mt-2 text-xs leading-relaxed text-muted-foreground">
-                  {t(
-                    '不可勾选的文件请在 Git 中核对，悬停查看原因。',
-                    'Hover over unavailable files for details. Review them in Git.',
+            sections.map(({ repository, name, items, active }) => {
+              if (term && !items.length) return null
+              const { root, snapshot } = repository
+              const expanded = !multiple || !collapsed.includes(root)
+              const Arrow = expanded ? ChevronDown : ChevronRight
+              const Choice = active ? CircleCheck : Circle
+              return (
+                <div
+                  key={root}
+                  role={multiple ? 'group' : undefined}
+                  aria-label={multiple ? name : undefined}
+                  className={multiple ? 'commit-repository' : undefined}
+                >
+                  {multiple && (
+                    <div className="commit-repo-header" data-active={active}>
+                      <button
+                        className="repo-fold"
+                        aria-expanded={expanded}
+                        aria-label={t('展开或折叠 ', 'Expand or collapse ') + name}
+                        onClick={() =>
+                          setCollapsed(
+                            expanded ? [...collapsed, root] : collapsed.filter((p) => p !== root),
+                          )
+                        }
+                      >
+                        <Arrow size={14} />
+                      </button>
+                      <button
+                        className="repo-choice"
+                        aria-pressed={active}
+                        aria-label={t('选择仓库 ', 'Select repository ') + name}
+                        disabled={a.busy}
+                        title={
+                          root +
+                          '\n' +
+                          t(
+                            '一次只对一个仓库生成说明、提交和推送',
+                            'Generate, commit and push for one repository at a time',
+                          )
+                        }
+                        onClick={() => {
+                          if (!expanded) setCollapsed(collapsed.filter((p) => p !== root))
+                          if (!active) activate(repository)
+                        }}
+                      >
+                        <Choice size={15} className={active ? 'text-primary' : 'text-muted-foreground'} />
+                        <span className="truncate font-medium">{name}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">{items.length}</span>
+                        <span className="repo-current-branch">
+                          <GitBranch size={13} />
+                          <span className="truncate">{snapshot.base.branch ?? 'HEAD'}</span>
+                        </span>
+                      </button>
+                    </div>
                   )}
-                </p>
-              )}
-            </>
+                  {expanded && !!items.length && (
+                    <ChangeTree
+                      key={String(allFolded) + !!term + active}
+                      app={a}
+                      s={s}
+                      repository={repository}
+                      activate={activate}
+                      items={items}
+                      allFolded={!multiple && allFolded}
+                      chosen={chosen}
+                      toggle={toggle}
+                      open={open}
+                      source={source}
+                      locked={a.busy || repository.pending}
+                      readOnly={readOnly}
+                      filtered={!!term}
+                    />
+                  )}
+                  {expanded && !items.length && (
+                    <div className="commit-repo-empty text-xs text-muted-foreground">
+                      {t('没有本地变更', 'No local changes')}
+                    </div>
+                  )}
+                  {expanded &&
+                    items.some(
+                      (f) => f.reason && f.reason !== 'conflict' && f.reason !== 'submodule',
+                    ) && (
+                      <p className="mx-2 mt-2 text-xs leading-relaxed text-muted-foreground">
+                        {t(
+                          '不可勾选的文件请在 Git 中核对，悬停查看原因。',
+                          'Hover over unavailable files for details. Review them in Git.',
+                        )}
+                      </p>
+                    )}
+                </div>
+              )
+            })
           )}
         </div>
       </div>
-      <div className="commit-form shrink-0 border-t">
+      <div key={s.workspace.id} className="commit-form shrink-0 border-t">
+        {multiple && (
+          <Menu
+            align="start"
+            trigger={
+              <button
+                className="commit-target"
+                disabled={a.busy}
+                aria-label={t('当前提交仓库 ', 'Commit repository ') + current.name}
+                title={s.workspace.root}
+              >
+                <RepoIcon name={filename(s.workspace.root)} />
+                <span className="truncate font-medium">{current.name}</span>
+                <span className="repo-current-branch">
+                  <GitBranch size={13} />
+                  <span className="truncate">{s.snapshot.base.branch ?? 'HEAD'}</span>
+                </span>
+                <ChevronDown size={13} />
+              </button>
+            }
+          >
+            {sections.map(({ repository, name, active, items }) => (
+              <Option
+                key={repository.root}
+                chosen={active}
+                onClick={() =>
+                  activate(repository, () => {
+                    setCollapsed((roots) => roots.filter((root) => root !== repository.root))
+                    if (!items.length) setQuery('')
+                    requestAnimationFrame(() =>
+                      list.current
+                        ?.querySelector('.commit-repo-header[data-active="true"]')
+                        ?.scrollIntoView({ block: 'nearest' }),
+                    )
+                  })
+                }
+              >
+                {name} · {repository.snapshot.base.branch ?? 'HEAD'}
+              </Option>
+            ))}
+          </Menu>
+        )}
         {needsRepair && (
           <button
             className="mb-2 text-left text-xs text-primary underline"

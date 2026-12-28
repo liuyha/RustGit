@@ -43,8 +43,8 @@ pub(crate) fn catalog(db: &Path) -> Result<File, String> {
 pub(crate) fn repository(db: &Path, common: &Path) -> Result<(File, File), String> {
     let dir = directory(db)?;
     let profile = acquire(&dir.join("catalog.lock"), true)?;
-    let identity = directory_id(common).map_err(|_| UNAVAILABLE)?;
-    let name = blake3::hash(identity.as_bytes()).to_hex();
+    // Linked worktrees share the canonical Git common directory.
+    let name = blake3::hash(common.as_os_str().as_encoded_bytes()).to_hex();
     let repo = acquire(&dir.join(format!("{name}.lock")), false)?;
     Ok((profile, repo))
 }

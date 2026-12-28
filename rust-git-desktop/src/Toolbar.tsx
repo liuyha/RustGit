@@ -50,9 +50,9 @@ import { RepositoryList, type RepositoryListProps } from './RepositoryList'
 import { LanguageMenu } from './LanguageMenu'
 import type { LanguagePreference } from './locale'
 import { useText } from './localeContext'
-import { filename, syncBlock, type View } from './workspace'
+import { filename, sessionRepository, syncBlock, type RepositoryGroup, type View } from './workspace'
 import { BranchPicker } from './BranchList'
-import { conflictFiles, mergeSources, type BranchAction } from './integration'
+import { conflictFiles, mergeSources, type IntegrationDialog } from './integration'
 
 const win = native ? getCurrentWindow() : null
 function WindowControls() {
@@ -137,8 +137,9 @@ export type ToolbarProps = RepositoryListProps & {
   create: () => void
   clone: () => void
   refresh: () => void
-  branch: (name?: string) => void
-  integrate: BranchAction
+  groups: RepositoryGroup[]
+  branch: (name?: string, repo?: RepositoryGroup) => void
+  integrate: (dialog: IntegrationDialog, repo?: RepositoryGroup) => void
   push: () => void
   sync: (kind: 'fetch' | 'pull') => void
   settings: () => void
@@ -214,6 +215,7 @@ export function Toolbar(props: ToolbarProps) {
   const recent = catalog.recency.slice(0, 10).flatMap((id) => workspaces.filter((w) => w.id === id))
   const snapshot = s?.snapshot
   const current = snapshot?.base.branch
+  const currentRepo = s && sessionRepository(s).name
   const conflicts = !!snapshot && !!conflictFiles(snapshot).length
   const hasChanges = !!snapshot?.ahead
   const copyBranch = () => {
@@ -417,6 +419,11 @@ export function Toolbar(props: ToolbarProps) {
   )
   const branchItems = (
     <>
+      {s && props.groups.length > 1 && (
+        <span className="menu-heading truncate" title={s.workspace.root}>
+          {t('当前仓库', 'Current repository')} · {currentRepo}
+        </span>
+      )}
       <Option disabled={!s || busy} icon={GitBranchPlus} onClick={run(() => branch())}>
         {t('新建分支…', 'New branch…')}
       </Option>
@@ -467,24 +474,27 @@ export function Toolbar(props: ToolbarProps) {
           {t('复制分支名', 'Copy branch name')}
         </Option>
       )}
-      {s && s.snapshot.references.some(({ name }) => !name.startsWith('refs/tags/')) && (
-        <>
-          <DropdownMenuSeparator />
-          <BranchPicker
-            s={s}
-            busy={busy}
-            autoFocus={!expanded}
-            integrate={(dialog) => {
-              setExpanded(false)
-              props.integrate(dialog)
-            }}
-            onBranch={(name) => {
-              setExpanded(false)
-              branch(name)
-            }}
-          />
-        </>
-      )}
+      {s &&
+        (props.groups.length > 1 ||
+          s.snapshot.references.some(({ name }) => !name.startsWith('refs/tags/'))) && (
+          <>
+            <DropdownMenuSeparator />
+            <BranchPicker
+              s={s}
+              repositories={props.groups.length > 1 ? props.groups : undefined}
+              busy={busy}
+              autoFocus={!expanded}
+              integrate={(dialog, repo) => {
+                setExpanded(false)
+                props.integrate(dialog, repo)
+              }}
+              onBranch={(name, repo) => {
+                setExpanded(false)
+                branch(name, repo)
+              }}
+            />
+          </>
+        )}
     </>
   )
   const repo = t('打开仓库', 'Open repository')
@@ -606,7 +616,7 @@ export function Toolbar(props: ToolbarProps) {
               <button className="top-button repo-switch" title={s?.workspace.root ?? repo}>
                 {mac && s ? <RepoIcon name={filename(s.workspace.root)} /> : <FolderOpen size={17} />}
                 {s ? (
-                  <span className="truncate">{filename(s.workspace.root)}</span>
+                  <span className="truncate">{currentRepo}</span>
                 ) : (
                   <span className="icon-label">{t('仓库', 'Repositories')}</span>
                 )}
@@ -693,7 +703,12 @@ export function Toolbar(props: ToolbarProps) {
                 <button
                   className="top-button push"
                   aria-label={pushLabel}
-                  title={syncHint ?? pushLabel}
+                  title={
+                    syncHint ??
+                    (props.groups.length > 1
+                      ? pushLabel + ' · ' + currentRepo + ' / ' + (current ?? 'HEAD')
+                      : pushLabel)
+                  }
                   onClick={push}
                   disabled={syncDisabled}
                 >

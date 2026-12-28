@@ -1,6 +1,27 @@
 .branch-picker {
   width: min(350px, 78vw);
 }
+.branch-picker[data-multiple='true'] {
+  width: min(410px, 78vw);
+}
+.branch-picker .branch-repository {
+  padding-left: 4px;
+  gap: 7px;
+}
+.branch-repository svg,
+.commit-repo-header svg,
+.commit-target svg {
+  flex-shrink: 0;
+}
+.branch-repository .repo-icon,
+.commit-target .repo-icon {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  font-size: 10px;
+  line-height: 1;
+  border-radius: 4px;
+}
 .branch-picker .branch-tree {
   max-height: min(75vh, 560px, max(120px, var(--radix-dropdown-menu-content-available-height) - 120px));
 }

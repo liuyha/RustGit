@@ -3,7 +3,7 @@ use crate::{
     git::{
         CommitReview, GitResult, PushReview, Remote, Repository, RollbackReview, Snapshot, Undo,
     },
-    workspace::{Basis, Catalog, Pending, Recovery, Saved, Selected, Store, Workspace},
+    workspace::{Basis, Catalog, ChangeList, Pending, Recovery, Saved, Selected, Store, Workspace},
 };
 use serde::Serialize;
 use std::{
@@ -51,6 +51,16 @@ pub struct Session {
     pub retry_push: bool,
     #[serde(rename = "lastFetch")]
     pub last_fetch: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryGroup {
+    pub path: String,
+    pub root: String,
+    pub snapshot: Snapshot,
+    pub change_lists: Vec<ChangeList>,
+    pub pending: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -174,7 +184,7 @@ impl Desktop {
         let path = self.store()?.root(id)?;
         let mut repo = Repository::discover(Path::new(&path))?;
         repo.proxy = self.store()?.settings()?.proxy;
-        self.store()?.verify(id, &repo.root, &repo.git_dir)?;
+        self.store()?.verify(id, &repo.root)?;
         Ok(repo)
     }
 
@@ -208,6 +218,48 @@ impl Desktop {
         task(current)
     }
 
+    // Reading groups must not activate a worktree, change recency, reconcile
+    // its draft or consume an approval. Only the chosen group gets a Session.
+    pub fn repository_groups(
+        &self,
+        id: &str,
+        active: &str,
+        paths: Option<Vec<String>>,
+    ) -> GitResult<Vec<RepositoryGroup>> {
+        let project = self.repository(id)?;
+        let paths = paths.unwrap_or_else(|| {
+            let mut paths = project.nested_paths();
+            if !active.is_empty() {
+                paths.insert(0, String::new());
+            }
+            paths
+        });
+        let mut groups = Vec::new();
+        for path in paths {
+            if path == active {
+                continue;
+            }
+            // An uninitialized submodule or a broken checkout shouldn't hide
+            // the other repositories in the project.
+            let Ok(repo) = project.worktree(&path) else {
+                continue;
+            };
+            let Ok(snapshot) = repo.snapshot() else {
+                continue;
+            };
+            let root = repo.root.to_str().ok_or("invalid_path")?.to_owned();
+            let (change_lists, pending) = self.store()?.group_state(&root).unwrap_or_default();
+            groups.push(RepositoryGroup {
+                path,
+                root,
+                snapshot,
+                change_lists,
+                pending,
+            });
+        }
+        Ok(groups)
+    }
+
     pub fn open(
         &self,
         path: Option<&Path>,
@@ -215,6 +267,9 @@ impl Desktop {
         activate: bool,
     ) -> GitResult<Session> {
         let repo = match (path, id) {
+            (Some(path), Some(id)) if activate => self
+                .repository(id)?
+                .worktree(path.to_str().ok_or("invalid_path")?)?,
             (Some(path), None) => Repository::discover(path)?,
             (None, Some(id)) => self.repository(id)?,
             _ => return Err("invalid_path".into()),
@@ -222,7 +277,8 @@ impl Desktop {
         let snapshot = repo.snapshot()?;
         let project = crate::watch::project(&repo, &snapshot)?;
         let workspace = if activate {
-            let workspace = self.store()?.activate(&repo.root, &repo.git_dir)?;
+            let project_id = id.filter(|_| path.is_some_and(|p| !p.as_os_str().is_empty()));
+            let workspace = self.store()?.bind(&repo.root, project_id)?;
             *lock(&self.approval)? = None;
             workspace
         } else {
@@ -477,24 +533,6 @@ impl Desktop {
             self.store()?.remove(id)?
         }
         self.store()?.catalog()
-    }
-
-    pub fn replace_binding(&self, expected: &crate::workspace::Replacement) -> GitResult<Session> {
-        let repo = Repository::discover(Path::new(&expected.root))?;
-        // Require a readable new worktree before changing either binding.
-        repo.snapshot()?;
-        repo.project()?;
-        let space = {
-            let locks = lock(&self.locks)?;
-            if locks.values().any(|gate| gate.try_lock().is_err()) {
-                return Err("state_busy".into());
-            }
-            let _change = self.catalog_change()?;
-            self.store()?
-                .bind(&repo.root, &repo.git_dir, Some(expected))?
-        };
-        *lock(&self.approval)? = None;
-        self.open(None, Some(&space.id), false)
     }
 
     pub fn reset_records(&self) -> GitResult<Catalog> {

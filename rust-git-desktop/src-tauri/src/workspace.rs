@@ -1,5 +1,5 @@
-//! SQLite owns the workspace directory, not the repositories. A path alone is
-//! insufficient to restore a workspace after a checkout has been replaced.
+//! Workspaces are keyed by the canonical worktree root from Repository::discover.
+//! Older databases also store directory IDs, which can change across reboots.
 
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -27,6 +27,7 @@ const CHANGED: &str = "workspace_changed";
 #[serde(rename_all = "camelCase")]
 pub struct Catalog {
     pub active_id: Option<String>,
+    pub project_id: Option<String>,
     pub settings: Settings,
     pub workspaces: Vec<Workspace>,
     pub recency: Vec<String>,
@@ -49,14 +50,6 @@ pub struct Relocation {
     pub old_root: String,
     pub new_root: String,
     pub existing_id: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Replacement {
-    pub id: String,
-    pub root: String,
-    fingerprint: String,
 }
 
 pub struct Store {
@@ -149,12 +142,13 @@ impl Store {
     }
     pub fn catalog(&self) -> Result<Catalog, String> {
         // Reading the directory must never contact all previously visited drives.
-        let active_id = self
+        let (active_id, project_id) = self
             .db
             .query_row(
-                "SELECT active_workspace_id FROM app_state WHERE singleton = 1",
+                "SELECT active_workspace_id, json_extract(preferences_json,'$.projectId')
+                 FROM app_state WHERE singleton = 1",
                 [],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .map_err(storage_error)?;
         let mut statement = self
@@ -203,6 +197,7 @@ impl Store {
             .map_err(storage_error)?;
         Ok(Catalog {
             active_id,
+            project_id,
             recency: ids(
                 "SELECT id FROM workspace WHERE root_key IS NOT NULL ORDER BY open_seq DESC",
             )?,
@@ -213,21 +208,18 @@ impl Store {
         })
     }
 
-    pub fn replacement(&self, root: &Path, git_dir: &Path) -> Result<Replacement, String> {
-        let (root, identity) = identify(root, git_dir)?;
-        replacement(&self.db, &root, &identity)
-    }
-    pub fn activate(&mut self, root: &Path, git_dir: &Path) -> Result<Workspace, String> {
-        self.bind(root, git_dir, None)
+    pub fn group_state(&self, root: &str) -> Result<(Vec<ChangeList>, bool), String> {
+        let Some(id) = matching_workspace(&self.db, root)? else {
+            return Ok((vec![], false));
+        };
+        Ok((
+            self.load(&id)?.view.change_lists,
+            self.pending(&id)?.is_some(),
+        ))
     }
 
-    pub fn bind(
-        &mut self,
-        root: &Path,
-        git_dir: &Path,
-        replace: Option<&Replacement>,
-    ) -> Result<Workspace, String> {
-        let (root, identity) = identify(root, git_dir)?;
+    pub fn bind(&mut self, root: &Path, project_id: Option<&str>) -> Result<Workspace, String> {
+        let root = root.to_str().ok_or(UNAVAILABLE)?;
         let settings = self.settings()?;
         let tx = self
             .db
@@ -241,24 +233,7 @@ impl Store {
             )
             .map_err(storage_error)?;
 
-        if let Some(expected) = replace {
-            if &replacement(&tx, &root, &identity)? != expected {
-                return Err(CHANGED.into());
-            }
-            // Retain the old identity, state and operation records so that a
-            // later location check can reattach the original worktree.
-            if tx
-                .execute(
-                    "UPDATE workspace SET root_key=NULL WHERE id=?1 AND root_key=?2",
-                    params![expected.id, root],
-                )
-                .map_err(storage_error)?
-                != 1
-            {
-                return Err(CHANGED.into());
-            }
-        }
-        let id = if let Some(id) = matching_workspace(&tx, &root, &identity)? {
+        let id = if let Some(id) = matching_workspace(&tx, root)? {
             // Do not let a malformed workspace become active or update recency.
             state::load_row(&tx, &id)?;
             tx.execute(
@@ -269,11 +244,11 @@ impl Store {
             id
         } else {
             let id = Uuid::new_v4().to_string();
-            let json = serde_json::to_string(&identity).map_err(|_| STORAGE_ERROR)?;
+            // v1/v2 require a JSON object here. Existing values are left untouched.
             tx.execute(
                 "INSERT INTO workspace(id, root_path, root_key, identity_json, open_seq)
-                 VALUES (?1, ?2, ?2, ?3, ?4)",
-                params![id, root, json, sequence],
+                 VALUES (?1, ?2, ?2, '{}', ?3)",
+                params![id, root, sequence],
             )
             .map_err(storage_error)?;
             let now = SystemTime::now()
@@ -289,45 +264,44 @@ impl Store {
             .map_err(storage_error)?;
             id
         };
+        // Reopening the last active child on startup keeps its enclosing project.
         tx.execute(
-            "UPDATE app_state SET active_workspace_id = ?1 WHERE singleton = 1",
-            [&id],
+            "UPDATE app_state SET active_workspace_id = ?1,
+             preferences_json = CASE
+               WHEN ?2 IS NOT NULL THEN json_set(preferences_json,'$.projectId',?2)
+               WHEN active_workspace_id = ?1 THEN preferences_json
+               ELSE json_remove(preferences_json,'$.projectId')
+             END WHERE singleton = 1",
+            params![id, project_id],
         )
         .map_err(storage_error)?;
         tx.commit().map_err(storage_error)?;
         Ok(Workspace {
             id,
-            root,
+            root: root.to_owned(),
             last_branch: None,
         })
     }
 
-    /// Verify a previously registered worktree without changing recency or active ID.
-    pub fn verify(&self, id: &str, root: &Path, git_dir: &Path) -> Result<(), String> {
-        let (root, identity) = identify(root, git_dir)?;
-        if matching_workspace(&self.db, &root, &identity)?.as_deref() != Some(id) {
+    // Git may discover a parent if a nested repository loses its .git directory.
+    pub fn verify(&self, id: &str, root: &Path) -> Result<(), String> {
+        if matching_workspace(&self.db, root.to_str().ok_or(UNAVAILABLE)?)?.as_deref() != Some(id) {
             return Err(CHANGED.into());
         }
         Ok(())
     }
 
-    pub fn locate(&self, id: &str, root: &Path, git_dir: &Path) -> Result<Relocation, String> {
-        location(&self.db, id, root, git_dir)
+    pub fn locate(&self, id: &str, root: &Path) -> Result<Relocation, String> {
+        location(&self.db, id, root)
     }
 
-    /// The destination must still match the two directory IDs seen at initial
-    /// registration. An independently registered destination always keeps its own data.
-    pub fn relocate(
-        &mut self,
-        expected: &Relocation,
-        root: &Path,
-        git_dir: &Path,
-    ) -> Result<String, String> {
+    /// Recheck the preview and preserve any independently registered destination.
+    pub fn relocate(&mut self, expected: &Relocation, root: &Path) -> Result<String, String> {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage_error)?;
-        let checked = location(&tx, &expected.id, root, git_dir)?;
+        let checked = location(&tx, &expected.id, root)?;
         if &checked != expected {
             return Err(CHANGED.into());
         }
@@ -348,122 +322,37 @@ impl Store {
     }
 }
 
-fn location(db: &Connection, id: &str, root: &Path, git_dir: &Path) -> Result<Relocation, String> {
-    let (new_root, identity) = identify(root, git_dir)?;
-    let (old_root, stored): (String, String) = db
-        .query_row(
-            "SELECT root_path, identity_json FROM workspace WHERE id=?1",
-            [id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
+fn location(db: &Connection, id: &str, root: &Path) -> Result<Relocation, String> {
+    let new_root = root.to_str().ok_or(UNAVAILABLE)?;
+    let old_root = db
+        .query_row("SELECT root_path FROM workspace WHERE id=?1", [id], |r| {
+            r.get(0)
+        })
         .optional()
         .map_err(storage_error)?
         .ok_or(UNAVAILABLE)?;
-    let existing_id = matching_workspace(db, &new_root, &identity)?.filter(|current| current != id);
-    if existing_id.is_none()
-        && serde_json::from_str::<Identity>(&stored).ok().as_ref() != Some(&identity)
-    {
-        return Err("location_mismatch".into());
-    }
+    let existing_id = matching_workspace(db, new_root)?.filter(|current| current != id);
     Ok(Relocation {
         id: id.to_owned(),
         old_root,
-        new_root,
+        new_root: new_root.to_owned(),
         existing_id,
     })
 }
 
-#[derive(Serialize, Deserialize, PartialEq, Eq)]
-struct Identity {
-    root: String,
-    git_dir: String,
-}
-
-fn replacement(db: &Connection, root: &str, identity: &Identity) -> Result<Replacement, String> {
-    let (id, previous): (String, String) = db
+fn matching_workspace(db: &Connection, root: &str) -> Result<Option<String>, String> {
+    let id: Option<String> = db
         .query_row(
-            "SELECT id,identity_json FROM workspace WHERE root_key=?1",
+            "SELECT id FROM workspace WHERE root_key = ?1",
             [root],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()
-        .map_err(storage_error)?
-        .ok_or(CHANGED)?;
-    if serde_json::from_str::<Identity>(&previous).as_ref().ok() == Some(identity) {
-        return Err(CHANGED.into());
-    }
-    let fingerprint = blake3::hash(state::encode(&(&previous, identity))?.as_bytes())
-        .to_hex()
-        .to_string();
-    Ok(Replacement {
-        id,
-        root: root.to_owned(),
-        fingerprint,
-    })
-}
-
-fn matching_workspace(
-    db: &Connection,
-    root: &str,
-    identity: &Identity,
-) -> Result<Option<String>, String> {
-    let record: Option<(String, String)> = db
-        .query_row(
-            "SELECT id, identity_json FROM workspace WHERE root_key = ?1",
-            [root],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| row.get(0),
         )
         .optional()
         .map_err(storage_error)?;
-    let Some((id, json)) = record else {
-        return Ok(None);
-    };
-    if Uuid::parse_str(&id).is_err()
-        || serde_json::from_str::<Identity>(&json).as_ref().ok() != Some(identity)
-    {
-        return Err(CHANGED.into());
+    if id.as_ref().is_some_and(|id| Uuid::parse_str(id).is_err()) {
+        return Err("invalid_state".into());
     }
-    Ok(Some(id))
-}
-
-fn identify(root: &Path, git_dir: &Path) -> Result<(String, Identity), String> {
-    // Resolve aliases while retaining case on filesystems that distinguish it.
-    let root = dunce::canonicalize(root).map_err(|_| UNAVAILABLE)?;
-    let identity = Identity {
-        root: directory_id(&root).map_err(|_| UNAVAILABLE)?,
-        git_dir: directory_id(git_dir).map_err(|_| UNAVAILABLE)?,
-    };
-    Ok((
-        root.into_os_string()
-            .into_string()
-            .map_err(|_| UNAVAILABLE)?,
-        identity,
-    ))
-}
-
-#[cfg(windows)]
-fn directory_id(path: &Path) -> std::io::Result<String> {
-    use winapi_util::{file::information, Handle};
-    let handle = Handle::from_path_any(path)?;
-    let info = information(&handle)?;
-    if !handle.as_file().metadata()?.is_dir() || info.file_index() == 0 {
-        return Err(std::io::ErrorKind::InvalidData.into());
-    }
-    Ok(format!(
-        "{}:{}",
-        info.volume_serial_number(),
-        info.file_index()
-    ))
-}
-
-#[cfg(unix)]
-fn directory_id(path: &Path) -> std::io::Result<String> {
-    use std::os::unix::fs::MetadataExt;
-    let meta = fs::metadata(path)?;
-    if !meta.is_dir() || meta.ino() == 0 {
-        return Err(std::io::ErrorKind::InvalidData.into());
-    }
-    Ok(format!("{}:{}", meta.dev(), meta.ino()))
+    Ok(id)
 }
 
 #[cfg(test)]

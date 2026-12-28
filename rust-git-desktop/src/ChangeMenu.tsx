@@ -70,7 +70,10 @@ export function changeCommands(
     rollback: { disabled: disabled || !whole, onSelect: () => a.review('rollback', false, selection) },
     move: { disabled: readOnly || unavailable, onSelect: () => editList('move') },
     diff: { disabled: !paths.length || conflict, onSelect: () => open(paths[0], paths) },
-    source: { disabled: !path || missing, onSelect: () => (directory ? openDirectory() : source(path!)) },
+    source: {
+      disabled: !path || missing || (!directory && files[0]?.reason === 'submodule'),
+      onSelect: () => (directory ? openDirectory() : source(path!)),
+    },
     trash: {
       disabled: disabled || !path || !whole || files.some((f) => f.status.includes('D')),
       onSelect: () => a.show({ kind: 'changeConfirm', action: { kind: 'trash' }, selection }),

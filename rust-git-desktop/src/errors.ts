@@ -44,12 +44,12 @@ const reasons: Record<string, [string, string]> = {
     'The folder is unavailable. Check its path and permissions.',
   ],
   workspace_changed: [
-    '原路径的工作树身份已变化。未加载旧草稿。',
-    'The worktree has been replaced. The old draft was not loaded.',
+    '仓库根路径与工作空间记录不匹配。请检查路径后重试。',
+    'The repository root does not match the workspace record. Check the path and retry.',
   ],
   location_mismatch: [
-    '无法确认这是原来的工作树。原记录已保留，可单独打开新仓库。',
-    'This does not match the original worktree. The previous record is safe. You can open the new repository separately.',
+    '所选目录是仓库的子目录。请选择仓库根目录。',
+    'Select the repository root instead of a subfolder.',
   ],
   location_changed: [
     '仓库地址已变化，请刷新后重试。',

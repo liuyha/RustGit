@@ -33,7 +33,7 @@ import type {
   Grouping,
   Suggestion,
   Relocation,
-  Replacement,
+  RepositoryGroup,
   Saved,
   Session,
   Settings,
@@ -52,7 +52,7 @@ export const native = isTauri()
 export const api = {
   saveWindow: () => invoke<void>('save_window'),
   setLanguage: (language: Settings['uiLanguage']) => invoke<void>('set_ui_language', { language }),
-  watch: (id?: string) => invoke<void>('watch_workspace', { id }),
+  watch: (id?: string, paths?: string[]) => invoke<void>('watch_workspace', { id, paths }),
   observe: (id: string, tabs: string[]) => invoke<Observation>('observe', { id, tabs }),
   changeAction: (id: string, revision: number, base: Base, selection: Selected[], action: ChangeAction) =>
     invoke<void>('change_action', { id, revision, base, selection, action }),
@@ -90,6 +90,8 @@ export const api = {
   retryStorage: () => invoke<Bootstrap>('retry_storage'),
   temporaryDrafts: () => invoke<[string, Preparation][]>('temporary_drafts'),
   pick: () => open({ directory: true, multiple: false }),
+  repositoryGroups: (id: string, active: string, paths?: string[]) =>
+    invoke<RepositoryGroup[]>('repository_groups', { id, active, paths }),
   session: (id?: string, path?: string, activate = true) =>
     invoke<Session>('open_workspace', { id, path, activate }),
   copyRepositoryPath: (id: string) => invoke<void>('copy_repository_path', { id }),
@@ -101,8 +103,6 @@ export const api = {
     invoke<Session>('clone_workspace', { parent, name, url }),
   locate: (id: string, path: string) => invoke<Relocation>('check_location', { id, path }),
   relocate: (location: Relocation) => invoke<Session>('relocate_workspace', { location }),
-  replacement: (path: string) => invoke<Replacement>('check_replacement', { path }),
-  replace: (expected: Replacement) => invoke<Session>('replace_workspace', { expected }),
   remove: (id: string, abandon?: string) => invoke<Catalog>('remove_workspace', { id, abandon }),
   save: (id: string, saved: Saved) => invoke<number>('save_workspace', { id, ...saved }),
   settings: (settings: Settings, reset = false, panels?: PanelEdits & { id: string; revision: number }) =>

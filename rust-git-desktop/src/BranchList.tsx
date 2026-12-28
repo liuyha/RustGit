@@ -16,25 +16,26 @@ import {
   Star,
   Tag,
 } from 'lucide-react'
-import { branchGroups, branchTree, type BranchNode } from './branchTree'
+import { branchGroups, branchRows } from './branchTree'
 import { useText } from './localeContext'
 import { listRowHeight } from './platform'
-import { Tool } from './ui'
+import { RepoIcon, Tool } from './ui'
 import { rowDestination, useRowWindow } from './useRowWindow'
-import { shortRef, type Session } from './workspace'
-import type { BranchAction } from './integration'
+import { filename, shortRef, type RepositoryGroup, type Session } from './workspace'
+import type { IntegrationDialog } from './integration'
 import './branch-tree.css'
 
-export function useBranchSearch() {
+export function useBranchSearch(repositories?: RepositoryGroup[]) {
   const [query, setQuery] = useState('')
-  const [folded, setFolded] = useState(() => new Set<string>())
+  const roots = useMemo(() => new Set(repositories?.map((repo) => repo.root)), [repositories])
+  const [folded, setFolded] = useState<Set<string>>()
   const [foldedMatches, setFoldedMatches] = useState(() => new Set<string>())
-  const closed = query ? foldedMatches : folded
+  const closed = query ? foldedMatches : (folded ?? roots)
   const setClosed = query ? setFoldedMatches : setFolded
 
   function toggle(ref?: string) {
     if (!ref) {
-      setClosed(new Set(closed.size ? [] : branchGroups))
+      setClosed(new Set(closed.size ? [] : repositories ? roots : branchGroups))
       return
     }
     const next = new Set(closed)
@@ -46,7 +47,7 @@ export function useBranchSearch() {
   return {
     query,
     closed,
-    setClosed,
+    setSearchClosed: setFoldedMatches,
     toggle,
     search(value: string) {
       setQuery(value)
@@ -57,8 +58,9 @@ export function useBranchSearch() {
 
 type Props = {
   s: Session
-  onBranch: (ref: string) => void
-  integrate?: BranchAction
+  repositories?: RepositoryGroup[]
+  onBranch: (ref: string, repo?: RepositoryGroup) => void
+  integrate?: (dialog: IntegrationDialog, repo?: RepositoryGroup) => void
   busy?: boolean
   folders: ReturnType<typeof useBranchSearch>
   filter?: string | null
@@ -67,20 +69,26 @@ type Props = {
 
 export function BranchPicker({
   s,
+  repositories,
   onBranch,
   busy,
   autoFocus,
   filter,
   integrate,
-}: Pick<Props, 's' | 'onBranch' | 'busy' | 'filter' | 'integrate'> & { autoFocus: boolean }) {
+}: Pick<Props, 's' | 'repositories' | 'onBranch' | 'busy' | 'filter' | 'integrate'> & {
+  autoFocus: boolean
+}) {
   const t = useText()
-  const folders = useBranchSearch()
+  const folders = useBranchSearch(repositories)
   const picker = useRef<HTMLDivElement>(null)
-  const search =
-    filter === undefined ? t('搜索分支', 'Find branch') : t('搜索分支或标签', 'Find branch or tag')
+  const search = repositories
+    ? t('搜索仓库或分支', 'Find repository or branch')
+    : filter === undefined
+      ? t('搜索分支', 'Find branch')
+      : t('搜索分支或标签', 'Find branch or tag')
   const expand = !!folders.closed.size
   return (
-    <div ref={picker} className="branch-picker">
+    <div ref={picker} className="branch-picker" data-multiple={!!repositories}>
       <div className="m-1 flex items-center gap-1">
         <label className="panel-search flex min-w-0 flex-1 items-center gap-2 px-2">
           <Search size={15} className="text-muted-foreground" />
@@ -102,7 +110,8 @@ export function BranchPicker({
               const first = picker.current?.querySelector<HTMLElement>(
                 '.branch-leaf:not([data-disabled])',
               )
-              if (e.key === 'ArrowDown') first?.focus()
+              if (e.key === 'ArrowDown')
+                (first ?? picker.current?.querySelector<HTMLElement>('.branch-repository'))?.focus()
               else if (folders.query.trim()) first?.click()
             }}
           />
@@ -116,6 +125,7 @@ export function BranchPicker({
       </div>
       <BranchTree
         s={s}
+        repositories={repositories}
         folders={folders}
         onBranch={onBranch}
         busy={busy}
@@ -126,26 +136,25 @@ export function BranchPicker({
   )
 }
 
-type Row = { node: BranchNode; depth: number; parent: number; open?: boolean }
-
-export function BranchTree({ s, folders, onBranch, busy, filter, onFilter, integrate }: Props) {
+export function BranchTree({
+  s,
+  repositories,
+  folders,
+  onBranch,
+  busy,
+  filter,
+  onFilter,
+  integrate,
+}: Props) {
   const t = useText()
-  const { references, base } = s.snapshot
+  const { references } = s.snapshot
   const { query, closed, toggle } = folders
   const sidebar = !!onFilter
   const filtering = filter !== undefined
-  const groups = useMemo(() => branchTree(references, query, filtering), [references, query, filtering])
-  const rows = useMemo(() => {
-    const result: Row[] = []
-    function visit(node: BranchNode, depth: number, parent: number) {
-      const open = node.children.size ? !closed.has(node.ref) : undefined
-      const index = result.length
-      result.push({ node, depth, parent, open })
-      if (open) node.children.forEach((child) => visit(child, depth + 1, index))
-    }
-    groups.forEach((group) => visit(group, 0, -1))
-    return result
-  }, [groups, closed])
+  const rows = useMemo(
+    () => branchRows(references, query, filtering, closed, repositories),
+    [references, query, filtering, closed, repositories],
+  )
 
   const rowHeight = listRowHeight(s.catalog.settings)
   const [cursor, setCursor] = useState(0)
@@ -162,15 +171,15 @@ export function BranchTree({ s, folders, onBranch, busy, filter, onFilter, integ
   }, [selected, viewport])
 
   function navigate(e: KeyboardEvent, i: number) {
-    const { node, open, parent } = rows[i]
+    const { key, open, parent } = rows[i]
     let next = sidebar
       ? rowDestination(e.key, i, rows.length, viewport.current!.clientHeight, rowHeight)
       : undefined
     if (e.key === 'ArrowRight' && open !== undefined) {
-      if (!open) toggle(node.ref)
+      if (!open) toggle(key)
       next = open ? i + 1 : i
     } else if (e.key === 'ArrowLeft') {
-      if (open) toggle(node.ref)
+      if (open) toggle(key)
       next = open ? i : parent
     }
     if (next === undefined) return
@@ -182,10 +191,48 @@ export function BranchTree({ s, folders, onBranch, busy, filter, onFilter, integ
   }
 
   function render(i: number) {
-    const { node, depth, open } = rows[i]
+    const { node, depth, open, key, repository } = rows[i]
+    const snapshot = repository?.snapshot ?? s.snapshot
+    const { base } = snapshot
+    const Chevron = open ? ChevronDown : ChevronRight
+    if (!node) {
+      const { root, path } = repository!
+      const name = path || filename(root)
+      const active = root === s.workspace.root
+      return (
+        <DropdownMenu.Item
+          key={key}
+          data-index={i}
+          data-active={active}
+          className="tree-row branch-row branch-repository"
+          aria-label={t('仓库 ', 'Repository ') + name}
+          aria-expanded={open}
+          title={root}
+          style={{ top: i * rowHeight, height: rowHeight }}
+          textValue={name}
+          onFocus={() => setCursor(i)}
+          onKeyDown={(e) => navigate(e, i)}
+          onSelect={(e) => {
+            e.preventDefault()
+            toggle(key)
+          }}
+        >
+          <Chevron size={14} />
+          <RepoIcon name={filename(root)} />
+          <span className="truncate font-medium">{name}</span>
+          {active && (
+            <Check size={14} className="text-primary" aria-label={t('当前仓库', 'Current repository')} />
+          )}
+          <span className="ml-auto flex min-w-0 max-w-[42%] items-center gap-1 text-xs text-muted-foreground">
+            <GitBranch size={13} />
+            <span className="truncate">{base.branch ?? 'HEAD'}</span>
+          </span>
+        </DropdownMenu.Item>
+      )
+    }
     const { name, ref, count, upstream } = node
-    const group = depth === 0
-    const folder = open !== undefined
+    const group = depth === (repository ? 1 : 0)
+    const folder = group || open !== undefined
     const remote = ref.startsWith('refs/remotes/')
     const tag = ref.startsWith('refs/tags/')
     const current = base.branch !== null && ref === 'refs/heads/' + base.branch
@@ -194,10 +241,9 @@ export function BranchTree({ s, folders, onBranch, busy, filter, onFilter, integ
     const text = group ? title : name
     const path = group ? title : folder ? shortRef(ref).slice(0, -1) : shortRef(ref)
     const Icon = tag ? Tag : group && remote ? Cloud : folder && !group ? Folder : GitBranch
-    const Chevron = open ? ChevronDown : ChevronRight
     const content = (
       <>
-        {folder && <Chevron size={14} />}
+        {folder && <Chevron size={14} className={!count ? 'invisible' : undefined} />}
         {checked ? (
           <Check size={15} className="text-green-600" />
         ) : (
@@ -236,7 +282,7 @@ export function BranchTree({ s, folders, onBranch, busy, filter, onFilter, integ
     const actions = !folder && integrate && (
       <>
         {switchable && (
-          <Item onSelect={() => onBranch(ref)}>
+          <Item onSelect={() => onBranch(ref, repository)}>
             <GitBranch size={15} />
             {t('检出…', 'Check out…')}
           </Item>
@@ -244,20 +290,20 @@ export function BranchTree({ s, folders, onBranch, busy, filter, onFilter, integ
         {!current && (
           <Item
             disabled={!base.oid}
-            onSelect={() => integrate({ kind: 'compare', left: 'HEAD', right: ref })}
+            onSelect={() => integrate({ kind: 'compare', left: 'HEAD', right: ref }, repository)}
           >
             <GitCompare size={15} />
             {t('与当前分支比较', 'Compare with current')}
           </Item>
         )}
-        <Item onSelect={() => integrate({ kind: 'compare', left: ref, right: ':worktree' })}>
+        <Item onSelect={() => integrate({ kind: 'compare', left: ref, right: ':worktree' }, repository)}>
           <FileDiff size={15} />
           {t('与工作区比较', 'Show diff with working tree')}
         </Item>
         {switchable && (
           <Item
-            disabled={!!s.snapshot.blocked || !base.oid || !!s.pending}
-            onSelect={() => integrate({ kind: 'merge', source: ref })}
+            disabled={!!snapshot.blocked || !base.oid || (repository?.pending ?? !!s.pending)}
+            onSelect={() => integrate({ kind: 'merge', source: ref }, repository)}
           >
             <GitMerge size={15} />
             <span className="truncate">
@@ -271,7 +317,7 @@ export function BranchTree({ s, folders, onBranch, busy, filter, onFilter, integ
     if (!onFilter) {
       if (actions)
         return (
-          <DropdownMenu.Sub key={ref}>
+          <DropdownMenu.Sub key={key}>
             <DropdownMenu.SubTrigger
               {...item}
               disabled={busy}
@@ -294,14 +340,14 @@ export function BranchTree({ s, folders, onBranch, busy, filter, onFilter, integ
       return (
         <DropdownMenu.Item
           {...item}
-          key={ref}
-          disabled={!folder && (busy || (!filtering && current))}
+          key={key}
+          disabled={!count || (!folder && (busy || (!filtering && current)))}
           textValue={path}
           onKeyDown={(e) => navigate(e, i)}
           onSelect={(e) => {
-            if (!folder) return onBranch(ref)
+            if (!folder) return onBranch(ref, repository)
             e.preventDefault()
-            toggle(ref)
+            toggle(key)
           }}
         >
           {content}

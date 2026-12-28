@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeAction, ChangeDialog } from './changeLists'
 import { useWorkingTree } from './useWorkingTree'
 import { projectAncestors, updateProjectPaths, type ProjectEdit } from './projectEntries'
@@ -34,6 +34,8 @@ import {
   type Decision,
   manualPlan,
   mergeObservation,
+  repositoryGroups,
+  sessionRepository,
   signedMessage,
   validDraftEdit,
   WorkspaceSaver,
@@ -45,7 +47,7 @@ import {
   type PanelEdits,
   type Preparation,
   type Relocation,
-  type Replacement,
+  type RepositoryGroup,
   type Session,
   type Selected,
   type Settings,
@@ -66,7 +68,6 @@ type ModalState =
   | { kind: 'help'; page: 'guide' | 'keys' | 'about' }
   | { kind: 'remove'; workspace: Workspace }
   | { kind: 'abandon'; workspace: Workspace; operation: string }
-  | { kind: 'replace'; replacement: Replacement }
   | { kind: 'locate'; workspace: Workspace }
   | { kind: 'relocate'; location: Relocation }
   | { kind: 'branch'; name?: string; preset?: string; remote?: string; oid?: string }
@@ -82,6 +83,7 @@ export function useDesktop() {
       unbound: [],
       pendingOperations: {},
       activeId: null,
+      projectId: null,
       settings: native ? defaults : { ...defaults, uiLanguage: readLanguagePreference() },
     },
     storageError: null,
@@ -89,6 +91,15 @@ export function useDesktop() {
     agents: [],
   }))
   const [session, setSession] = useState<Session | null>(null)
+  const [project, setProject] = useState<{
+    id: string
+    path: string
+    others: RepositoryGroup[]
+  }>()
+  const groups = useMemo(
+    () => (session ? repositoryGroups(session, project?.path ?? '', project?.others ?? []) : []),
+    [project, session?.snapshot, session?.saved.view.changeLists, session?.pending],
+  )
   const [projectRevision, setProjectRevision] = useState(0)
   const [notifications, setNotifications] = useState<
     { id: string; time: number; repo: string; message: [string, string] | string }[]
@@ -139,11 +150,53 @@ export function useDesktop() {
   const lang = useRef(t)
   lang.current = t
 
+  // Discover worktrees in the background when opening or refreshing a project.
+  // File-system events only refresh the worktrees we already know about.
+  const [rescan, setRescan] = useState(0)
+  function groupError(error: unknown) {
+    const current = active.current
+    if (
+      current &&
+      project?.path &&
+      ['workspace_unavailable', 'workspace_changed', 'not_repository'].includes(String(error))
+    ) {
+      setProject((prev) => (prev === project ? { id: current.workspace.id, path: '', others: [] } : prev))
+    } else toast.error(explain(lang.current, error))
+  }
+  useEffect(() => {
+    if (!project) return
+    let cancelled = false
+    void api.repositoryGroups(project.id, project.path).then(
+      (others) => {
+        if (!cancelled) setProject((prev) => (prev?.path === project.path ? { ...prev, others } : prev))
+      },
+      (error) => {
+        if (!cancelled) groupError(error)
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [project?.id, rescan])
+
   useWorkingTree({
     id: session?.workspace.id,
+    projectId: project?.id,
+    paths: groups.map((group) => group.path).filter(Boolean),
     read: () => active.current,
     paused: () => running.current || !!modal || !!saveError,
-    update: applyObservation,
+    update: async (current, observation) => {
+      applyObservation(current, observation)
+      if (!project?.others.length) return
+      const paths = project.others.map((group) => group.path)
+      await api.repositoryGroups(project.id, project.path, paths).then((others) => {
+        setProject((prev) =>
+          prev === project && JSON.stringify(others) !== JSON.stringify(prev.others)
+            ? { ...prev, others }
+            : prev,
+        )
+      }, groupError)
+    },
     unavailable: (id) => setUnavailable((ids) => (ids.includes(id) ? ids : [...ids, id])),
   })
 
@@ -190,7 +243,7 @@ export function useDesktop() {
       )
     }
   }
-  function install(s: Session | null, reset = true) {
+  function install(s: Session | null, reset = true, group?: RepositoryGroup) {
     const previous = active.current
     if (!s?.snapshot.merge || previous?.workspace.id !== s.workspace.id) mergeSource.current = undefined
     if (s) {
@@ -201,6 +254,14 @@ export function useDesktop() {
       }
     }
     const switching = previous?.workspace.id !== s?.workspace.id
+    if (!s) {
+      setProject(undefined)
+    } else if (group && project) {
+      setProject({ ...project, path: group.path, others: groups.filter((g) => g.path !== group.path) })
+    } else if (switching || s.workspace.root !== previous?.workspace.root) {
+      const { id, path } = sessionRepository(s)
+      setProject({ id, path, others: [] })
+    }
     if (previous && switching && s)
       controls.current.set(previous.workspace.id, { ...previous.snapshot.base, amend, signoff })
     if (!s) controls.current.clear()
@@ -297,13 +358,13 @@ export function useDesktop() {
   const commit = (part: Partial<Preparation>, hunk?: { path: string; stats: [number, number] }) =>
     edit({ commit: part, hunk })
 
-  async function task(action: () => Promise<void>, form = false) {
+  async function task<T>(action: () => Promise<T>, form = false) {
     if (running.current || !native) return
     running.current = true
     setBusy(true)
     setFormError('')
     try {
-      await action()
+      return await action()
     } catch (error) {
       note(String(error))
       if (form) setFormError(String(error))
@@ -436,28 +497,32 @@ export function useDesktop() {
     void task(async () => {
       await flush()
       try {
-        install(await api.session(id), id !== active.current?.workspace.id)
+        const group = project?.others.find((repo) => repo.root === workspace?.root)
+        const next = project && group ? await api.session(project.id, group.path) : await api.session(id)
+        install(next, id !== active.current?.workspace.id, group)
       } catch (error) {
         if (['workspace_unavailable', 'workspace_changed', 'not_repository'].includes(String(error)))
           setUnavailable((ids) => [...new Set([...ids, id])])
-        if (String(error) === 'workspace_changed' && workspace) {
-          show({ kind: 'replace', replacement: await api.replacement(workspace.root) })
-          return
-        }
         throw error
       }
       show(null)
       onOpened?.()
     })
   }
-  function replace(replacement: Replacement) {
+  function selectGroup(group: RepositoryGroup, onOpened?: (next: Session) => void) {
+    if (!project || running.current) return
+    if (group.path === project.path) {
+      if (active.current) onOpened?.(active.current)
+      return
+    }
     void task(async () => {
       await flush()
-      const next = await api.replace(replacement)
-      install(next)
-      setUnavailable((ids) => [...new Set([...ids, replacement.id])])
-      show(null)
-    }, true)
+      const next = await api.session(project.id, group.path)
+      install(next, true, group)
+      return next
+    }).then((opened) => {
+      if (opened) onOpened?.(opened)
+    })
   }
   function repository(path: string, name: string, branch: string, url: string) {
     void task(async () => {
@@ -467,24 +532,13 @@ export function useDesktop() {
         show({ kind: 'relocate', location })
         return
       }
-      if (modal?.kind === 'open') {
-        try {
-          const loaded = await api.session(undefined, path)
-          install(loaded, loaded.workspace.id !== active.current?.workspace.id)
-          show(null)
-        } catch (e) {
-          if (String(e) !== 'workspace_changed') throw e
-          show({ kind: 'replace', replacement: await api.replacement(path) })
-        }
-        return
-      }
       const next =
         modal?.kind === 'clone'
           ? await api.clone(path, name, url)
           : modal?.kind === 'new'
             ? await api.init(path, name, branch)
             : await api.session(undefined, path)
-      install(next)
+      install(next, next.workspace.id !== active.current?.workspace.id)
       show(null)
     }, true)
   }
@@ -507,6 +561,8 @@ export function useDesktop() {
       controls.current.delete(space.id)
       if (space.id === active.current?.workspace.id) install(null)
       else if (active.current) {
+        if (space.id === project?.id)
+          setProject({ id: active.current.workspace.id, path: '', others: [] })
         active.current = { ...active.current, catalog }
         setSession(active.current)
       }
@@ -522,6 +578,7 @@ export function useDesktop() {
       if (!discard) await flush()
       const next = await api.session(s.workspace.id, undefined, false)
       install(next, discard || s.snapshot.base.branch !== next.snapshot.base.branch)
+      setRescan((v) => v + 1)
       show(null)
     })
   }
@@ -1003,6 +1060,9 @@ export function useDesktop() {
     signoff,
     setSignoff,
     session,
+    groups,
+    projectId: project?.id,
+    selectGroup,
     projectRevision,
     boot,
     settings,
@@ -1026,7 +1086,6 @@ export function useDesktop() {
     select,
     repository,
     relocate,
-    replace,
     remove,
     refresh,
     changeLanguage,

@@ -11,6 +11,61 @@ pub struct ProjectEntry {
 }
 
 impl Repository {
+    // A gitlink need not have a .gitmodules entry. Independent repositories
+    // can also be ignored by the enclosing worktree, so look for both forms
+    // of .git on disk, without descending into Git metadata or linked folders.
+    pub fn nested_paths(&self) -> Vec<String> {
+        let mut paths = Vec::new();
+        let mut entries = walkdir::WalkDir::new(&self.root)
+            .min_depth(1)
+            .follow_root_links(false)
+            .into_iter();
+        while let Some(entry) = entries.next() {
+            let Ok(entry) = entry else { continue };
+            let marker = entry.file_name().eq_ignore_ascii_case(".git");
+            #[cfg(windows)]
+            if entry.file_type().is_dir() && entry.metadata().is_ok_and(|meta| link(&meta)) {
+                entries.skip_current_dir();
+                continue;
+            }
+            if entry.file_type().is_dir()
+                && (marker || entry.path() == self.git_dir || entry.path() == self.common)
+            {
+                entries.skip_current_dir();
+            }
+            if !marker || entry.depth() == 1 || entry.file_type().is_symlink() {
+                continue;
+            }
+            let relative = entry.path().strip_prefix(&self.root).unwrap();
+            if let Some(path) = relative.parent().and_then(Path::to_str) {
+                paths.push(path.replace(std::path::MAIN_SEPARATOR, "/"));
+            }
+        }
+        paths.sort_unstable();
+        paths.dedup();
+        paths
+    }
+
+    pub fn worktree(&self, path: &str) -> GitResult<Self> {
+        if path.is_empty() {
+            return Ok(self.clone());
+        }
+        let full = self
+            .checked_entry(path, true)?
+            .ok_or("workspace_unavailable")?;
+        let marker = fs::symlink_metadata(full.join(".git")).map_err(|_| "not_repository")?;
+        if link(&marker) {
+            return Err(INVALID.into());
+        }
+        // Normal folder opening may resolve to an ancestor. A group must
+        // never fall back to the parent if the selected repository is gone.
+        let repo = Self::discover(&full)?;
+        if repo.root != full {
+            return Err("workspace_changed".into());
+        }
+        Ok(repo)
+    }
+
     pub fn project_directory(&self, path: &str) -> GitResult<PathBuf> {
         if path.is_empty() {
             return Ok(self.root.clone());

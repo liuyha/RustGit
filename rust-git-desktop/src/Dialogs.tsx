@@ -8,7 +8,7 @@ import type { ProjectEdit } from './projectEntries'
 import { proxySummary } from './proxySettings'
 import { repositoryPath } from './repositoryActions'
 import { useText } from './localeContext'
-import { cloneName, filename, shortId, type Settings, type Session } from './workspace'
+import { cloneName, filename, sessionRepository, shortId, type Settings, type Session } from './workspace'
 
 export function ProjectEntryDialog({
   edit,
@@ -169,8 +169,8 @@ export function RepositoryDialog({
       description={
         locate
           ? t(
-              '选择移动后的仓库。核对通过后再确认新路径。',
-              'Choose the moved repository. You can check the new location before saving.',
+              '选择移动后的仓库根目录，核对新旧路径后确认。',
+              'Choose the root of the moved repository and review both paths before confirming.',
             )
           : clone
             ? t(
@@ -370,7 +370,7 @@ export function BranchDialog({
       close={close}
       locked={busy}
       description={
-        filename(s.workspace.root) +
+        sessionRepository(s).name +
         '  /  ' +
         (s.snapshot.base.branch ?? 'HEAD') +
         (start ? '  ·  ' + shortId(start) : '')

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { changeRows, defaultLists, groupChanges, moveChanges } from '../src/changeLists.ts'
 import { resolveLocale } from '../src/locale.ts'
-import { branchTree } from '../src/branchTree.ts'
+import { branchRows, branchTree } from '../src/branchTree.ts'
 import {
   cloneName,
   closeTab,
@@ -16,6 +16,8 @@ import {
   moveFile,
   pendingMessages,
   planMatches,
+  repositoryGroups,
+  sessionRepository,
   splitGroup,
   togglePaths,
   validDraftEdit,
@@ -111,6 +113,57 @@ test('分支搜索按完整路径匹配并保留目录，标签可用于日志�
   assert.equal(tags.children.get('team/ui/release').ref, 'refs/tags/team/ui/release')
   assert.deepEqual(branchTree(refs, 'release'), [])
   assert.deepEqual(branchTree(refs, 'refs/heads'), [])
+})
+
+test('恢复嵌套仓库时按项目相对路径区分同名目录，移出项目后独立显示', () => {
+  const catalog = { projectId: 'parent', workspaces: [{ id: 'parent', root: 'C:\\work' }] }
+  const current = (root) => sessionRepository({ workspace: { id: 'child', root }, catalog })
+  assert.deepEqual(current('C:\\work\\apps\\api'), { id: 'parent', path: 'apps/api', name: 'apps/api' })
+  assert.equal(current('C:\\work\\services\\api').name, 'services/api')
+  assert.deepEqual(current('C:\\work2\\apps\\api'), { id: 'child', path: '', name: 'api' })
+})
+
+test('嵌套仓库使用各自的本地和远端分支，折叠同名引用互不影响', () => {
+  const refs = ['heads/topic', 'remotes/origin/topic', 'tags/topic'].map((name) => ({
+    name: 'refs/' + name,
+    oid: 'a',
+  }))
+  const parent = { path: '', root: '/agent-manage', snapshot: { references: refs } }
+  const web = {
+    workspace: { root: '/agent-manage/iccs-admin-web' },
+    snapshot: { references: refs.concat({ name: 'refs/heads/develop', oid: 'b' }) },
+    saved: { view: {}, commit: { draft: 'web draft' } },
+  }
+  const groups = repositoryGroups(web, 'iccs-admin-web', [parent])
+  assert.equal(groups[0], parent)
+  assert.equal(groups[1].snapshot, web.snapshot)
+  assert.ok(!('saved' in groups[1]))
+  const rows = (closed = [], term = '') => branchRows([], term, false, new Set(closed), groups)
+  assert.deepEqual(
+    rows(groups.map((g) => g.root)).map((row) => row.repository),
+    groups,
+  )
+  const expanded = rows()
+  assert.equal(new Set(expanded.map((r) => r.key)).size, expanded.length)
+  assert.equal(expanded.filter((r) => r.node?.ref === 'refs/remotes/origin/topic').length, 2)
+  assert.equal(expanded.filter((r) => r.node?.ref.startsWith('refs/tags/')).length, 0)
+  const localKey = expanded.find((row) => row.node?.ref === 'refs/heads/').key
+  const remaining = rows([localKey]).filter((r) => r.node?.ref === 'refs/heads/topic')
+  assert.equal(remaining.length, 1)
+  assert.equal(remaining[0].repository, groups[1])
+  for (const term of ['DEVELOP', 'iccs']) {
+    assert.ok(rows([], term).every((r) => r.repository === groups[1]))
+    assert.ok(rows([], term).some((r) => r.node?.name === 'develop'))
+  }
+  assert.deepEqual(rows([], 'none'), [])
+  assert.deepEqual(
+    rows([parent.root])
+      .filter((r) => r.depth > 0)
+      .map((r) => r.repository.root),
+    rows([], 'iccs')
+      .slice(1)
+      .map((r) => r.repository.root),
+  )
 })
 
 test('推送时间按本地时区显示到秒，追溯注解保留简短日期', () => {

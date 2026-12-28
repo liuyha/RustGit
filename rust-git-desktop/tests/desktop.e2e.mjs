@@ -491,7 +491,7 @@ async function verifyRelocation() {
   assert.equal(git('-C', moved, 'branch', '--show-current'), 'feature/check')
   assert.equal(await page.locator('#commit-message').inputValue(), '移动工作树测试')
   console.log(
-    'Verified unavailable workspace fallback, identity-checked relocation and branch creation with draft recovery',
+    'Verified unavailable workspace fallback, path relocation and branch creation with draft recovery',
   )
 }
 async function verifyLiveUpdates() {

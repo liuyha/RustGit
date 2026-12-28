@@ -149,7 +149,7 @@ export function Sidebar({
             icon={ChevronsDownUp}
             onClick={() => {
               if (!tree) folders.toggle()
-              else if (searching) folders.setClosed(new Set(closed.size ? [] : ['']))
+              else if (searching) folders.setSearchClosed(new Set(closed.size ? [] : ['']))
               else if (view.expanded.length || expandAll) setExpanded([])
               else setExpandAll(true)
             }}
@@ -195,7 +195,7 @@ export function Sidebar({
             readOnly={!!s.pending}
             query={query}
             searchClosed={closed}
-            setSearchClosed={folders.setClosed}
+            setSearchClosed={folders.setSearchClosed}
             expanded={view.expanded}
             setExpanded={setExpanded}
             onOpen={openFile}

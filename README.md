@@ -30,7 +30,7 @@
 
 ## One workspace for Git
 
-Manage multiple repositories in one window. Pick a branch on the left, inspect the history and diffs in the center, then select files and prepare your commit on the right. When you switch projects, RustGit remembers open files, commit drafts, and batch plans for each worktree.
+Manage multiple repositories in one window. Pick a branch on the left, inspect the history and diffs in the center, then select files and prepare your commit on the right. RustGit restores open files, commit drafts, and batch plans by worktree root path, even if you clone a repository again at the same location.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/images/workbench-en-dark.png">
@@ -38,6 +38,7 @@ Manage multiple repositories in one window. Pick a branch on the left, inspect t
 </picture>
 
 - **Switch repositories.** Create, clone, or open a repository. Jump back to recent projects from the macOS menu bar or the Windows system tray.
+- **Work with nested repositories.** Expand a repository in the title bar’s branch menu to see its local and remote branches. The Commit panel groups changes by repository. Select one repository at a time to generate a message, commit, or push. Each keeps its own draft and file selection.
 - **Read project files.** Browse code with IntelliJ IDEA–style highlighting. Markdown opens in preview with a collapsible table of contents on the left. Choose **Source + Preview** to see both panes together.
 - **Trace a change.** Filter commits by author, date, or path. See who last edited a line and compare two revisions side by side.
 - **Manage branches.** Create a branch from an earlier commit, compare branches, preview a merge, and resolve conflicts in a three-pane editor.

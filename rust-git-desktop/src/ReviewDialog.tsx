@@ -20,7 +20,7 @@ import { useText } from './localeContext'
 import { OutgoingCommits } from './OutgoingCommits'
 import { FileRows } from './ui'
 import { listRowHeight } from './platform'
-import { indexOnly, filename, shortId, shortRef, type Approval, type Session } from './workspace'
+import { indexOnly, sessionRepository, shortId, shortRef, type Approval, type Session } from './workspace'
 
 export function ReviewDialog({
   approval,
@@ -84,7 +84,7 @@ export function ReviewDialog({
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 select-text">
           <span className="flex min-w-0 items-center gap-2">
             <strong className="max-w-[min(32vw,20rem)] shrink-0 truncate" title={s.workspace.root}>
-              {filename(s.workspace.root)}
+              {sessionRepository(s).name}
             </strong>
             <ChevronRight size={12} />
             <GitBranch size={14} />

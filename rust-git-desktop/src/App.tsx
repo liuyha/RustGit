@@ -471,13 +471,13 @@ export function App() {
     else if (side === 'left') view({ showLeft: !left })
     else view({ showRight: right !== side, rightPanel: side })
   }
-  function checkout(ref?: string) {
-    if (!s || busy) return
+  function checkout(ref?: string, current = s) {
+    if (!current || busy) return
     if (!ref) {
       show({ kind: 'branch' })
       return
     }
-    const { references, base } = s.snapshot
+    const { references, base } = current.snapshot
     const remote = references.find(
       (r) => r.name.startsWith('refs/remotes/') && (r.name === ref || r.name === 'refs/remotes/' + ref),
     )
@@ -488,7 +488,8 @@ export function App() {
         : ref.replace(/^refs\/heads\//, '')
     const local = references.find((r) => r.name === 'refs/heads/' + name)
     if (local && name === base.branch) {
-      file('')
+      if (current.workspace.id === s?.workspace.id) file('')
+      else view({ activeFile: null })
       a.setFilter(null)
       return
     }
@@ -553,6 +554,8 @@ export function App() {
   const id = s?.workspace.id
   useEffect(() => {
     setDrawer(null)
+  }, [a.projectId])
+  useEffect(() => {
     setJump(undefined)
   }, [id])
   useEffect(() => {
@@ -642,8 +645,9 @@ export function App() {
     locate: (workspace) => show({ kind: 'locate', workspace }),
     unavailable: a.unavailable,
     refresh,
-    branch: checkout,
-    integrate: show,
+    groups: a.groups,
+    branch: (ref, repo) => (repo ? a.selectGroup(repo, (next) => checkout(ref, next)) : checkout(ref)),
+    integrate: (dialog, repo) => (repo ? a.selectGroup(repo, () => show(dialog)) : show(dialog)),
     push: () => a.review('push'),
     sync: (kind) => a.review(kind),
     settings,
@@ -695,7 +699,7 @@ export function App() {
           <Messages app={a} />
           {s && v && id ? (
             <div
-              key={id}
+              key={a.projectId}
               className={'workspace ' + (stacked ? 'stacked' : '')}
               aria-busy={busy}
               style={{
@@ -745,7 +749,7 @@ export function App() {
                   onBranch={checkout}
                   integrate={show}
                   stripes={stripes}
-                  key={v.sidebar}
+                  key={id + v.sidebar}
                 />
               )}
               {left && !narrow && (
@@ -757,6 +761,7 @@ export function App() {
                 />
               )}
               <Editor
+                key={id}
                 jump={jump}
                 onJumped={() => setJump(undefined)}
                 inert={!!drawer}
@@ -799,6 +804,7 @@ export function App() {
               )}
               {right === 'repository' && (
                 <RepositoryPanel
+                  key={'info:' + id}
                   s={s}
                   refresh={refresh}
                   close={() => toggle('repository')}

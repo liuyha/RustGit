@@ -34,9 +34,6 @@ trash = { version = "5.4.2", default-features = false, features = ["coinit_apart
 uuid = { version = "1", features = ["v4"] }
 walkdir = "2"
 
-[target.'cfg(windows)'.dependencies]
-winapi-util = "0.1"
-
 [profile.dev]
 debug = 0
 

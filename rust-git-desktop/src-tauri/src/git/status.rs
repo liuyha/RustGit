@@ -128,6 +128,7 @@ impl Repository {
         };
         let mut entries = raw.split_terminator('\0');
         let mut by_path = HashSet::new();
+        let mut nested = HashMap::new();
         let mut numbers = Stats::new();
         let mut metadata = Vec::new();
         while let Some(record) = entries.next() {
@@ -171,6 +172,23 @@ impl Repository {
             } else {
                 None
             };
+            // With -uall, Git reports an untracked worktree as one "dir/"
+            // record. A directory already tracked by the parent may instead
+            // list individual files. Leave those to the nearest worktree.
+            if (fields[0] == "?" && path.ends_with('/'))
+                || (fields[0] != "u"
+                    && [Some(path), original].into_iter().flatten().any(|name| {
+                        name.match_indices('/').any(|(end, _)| {
+                            let dir = &name[..end];
+                            *nested.entry(dir).or_insert_with(|| {
+                                self.root.join(dir).join(".git").exists()
+                                    && self.worktree(dir).is_ok()
+                            })
+                        })
+                    }))
+            {
+                continue;
+            }
             if !by_path.insert(path) || original.is_some_and(|old| !by_path.insert(old)) {
                 // e.g. staged deletion followed by a new untracked file at the same path
                 result.blocked = Some("overlap".into());
@@ -383,9 +401,9 @@ impl Repository {
 
     fn patch_against_base(&self, change: &Change, base: &Base, cached: bool) -> GitResult<String> {
         let path = &change.path;
-        self.checked_file(path)?;
-        if let Some(old) = &change.original {
-            self.checked_file(old)?;
+        let gitlink = change.reason.as_deref() == Some("submodule");
+        for name in change.paths() {
+            self.checked_entry(name, gitlink)?;
         }
         let mut cmd = worktree_command(&self.root)?;
         cmd.arg("diff");
@@ -393,7 +411,7 @@ impl Repository {
         if change.status == ".R" {
             _index = self.intent_index(&mut cmd, [path.as_str()])?;
         }
-        let new_file = !cached && (change.status == "??" || base.oid.is_none());
+        let new_file = !gitlink && !cached && (change.status == "??" || base.oid.is_none());
         if new_file {
             cmd.args([
                 "--no-index",
@@ -406,6 +424,10 @@ impl Repository {
             ]);
         } else {
             cmd.args(DIFF).args(PATCH_OPTIONS);
+            if gitlink {
+                // Show only the recorded commit IDs, never the child worktree's files.
+                cmd.args(["--ignore-submodules=dirty", "--submodule=short"]);
+            }
             if change.original.is_some() {
                 cmd.arg("--find-renames");
             }

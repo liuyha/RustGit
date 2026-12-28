@@ -6,6 +6,7 @@ use uuid::Uuid;
 mod change_actions;
 mod change_patch;
 mod integration;
+mod repositories;
 mod review;
 mod search;
 
@@ -801,7 +802,56 @@ fn edits_same_size_branch_changes_locks_and_hooks_block_old_review() {
 }
 
 #[test]
-fn worktree_identity_is_independent_while_common_lock_path_is_shared() {
+fn restore_reuses_the_same_root_but_never_falls_back_to_a_parent_repository() {
+    let (temp, parent) = init();
+    let db = temp.path().join("workspace.db");
+    let child = parent.root.join("child");
+    git(&parent.root, &["init", "-b", "first", "child"]);
+    let desktop = crate::desktop::Desktop::new(&db).unwrap();
+    let parent_id = desktop
+        .open(Some(&parent.root), None, true)
+        .unwrap()
+        .workspace
+        .id;
+    let subdir = child.join("src");
+    fs::create_dir(&subdir).unwrap();
+    let original = desktop.open(Some(&subdir), None, true).unwrap();
+    let id = original.workspace.id;
+    let mut saved = original.saved;
+    saved.commit.draft = "child draft".into();
+    desktop.store().unwrap().save(&id, &saved).unwrap();
+    drop(desktop);
+
+    fs::rename(&child, temp.path().join("moved")).unwrap();
+    git(&parent.root, &["init", "-b", "second", "child"]);
+    let desktop = crate::desktop::Desktop::new(&db).unwrap();
+    let restored = desktop.open(None, Some(&id), true).unwrap();
+    assert_eq!(restored.workspace.id, id);
+    assert_eq!(restored.catalog.workspaces.len(), 2);
+    assert_eq!(restored.saved.commit.draft, "child draft");
+    assert_eq!(restored.snapshot.base.branch.as_deref(), Some("second"));
+    assert_eq!(
+        restored.recovery.previous.unwrap().branch.as_deref(),
+        Some("first")
+    );
+
+    fs::rename(child.join(".git"), temp.path().join("child-git")).unwrap();
+    assert_eq!(desktop.repository(&id).unwrap_err(), "workspace_changed");
+    assert_eq!(
+        desktop.store().unwrap().load(&id).unwrap().commit.draft,
+        "child draft"
+    );
+    assert!(desktop
+        .open(None, Some(&parent_id), true)
+        .unwrap()
+        .saved
+        .commit
+        .draft
+        .is_empty());
+}
+
+#[test]
+fn worktree_paths_are_independent_while_common_lock_path_is_shared() {
     let (temp, repo) = fixture();
     let path = temp.path().join("second");
     git(
@@ -813,8 +863,8 @@ fn worktree_identity_is_independent_while_common_lock_path_is_shared() {
     assert_ne!(repo.git_dir, second.git_dir);
     let mut store = Store::temporary().unwrap();
     assert_ne!(
-        store.activate(&repo.root, &repo.git_dir).unwrap().id,
-        store.activate(&second.root, &second.git_dir).unwrap().id
+        store.bind(&repo.root, None).unwrap().id,
+        store.bind(&second.root, None).unwrap().id
     );
 }
 
@@ -823,7 +873,7 @@ fn batch_recovery_skips_finished_and_deferred_files() {
     let (temp, repo) = fixture();
     let path = temp.path().join("state.sqlite3");
     let mut db = Store::open(&path).unwrap();
-    let id = db.activate(&repo.root, &repo.git_dir).unwrap().id;
+    let id = db.bind(&repo.root, None).unwrap().id;
     for f in ["a.txt", "b.txt", "c.txt"] {
         fs::write(repo.root.join(f), "changed").unwrap();
     }

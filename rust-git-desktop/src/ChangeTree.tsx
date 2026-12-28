@@ -7,7 +7,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react'
 import { ContextMenu } from 'radix-ui'
-import { ChevronDown, ChevronRight, Folder } from 'lucide-react'
+import { ChevronDown, ChevronRight, Folder, GitBranch } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useEventCallback } from './useEventCallback'
 import { useRowWindow } from './useRowWindow'
@@ -16,7 +16,14 @@ import { countText } from './ui'
 import { explain } from './errors'
 import { FileIcon } from './FileIcon'
 import { fileStatus } from './projectEntries'
-import { filename, indexOnly, type Change, type Session } from './workspace'
+import {
+  filename,
+  indexOnly,
+  togglePaths,
+  type Change,
+  type RepositoryGroup,
+  type Session,
+} from './workspace'
 import type { Workbench } from './useDesktop'
 import { changeCommands, ChangeMenu, type ChangeTarget } from './ChangeMenu'
 import { changeRows, defaultLists, groupChanges } from './changeLists'
@@ -69,16 +76,22 @@ const ChangeRow = memo(function ChangeRow({
   const status = fileStatus(f)
   const untracked = status === 'untracked'
   const staged = indexOnly(f)
+  const gitlink = f.reason === 'submodule'
   const label = untracked ? '?' : staged ? f.status[0] : f.status.replaceAll('.', '')
-  const hint = f.reason
-    ? explain(t, f.reason)
-    : staged
-      ? t('只提交已暂存内容，保留未暂存改动', 'Commit the staged version and keep unstaged changes')
-      : untracked
-        ? t('未跟踪文件', 'Untracked')
-        : f.status[0] !== '.'
-          ? t('已暂存', 'Staged')
-          : t('未暂存', 'Unstaged')
+  const hint = gitlink
+    ? t(
+        '查看父仓库记录的子仓库提交号变化，引用只读',
+        'View the read-only change to the recorded commit ID',
+      )
+    : f.reason
+      ? explain(t, f.reason)
+      : staged
+        ? t('只提交已暂存内容，保留未暂存改动', 'Commit the staged version and keep unstaged changes')
+        : untracked
+          ? t('未跟踪文件', 'Untracked')
+          : f.status[0] !== '.'
+            ? t('已暂存', 'Staged')
+            : t('未暂存', 'Unstaged')
   return (
     <div
       role="listitem"
@@ -104,12 +117,18 @@ const ChangeRow = memo(function ChangeRow({
         aria-current={current ? 'true' : undefined}
         onClick={(event) => open(f, event)}
         aria-label={
-          (f.reason === 'conflict' ? t('解决冲突 ', 'Resolve conflict ') : t('查看差异 ', 'View diff ')) +
-          f.path
+          gitlink
+            ? t('子仓库引用 ', 'Gitlink ') + f.path
+            : (f.reason === 'conflict'
+                ? t('解决冲突 ', 'Resolve conflict ')
+                : t('查看差异 ', 'View diff ')) + f.path
         }
       >
-        <FileIcon path={f.path} />
+        {gitlink ? <GitBranch size={15} /> : <FileIcon path={f.path} />}
         <span className="file-name">{filename(f.path)}</span>
+        {gitlink && (
+          <span className="shrink-0 text-xs text-muted-foreground">{t('子仓库引用', 'Gitlink')}</span>
+        )}
         {staged && <span className="shrink-0 text-xs text-primary">{t('仅暂存', 'Index only')}</span>}
         {hunks !== undefined && (
           <span className="shrink-0 text-xs text-primary">
@@ -265,9 +284,14 @@ const ChangeGroup = memo(function ChangeGroup({
   )
 })
 
+const noSelection = new Set<string>()
+const noHunks = {}
+
 export function ChangeTree({
   app,
   s,
+  repository,
+  activate,
   items,
   allFolded,
   filtered,
@@ -280,6 +304,8 @@ export function ChangeTree({
 }: {
   app: Workbench
   s: Session
+  repository: RepositoryGroup
+  activate: (repo: RepositoryGroup, callback?: (next: Session) => void) => void
   items: Change[]
   allFolded: boolean
   filtered: boolean
@@ -291,7 +317,19 @@ export function ChangeTree({
   readOnly: boolean
 }) {
   const t = useText()
-  const lists = s.saved.view.changeLists?.length ? s.saved.view.changeLists : defaultLists
+  const active = repository.root === s.workspace.root
+  const lists = repository.changeLists?.length ? repository.changeLists : defaultLists
+  const select = useEventCallback((paths: string[], checked: boolean) => {
+    if (active) return toggle(paths, checked)
+    // Clicking an inactive checkbox selects exactly what was visible and clicked.
+    activate(repository, (next) => {
+      if (!next.pending)
+        app.commit({
+          selection: togglePaths(next.snapshot.changes, [], paths, true),
+          hunks: {},
+        })
+    })
+  })
   const [closed, setClosed] = useState(new Map<number, Set<string>>())
   const foldPath = useEventCallback((list: number, path: string) => {
     const next = new Set(closed.get(list) ?? (allFolded ? [''] : []))
@@ -322,6 +360,13 @@ export function ChangeTree({
   )
   const click = useEventCallback((file: Change, event: ReactMouseEvent) => {
     const { path } = file
+    if (!active) {
+      activate(repository, () => {
+        if (file.reason === 'conflict') app.show({ kind: 'conflicts', path })
+        else open(path)
+      })
+      return
+    }
     if (event.shiftKey && anchor.current) {
       const start = ordered.findIndex((f) => f.path === anchor.current)
       const end = ordered.indexOf(file)
@@ -344,6 +389,10 @@ export function ChangeTree({
   })
   const commands = (item: ChangeTarget) => changeCommands(app, s, item, locked, readOnly, source, open)
   const menu = useEventCallback((next: ChangeTarget, event?: KeyboardEvent) => {
+    if (!active) {
+      if (!event) setTarget(next)
+      return
+    }
     const { path, directory } = next
     let current = next
     if (path && !directory && marked.has(path) && marked.size > 1) {
@@ -374,15 +423,15 @@ export function ChangeTree({
     setTarget(current)
   })
   const tools = {
-    chosen,
-    toggle,
+    chosen: active ? chosen : noSelection,
+    toggle: select,
     open: click,
     menu,
     marked,
     locked,
     foldPath,
-    partial: s.saved.commit.hunks,
-    activePath: app.target?.oid ? undefined : app.target?.path,
+    partial: active ? s.saved.commit.hunks : noHunks,
+    activePath: !active || app.target?.oid ? undefined : app.target?.path,
   }
   return (
     <ContextMenu.Root
@@ -423,7 +472,17 @@ export function ChangeTree({
           ))}
         </div>
       </ContextMenu.Trigger>
-      {target && (
+      {target && !active && (
+        <ContextMenu.Portal>
+          <ContextMenu.Content className="branch-actions change-menu" collisionPadding={6}>
+            <ContextMenu.Item disabled={app.busy} onSelect={() => activate(repository)}>
+              <GitBranch size={15} />
+              {t('切换到 ', 'Switch to ') + (repository.path || filename(repository.root))}
+            </ContextMenu.Item>
+          </ContextMenu.Content>
+        </ContextMenu.Portal>
+      )}
+      {target && active && (
         <ChangeMenu
           app={app}
           s={s}

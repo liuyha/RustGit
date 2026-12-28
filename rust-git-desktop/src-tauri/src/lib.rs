@@ -44,9 +44,13 @@ async fn watch_workspace(
     watcher: State<'_, Arc<watch::Foreground>>,
     window: tauri::WebviewWindow,
     id: Option<String>,
+    paths: Option<Vec<String>>,
 ) -> GitResult<()> {
     let watcher = Arc::clone(watcher.inner());
-    blocking(&app, move |d| watcher.watch(window, d, id)).await
+    blocking(&app, move |d| {
+        watcher.watch(window, d, id, paths.unwrap_or_default())
+    })
+    .await
 }
 #[tauri::command]
 async fn observe(app: App<'_>, id: String, tabs: Vec<String>) -> GitResult<watch::Observation> {
@@ -71,6 +75,16 @@ async fn temporary_drafts(app: App<'_>) -> GitResult<Vec<(String, Preparation)>>
 #[tauri::command]
 async fn retry_storage(app: App<'_>) -> GitResult<Bootstrap> {
     blocking(&app, Desktop::retry_storage).await
+}
+
+#[tauri::command]
+async fn repository_groups(
+    app: App<'_>,
+    id: String,
+    active: String,
+    paths: Option<Vec<String>>,
+) -> GitResult<Vec<desktop::RepositoryGroup>> {
+    blocking(&app, move |d| d.repository_groups(&id, &active, paths)).await
 }
 
 #[tauri::command]
@@ -148,7 +162,10 @@ async fn clone_workspace(
 async fn check_location(app: App<'_>, id: String, path: PathBuf) -> GitResult<Relocation> {
     blocking(&app, move |d| {
         let repo = Repository::discover(&path)?;
-        d.store()?.locate(&id, &repo.root, &repo.git_dir)
+        if dunce::canonicalize(&path).map_err(|_| "workspace_unavailable")? != repo.root {
+            return Err("location_mismatch".into());
+        }
+        d.store()?.locate(&id, &repo.root)
     })
     .await
 }
@@ -159,7 +176,7 @@ async fn relocate_workspace(app: App<'_>, location: Relocation) -> GitResult<Ses
         let repo = Repository::discover(std::path::Path::new(&location.new_root))?;
         let id = {
             let _change = d.catalog_change()?;
-            d.store()?.relocate(&location, &repo.root, &repo.git_dir)?
+            d.store()?.relocate(&location, &repo.root)?
         };
         d.open(None, Some(&id), true)
     })
@@ -169,20 +186,6 @@ async fn relocate_workspace(app: App<'_>, location: Relocation) -> GitResult<Ses
 #[tauri::command]
 async fn remove_workspace(app: App<'_>, id: String, abandon: Option<String>) -> GitResult<Catalog> {
     blocking(&app, move |d| d.remove(&id, abandon.as_deref())).await
-}
-
-#[tauri::command]
-async fn check_replacement(app: App<'_>, path: PathBuf) -> GitResult<workspace::Replacement> {
-    blocking(&app, move |d| {
-        let repo = Repository::discover(&path)?;
-        d.store()?.replacement(&repo.root, &repo.git_dir)
-    })
-    .await
-}
-
-#[tauri::command]
-async fn replace_workspace(app: App<'_>, expected: workspace::Replacement) -> GitResult<Session> {
-    blocking(&app, move |d| d.replace_binding(&expected)).await
 }
 
 #[tauri::command]
@@ -755,6 +758,7 @@ pub fn run() {
             save_window,
             observe,
             watch_workspace,
+            repository_groups,
             open_workspace,
             copy_repository_path,
             open_repository_location,
@@ -763,8 +767,6 @@ pub fn run() {
             check_location,
             relocate_workspace,
             remove_workspace,
-            check_replacement,
-            replace_workspace,
             save_workspace,
             set_ui_language,
             apply_settings,

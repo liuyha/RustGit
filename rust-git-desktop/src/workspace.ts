@@ -6,12 +6,12 @@ export type Settings = SettingsValue
 export const defaults: Settings = { ...defaultPreferences, ...defaultLayout(1440) }
 export type Workspace = { id: string; root: string; lastBranch: string | null }
 export type Relocation = { id: string; oldRoot: string; newRoot: string; existingId: string | null }
-export type Replacement = { id: string; root: string; fingerprint: string }
 export type Catalog = {
   recency: string[]
   unbound: string[]
   pendingOperations: Record<string, string>
   activeId: string | null
+  projectId: string | null
   settings: Settings
   workspaces: Workspace[]
 }
@@ -46,6 +46,40 @@ export type Snapshot = {
   operation: string | null
   merge: MergeState | null
 }
+/** The empty path is the enclosing repository. Only the active group has a live draft. */
+export type RepositoryGroup = {
+  path: string
+  root: string
+  snapshot: Snapshot
+  changeLists?: ChangeList[]
+  pending: boolean
+}
+// A nested name includes its relative path, so modules with the same basename
+// remain distinguishable in checkout and push confirmations.
+export function sessionRepository({ workspace, catalog }: Session) {
+  const parent = catalog.workspaces.find((w) => w.id === catalog.projectId)
+  if (parent) {
+    const root = workspace.root.replaceAll('\\', '/')
+    const prefix = parent.root.replaceAll('\\', '/') + '/'
+    if (root.startsWith(prefix)) {
+      const path = root.slice(prefix.length)
+      return { id: parent.id, path, name: path }
+    }
+  }
+  return { id: workspace.id, path: '', name: filename(workspace.root) }
+}
+
+export function repositoryGroups(s: Session, path: string, others: RepositoryGroup[]) {
+  const current: RepositoryGroup = {
+    path,
+    root: s.workspace.root,
+    snapshot: s.snapshot,
+    changeLists: s.saved.view.changeLists,
+    pending: !!s.pending,
+  }
+  return [current, ...others].sort((a, b) => a.path.localeCompare(b.path))
+}
+
 // Standalone sync requires a commit. Commit-and-push can create the first one.
 export function syncBlock(snapshot: Snapshot) {
   if (!snapshot.remotes.length) return 'no_remote'

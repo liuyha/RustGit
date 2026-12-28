@@ -6,17 +6,19 @@ import type { Session, Observation } from './workspace'
 // Registration and teardown are ordered even if two workspace selections
 // finish close together, or React remounts the hook in development.
 let registration = Promise.resolve()
-function watch(id?: string) {
-  const result = registration.then(() => api.watch(id))
+function watch(id?: string, paths?: string[]) {
+  const result = registration.then(() => api.watch(id, paths))
   registration = result.catch(() => {})
   return result
 }
 
 type Options = {
   id?: string
+  projectId?: string
+  paths: string[]
   read: () => Session | null
   paused: () => boolean
-  update: (session: Session, next: Observation) => void
+  update: (session: Session, next: Observation) => Promise<void>
   unavailable: (id: string) => void
 }
 export function useWorkingTree(options: Options) {
@@ -32,6 +34,7 @@ export function useWorkingTree(options: Options) {
   })
   useEffect(() => {
     const id = options.id
+    const projectId = options.projectId ?? id
     if (!native || !id) return
     let disposed = false,
       scanning = false,
@@ -68,7 +71,7 @@ export function useWorkingTree(options: Options) {
           return
         }
         attempts = 0
-        latest.current.update(now, observation)
+        await latest.current.update(now, observation)
       } catch (e) {
         if (disposed || latest.current.read()?.workspace.id !== id) return
         if (++attempts <= 2) queued = true
@@ -80,9 +83,9 @@ export function useWorkingTree(options: Options) {
       }
     }
     const unsubscribe = listen<string>('rustgit-change', (e) => {
-      if (e.payload === id) schedule()
+      if (e.payload === projectId) schedule()
     })
-    void Promise.all([unsubscribe, watch(id)])
+    void Promise.all([unsubscribe, watch(projectId, options.paths)])
       .then(schedule)
       .catch(() => {
         // Network shares and some Linux watch limits prevent native watches.
@@ -98,5 +101,5 @@ export function useWorkingTree(options: Options) {
       void unsubscribe.then((fn) => fn()).catch(() => {})
       void watch().catch(() => {})
     }
-  }, [options.id])
+  }, [options.id, options.projectId, options.paths.join('\0')])
 }

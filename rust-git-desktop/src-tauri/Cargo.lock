@@ -2688,7 +2688,6 @@ dependencies = [
  "url",
  "uuid",
  "walkdir",
- "winapi-util",
 ]
 
 [[package]]

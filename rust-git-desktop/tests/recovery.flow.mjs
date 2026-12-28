@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, renameSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { mkdirSync, renameSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -194,18 +194,33 @@ export async function verify(app) {
   assert.equal(git('-C', fresh, 'remote'), '')
   assert.equal(git('-C', fresh, 'status', '--porcelain'), '')
   await draft().fill('旧路径草稿')
-  await restart('review-web', () => {
+  const activeId = () => readDb('SELECT active_workspace_id FROM app_state')[0].active_workspace_id
+  const originalId = activeId()
+  const updateOriginal = (sql) => {
+    const db = new DatabaseSync(dbPath)
+    try {
+      assert.equal(db.prepare(sql).run(originalId).changes, 1)
+    } finally {
+      db.close()
+    }
+  }
+  await restart('standalone', () => {
     assert.ok(dirname(fresh) === home && dirname(moved) === home)
     renameSync(fresh, moved)
     mkdirSync(fresh)
     git('-C', fresh, 'init', '-b', 'other')
+    updateOriginal(`UPDATE workspace SET identity_json='{"root":"1:2","git_dir":"1:3"}' WHERE id=?`)
   })
+  await query('.branch-switch').filter({ hasText: 'other' }).waitFor()
+  assert.equal(activeId(), originalId)
+  assert.equal(await draft().inputValue(), '旧路径草稿')
   await repositories()
-  await row('standalone').click()
-  await button('作为新仓库打开').waitFor()
-  await snap('identity')
-  await button('作为新仓库打开').click()
-  await done()
+  assert.equal(await row('standalone').count(), 1)
+  await dismiss()
+  // Older versions could leave a detached draft and a new workspace at the same path.
+  await restart('review-web', () => updateOriginal('UPDATE workspace SET root_key=NULL WHERE id=?'))
+  await open(fresh)
+  assert.notEqual(activeId(), originalId)
   assert.equal(await draft().inputValue(), '')
   await repositories()
   assert.equal(await row('standalone').count(), 2)
@@ -215,9 +230,10 @@ export async function verify(app) {
   await button('确认新路径').click()
   await done()
   await current('standalone-moved')
+  assert.equal(activeId(), originalId)
   assert.equal(await draft().inputValue(), '旧路径草稿')
   console.log(
-    'Verified empty repo creation, identity mismatch and old draft relocation after a directory is replaced',
+    'Verified same-path draft recovery with legacy directory IDs and relocation of a detached workspace',
   )
   await select('review-web')
   for (let i = 0; i < 10; i++) {

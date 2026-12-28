@@ -156,8 +156,8 @@ export function AppDialogs({
                   'The destination has its own workspace. Both drafts and records will be kept.',
                 )
               : t(
-                  '已核对工作树和 Git 目录。确认后沿用原草稿和布局，磁盘文件不会移动。',
-                  'Worktree and Git directory verified. Your draft and layout will be kept. Files stay in place.',
+                  '请确认目标路径对应原仓库。确认后将沿用原草稿和布局，不会移动磁盘文件。',
+                  'Confirm that this is the original repository. Your draft and layout will be kept. Files stay in place.',
                 )}
           </p>
           {error && (
@@ -183,28 +183,6 @@ export function AppDialogs({
             error={error}
           />
         )
-      )
-    case 'replace':
-      return (
-        <Confirm
-          title={t('此路径已换成另一个仓库', 'A different repository is at this path')}
-          close={close}
-          action={t('作为新仓库打开', 'Open as a new repository')}
-          submit={() => a.replace(m.replacement)}
-        >
-          <p className="mb-3 break-all select-text">{m.replacement.root}</p>
-          <p className="leading-relaxed">
-            {t(
-              '确认后解除原工作空间与此路径的关联。原草稿、布局和操作记录都会保留，可通过「重新定位」找回。新仓库使用独立的工作空间。',
-              'Detach the old workspace from this path. Its drafts, layout and operation records stay available via Locate workspace. The new repository will use a separate workspace.',
-            )}
-          </p>
-          {error && (
-            <p role="alert" className="text-destructive">
-              {error}
-            </p>
-          )}
-        </Confirm>
       )
     case 'abandon':
       return (
